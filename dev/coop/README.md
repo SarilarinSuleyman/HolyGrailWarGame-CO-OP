@@ -73,3 +73,24 @@ node dev/coop/m2/run_m2.js --selftest   # room.js 사본에 버그 10개를 심�
 
 흉내의 한계: 실제 workerd가 아니다(wrangler/miniflare 미설치). 이벤트는 소켓마다 순서대로, 소켓끼리는 await에서 섞이게 했고,
 서버가 먼저 닫아도 webSocketClose가 불리게 하는 등 까다로운 쪽으로 흉내 냈다. 실제 런타임 통합 시험은 `wrangler dev`(개발 의존성)가 필요하다.
+
+## M2.1 — 대기실 화면 + 실제 런타임 시험
+- 화면: `public/coop.html`(주소 `/coop`) · `public/coop/lobby.js`(그리기) · `public/coop/lobby-core.js`(서버와 이야기하는 부분, 화면 없음 · Node에서도 돈다).
+  `public/index.html`(싱글 플레이)은 건드리지 않았다. 대기실에서만 쓰는 페이지다.
+- 세션: 재접속 토큰은 **그 탭의 sessionStorage**에만(`cupnight.coop.session.v1`). 새로 고침하면 다시 붙고, 탭을 닫으면 사라지며, 다른 탭과 나누지 않는다
+  (그래서 한 브라우저의 탭 두 개 = 플레이어 둘). URL · localStorage · 쿠키에는 넣지 않는다. localStorage에는 마지막으로 쓴 이름만.
+- 실제 런타임: wrangler 4.170.0(개발 의존성, 루트 `package.json`)은 **Node 22.12 이상**이 필요하다. 시스템 Node(18)는 그대로 두고
+  `%LOCALAPPDATA%\cupnight-coop-tools\node-v22.23.5-win-x64`의 휴대용 Node를 쓴다(`dev/coop/node22.js`가 찾는다. 다른 곳이면 `COOP_NODE22`).
+
+설치(한 번):
+```powershell
+$env:Path = "$env:LOCALAPPDATA\cupnight-coop-tools\node-v22.23.5-win-x64;$env:Path"; npm install
+```
+| 명령 | 내용 |
+|---|---|
+| `node dev/coop/serve.js` | wrangler dev(로컬 workerd)로 게임 + 방 서버. `http://127.0.0.1:8787/coop`. `--lan`이면 같은 공유기의 다른 PC도 |
+| `node dev/coop/m21/run_real.js [--long]` | 실제 workerd에서 방 서버 + 대기실 클라이언트 시험(임시 저장 폴더 · 빈 포트). `--long`은 120초 예약 만료까지 |
+| `node dev/coop/m21/run_client.js` | 대기실 클라이언트 규칙(재시도 · 닫힘 코드 · 세션 · 토큰 숨김)을 가짜 소켓으로 (Node 18 가능) |
+
+실제 런타임에서 확인하지 못한 것: DO가 정말 잠들었다 깨는지(로컬 workerd에서 강제할 방법이 없다 — 15초 쉬게 한 뒤 소켓 · 신원이 그대로인지만 본다),
+실제 Cloudflare 망의 `CF-Connecting-IP`(로컬에서는 클라이언트가 보낸 값을 그대로 믿는다 — 시험은 이것으로 속도 제한을 나눈다).

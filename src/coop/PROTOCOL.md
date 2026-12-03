@@ -161,3 +161,16 @@ Timers run through one DO alarm, rescheduled after every change. The alarm cover
 - **Message-id dedupe.** Deduplication by message `id` is per player and kept in memory, so it resets when the DO hibernates or restarts.
 - **Name filtering.** Names use the existing word filter only. Display names are not unique.
 - **CSP.** The page's CSP `connect-src 'self'` allows same-origin `wss:` in current browsers. A client UI has not been built yet, so this has not been checked in a browser.
+
+## Browser client (M2.1)
+
+`public/coop/lobby-core.js` implements this protocol unchanged; M2.1 adds no message types or fields.
+
+- **Session.** `{v, rid, code, token, name}` is stored in the tab's `sessionStorage`, under `cupnight.coop.session.v1`.
+  - The token is never put in a URL, cookie, `localStorage`, UI state or log.
+  - After a page refresh, the client reconnects with `hello`. When the tab closes, the session is gone.
+- **Reconnects.** Retries back off at 1, 2, 4, 8 and 10 s. After 6 failures in a row the client stops and shows Retry / Forget.
+  - Close codes 4000, 4002, 4003 and 4010 end the session and clear storage.
+  - Close code 4001 (`replaced`) does not auto-reconnect. Otherwise two tabs holding the same token would keep taking the seat back from each other.
+- **Keepalive.** While connected, the client sends `{"v":1,"t":"ping"}` every 25 s. The runtime auto-response answers it, so the DO does not wake.
+- **Gap: why an upgrade failed.** A browser `WebSocket` cannot see the HTTP status of a rejected upgrade (404 `no_room`, 410 `room_closed`, 429). After a refresh into a room that was closed or deleted in the meantime, the client shows "cannot reach the server" after about 35 s instead of "room closed". A small authenticated status route would fix this. It is not added in M2.1.
