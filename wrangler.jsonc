@@ -15,5 +15,8 @@
   "d1_databases": [{ "binding": "DB", "database_name": "cupnight-stats", "database_id": "0818faba-00dd-475b-94d4-d58d812e223a" }],
   // 같은 곳에서 1분에 20번 넘게 기록을 보내면 막는다
   "ratelimits": [{ "name": "RL", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // co-op M2: 방 하나 = Durable Object 하나 (src/coop/room.js · src/coop/PROTOCOL.md). /api/coop/* 만 쓴다
+  "durable_objects": { "bindings": [{ "name": "COOP_ROOM", "class_name": "CoopRoom" }] },
+  "migrations": [{ "tag": "coop-v1", "new_sqlite_classes": ["CoopRoom"] }]
 }

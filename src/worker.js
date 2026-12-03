@@ -32,6 +32,8 @@
 //   - 한 기기가 하루에 보낼 수 있는 결과 수, 보낼 수 있는 조 수를 제한한다
 //   - 신고는 서로 다른 접속 주소 3곳에서 와야 숨김 처리된다
 import { KNOWN } from './known.js';
+import { coopRoute } from './coop/room.js';
+export { CoopRoom } from './coop/room.js'; // co-op M2: 방 Durable Object (wrangler.jsonc의 COOP_ROOM)
 
 const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), {
@@ -882,6 +884,7 @@ export default {
         const f = { new: syncNew, code: syncMakeCode, join: syncJoin, pull: syncPull, push: syncPush, leave: syncLeave, devs: syncDevs, kick: syncKick, name: syncName }[url.pathname.slice(10)];
         if (f) return await f(request, env);
       }
+      if (url.pathname.startsWith('/api/coop/')) return await coopRoute(request, env, url, { slowDown, badName }); // co-op M2
       if (url.pathname.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
     } catch (e) {
       if (e instanceof TooBig) return json({ ok: false, error: 'too_big' }, 413);

@@ -56,3 +56,20 @@ node dev/coop/golden_prod.js public/index.html --check dev/coop/golden.prod.base
 - `tipOnce`는 엔진 안에서 `localStorage('cupnight.tips')`를 쓴다 — 브라우저에서 인스턴스끼리 나눠 쓰는 유일한 저장(안내 문구 한 번 보이기만).
 - 시험용 손잡이(`globalThis.__FORCE_HERO` 등)는 전역이라 인스턴스가 함께 본다(시험 전용).
 - 데이터 표는 인스턴스마다 다시 만들어지지만 한 개에 힙 약 1.3MB · 23ms라 7개도 가볍다(옮기지 않음).
+
+## M2 — 방 서버 (`src/coop/room.js`, 프로토콜: `src/coop/PROTOCOL.md`)
+엔진 · 화면은 그대로. 7인 방(만들기 · 코드로 들어오기 · 자리 · 방장 · 접속 상태 · 나가기 · 끊김 · 토큰 재접속 · 중복 접속 · 방 닫기)만.
+Durable Object `CoopRoom`(바인딩 `COOP_ROOM`) + WebSocket Hibernation. 경로는 `/api/coop/*`만 새로 생겼다.
+
+```sh
+node dev/coop/m2/run_m2.js              # 방 서버 시험 15개 (PASS/FAIL, 실패하면 exit 1)
+node dev/coop/m2/run_m2.js --selftest   # room.js 사본에 버그 10개를 심어 시험이 잡는지
+```
+| 파일 | 내용 |
+|---|---|
+| `m2/fakecf.js` | Node 안의 Cloudflare 흉내: DO 이름 공간 · storage(KV) · 알람 · WebSocketPair · acceptWebSocket/getWebSockets · 첨부 · 잠들기(hibernate) · 재시작(restart) · 101 응답 |
+| `m2/harness.js` | 실제 `src/worker.js` · `known.js` · `coop/room.js`를 임시 폴더에 복사해 ESM으로 불러온다(프로젝트 파일 안 건드림) |
+| `m2/tests.js` | 시험 01–14(요구 항목 순서) + 15(기존 `/api/*` · 정적 파일 · 속도 제한 그대로) |
+
+흉내의 한계: 실제 workerd가 아니다(wrangler/miniflare 미설치). 이벤트는 소켓마다 순서대로, 소켓끼리는 await에서 섞이게 했고,
+서버가 먼저 닫아도 webSocketClose가 불리게 하는 등 까다로운 쪽으로 흉내 냈다. 실제 런타임 통합 시험은 `wrangler dev`(개발 의존성)가 필요하다.

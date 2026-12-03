@@ -1,0 +1,163 @@
+# co-op room protocol — version 1 (M2)
+
+The M2 protocol covers rooms only. It handles creating and joining rooms, seats, connection status, reconnecting, leaving and closing.
+Gameplay is not included yet: no event decisions, simulation pausing, decision queues, battles or state sync. Those come in M3/M4.
+
+## Architecture
+
+- One room is one Durable Object (`CoopRoom`, binding `COOP_ROOM`, in `src/coop/room.js`). Its SQLite-backed storage is accessed through the KV API.
+- The Worker (`src/worker.js`) sends only paths under `/api/coop/` to `coopRoute()`. Every other `/api/*` route keeps its existing behavior.
+- The DO is addressed with `idFromName(rid)`, where `rid = base64url(SHA-256("coop-room:" + CODE))`.
+  - The WebSocket URL carries the room id, never the room code.
+  - Room ids that don't exist write nothing to storage.
+- WebSockets use the Hibernation API: `state.acceptWebSocket`, `webSocketMessage`, `webSocketClose` and `webSocketError`.
+  - Per-socket state lives in `serializeAttachment`, so a DO can sleep between messages without losing who is who.
+- D1 is not used. The existing `env.RL` rate limiter is reused, with new keys `coop_create`, `coop_join` and `coop_ws`.
+- The server is the only source of truth for membership, seats, host status and connection status.
+  - The client never sends a player ID, seat or host flag. Any such field is rejected as `unknown_field`.
+  - Connection status is computed from live sockets each time it is reported, never read from storage.
+
+### Persisted state (storage key `room`)
+
+```
+{ v, rid, code, status: 'open'|'closed', created, touched, closedAt, closeReason, hostId, seq,
+  players: { [playerId]: { seat, name, th /* SHA-256 of token */, joined, lastSeen, ever } } }
+```
+
+Raw tokens are never stored. `seq` is a room-wide event counter. It is persisted, so it keeps increasing across restarts.
+
+## HTTP
+
+Every coop route returns 503 `coop_disabled` if the `COOP_ROOM` binding is missing. If a request carries an `Origin` header, it must match the request host; otherwise the server returns 403 `bad_origin`.
+
+Request bodies must be JSON with `v: 1`, at most 1 KB. Unknown fields are rejected.
+
+Names are 1–20 characters, drawn from the same character set as the existing name rules. They also pass the existing `badName` word filter.
+
+| Route | Body | Success | Errors |
+|---|---|---|---|
+| `POST /api/coop/rooms` | `{v:1, name}` | 201 `room_created` | 400 `bad_request`/`bad_version`/`unknown_field`/`bad_name`, 413 `too_big`, 429 `slow_down`, 503 `busy` |
+| `POST /api/coop/rooms/join` | `{v:1, code, name}` | 200 `joined` | 400 `bad_code`/…, 404 `no_room`, 409 `room_full`, 410 `room_closed`, 429 |
+| `GET /api/coop/ws?rid=…` | (upgrade: websocket) | 101 | 400 `bad_room`, 404 `no_room`, 410 `room_closed`, 426 `upgrade_required`, 429, 503 `busy` (more than 32 sockets in the room) |
+
+Success body for both create and join:
+
+```
+{ ok:true, v:1, t:'room_created'|'joined', code, rid, playerId, seat, host, token, max:7, seq, room }
+```
+
+- The `token` appears only in this one response, sent to the player it belongs to. Keep it to reconnect.
+- `code` is 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (31^8 possibilities).
+  - When joining, case, spaces and `-` are ignored.
+- A new player gets the lowest free seat. The host is always seat 0.
+- Every successful `join` creates a new player. Use the token to rejoin, not the code.
+
+## WebSocket
+
+The first message must be `hello`.
+
+- Before `hello`, only `ping` is accepted. Anything else closes the socket with 4003.
+- A malformed message before `hello` closes the socket with 4004.
+- With no `hello` within 15 s, the server closes the socket with 4008.
+
+### Client → server
+
+Every message is a JSON text frame of at most 4096 characters, with `v: 1` and a type `t`.
+
+The optional `id` field (`[A-Za-z0-9_-]{1,32}`) is echoed back as `re`. If an authenticated player resends an id that was already processed, the server replies `{t:'ack', re:id, dup:true}` instead of running it again. This uses the last 32 ids per player, kept in memory, so it is best effort; every M2 action is idempotent anyway.
+
+| t | fields | who | effect |
+|---|---|---|---|
+| `hello` | `token` | not yet authenticated | authenticates and returns `welcome` |
+| `ping` | | anyone | returns `pong` (the exact frame `{"v":1,"t":"ping"}` may be answered by the runtime auto-response without waking the DO) |
+| `sync` | | member | returns `room_state` |
+| `leave` | | member, not host | frees the seat, invalidates the token, broadcasts `player_left`, closes 4000 |
+| `close` | | host only | closes the room, broadcasts `room_closed`, closes every socket with 4002 |
+
+Rejections:
+- Unknown fields, wrong types, other versions and unknown types each get an `error`.
+- Five protocol errors on one socket close it with 4004.
+- More than 40 messages in 10 s on one socket closes it with 4004 (`rate_limited`).
+- Binary frames get `bad_message`.
+
+### Server → client
+
+Every message has the form `{ v:1, seq, t, … }`.
+
+Broadcast events also carry `room`, a full snapshot, so a client never has to merge partial state:
+
+```
+room = { code, status, max:7, hostId, players: [ { playerId, seat, name, host, status: 'connected'|'disconnected'|'reserved' } ], closeReason? }
+```
+
+| t | when | to |
+|---|---|---|
+| `welcome` | after a valid `hello` | that socket: `{you:{playerId, seat, host}, room}` |
+| `room_state` | reply to `sync` | that socket |
+| `player_joined` | someone joined over HTTP and holds a reserved seat | all members |
+| `player_connected` | a player's first connection | others |
+| `player_reconnected` | a player who had connected before comes back | others |
+| `player_disconnected` | a player's last socket closed (cleanly or not) | others |
+| `player_left` | `reason: 'left'` (left) or `'expired'` (joined but never connected within 120 s) | all, including the leaver |
+| `room_closed` | `reason: 'host_closed'` or `'host_absent'` (host never connected within 120 s) | all |
+| `error` | `{code, re?}` | that socket |
+| `pong` / `ack` | | that socket |
+
+Error codes:
+- **Message format:** `bad_json`, `bad_message`, `bad_version`, `unknown_type`, `unknown_field`, `bad_field`, `bad_id`, `too_big`, `rate_limited`
+- **Authentication and membership:** `bad_token`, `not_authenticated`, `already_authenticated`, `not_member`
+- **Permissions and room state:** `forbidden`, `host_cannot_leave`, `replaced`, `room_closed`, `auth_timeout`
+- **Other:** `server`
+
+WebSocket close codes:
+
+| Code | Meaning |
+|---|---|
+| 4000 | left |
+| 4001 | replaced by a newer connection with the same token |
+| 4002 | room closed |
+| 4003 | authentication failed |
+| 4004 | protocol violation or rate limit |
+| 4008 | authentication timeout |
+| 4010 | no longer a member, or room deleted |
+
+## Lifecycle
+
+1. **Create.** The host receives a code and a token. Seat 0 is reserved for the host. If the host does not connect within 120 s, the room closes with `host_absent`.
+2. **Join.** Up to 7 players in total; the 8th gets 409 `room_full`. A seat is `reserved` until its first connection. If no connection arrives within 120 s, the seat is freed (`player_left` with reason `expired`).
+3. **Connect, disconnect, reconnect.**
+   - A socket that closes, whether cleanly or with 1006, marks its player `disconnected`.
+   - The seat and token are kept until the player leaves or the room is closed or deleted. There is no time limit while the room is open.
+   - `hello` with the same token restores the same player ID, seat and host status, and the server broadcasts `player_reconnected`.
+4. **Duplicate connections.** A second socket that sends `hello` with the same token wins.
+   - The old socket gets `error replaced` and is closed with 4001.
+   - Nobody else is told anything, because the player never left.
+   - If several sockets authenticate at the same moment, exactly one stays open.
+5. **Leave.** Only non-hosts can leave. The host cannot leave because there is no host migration; the host closes the room instead.
+6. **Close.** The host closes the room. All tokens are invalidated, and new joins and sockets get 410.
+   - The closed room is kept as a tombstone for 24 h and then deleted. After that, its code returns 404.
+7. **Idle.** An open room with no connected player for 24 h is deleted.
+8. **Restart.** A DO restart (eviction or deploy) drops every socket. The persisted room is unchanged, so clients reconnect with their tokens and everyone appears `disconnected` until they do. A hibernation wake keeps sockets and attachments as they were.
+
+Timers run through one DO alarm, rescheduled after every change. The alarm covers the auth timeout, reserved-seat expiry, host absence, idle deletion and tombstone deletion.
+
+## Ready for M3/M4 (not implemented)
+
+- **Host authority.** `hostId` is fixed for the life of the room, and every message is tied to a server-verified `playerId` and seat. A future host-authoritative simulation can route inputs by `playerId` and run on the host client or in this DO.
+- **Event decisions.** The planned design pauses the shared simulation for everyone during a personal event, shows other players only a waiting indicator, and runs an ordered queue of shared and simultaneous decisions. This would be new message types (`t`) on the same envelope: `v`, `seq`, `id`/`re`.
+- **Versioning.** Clients and server share the version through `v`. A future version must either accept `v:1` or answer `bad_version`.
+
+## Security notes and known limitations
+
+- **Tokens.** Codes and tokens come from `crypto.getRandomValues`.
+  - Tokens are 256-bit, stored only as SHA-256 hashes, and never sent to anyone except their owner.
+  - Tokens are bearer secrets and are not rotated. Anyone holding a token can take that seat, and the newest socket wins. A client should keep its token in `sessionStorage` or `localStorage`, not in URLs.
+- **Room codes.** The room code is a shareable invitation, not a secret credential. Anyone with the code can take a free seat until the room is full.
+  - There is no kick and no password in M2.
+  - Repeated joins consume seats until the 120 s reservation expires. This is limited by `env.RL` (20 per minute per IP per kind).
+- **Rate limits per IP.** A LAN party behind one IP shares the 20-per-minute budget for creates, joins and socket opens.
+- **Origin check.** The `Origin` check stops cross-site browser pages, not scripts that omit the header. Those scripts still need a valid token for everything beyond opening a socket.
+- **No host migration.** If the host never returns, the room remains until it has been idle for 24 h.
+- **Message-id dedupe.** Deduplication by message `id` is per player and kept in memory, so it resets when the DO hibernates or restarts.
+- **Name filtering.** Names use the existing word filter only. Display names are not unique.
+- **CSP.** The page's CSP `connect-src 'self'` allows same-origin `wss:` in current browsers. A client UI has not been built yet, so this has not been checked in a browser.
