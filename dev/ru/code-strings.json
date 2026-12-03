@@ -1,0 +1,426 @@
+[
+ {
+  "en": "Mana is filling the Grail",
+  "ru": "Грааль наполняется маной"
+ },
+ {
+  "en": "Black Shadow {1}",
+  "ru": "Чёрная тень: {1}"
+ },
+ {
+  "en": "Black Grail {1}",
+  "ru": "Чёрный Грааль: {1}"
+ },
+ {
+  "en": "Master grade $1",
+  "ru": "Ранг Мастера $1"
+ },
+ {
+  "en": "So: {1}.",
+  "ru": "Итак: {1}."
+ },
+ {
+  "en": "Grade $1",
+  "ru": "Ранг $1"
+ },
+ {
+  "en": "Age $1",
+  "ru": "Возраст $1"
+ },
+ {
+  "en": "Day $1 · {2}",
+  "ru": "День $1 · {2}"
+ },
+ {
+  "en": "Day $1",
+  "ru": "День $1"
+ },
+ {
+  "en": "Winter $1",
+  "ru": "Зима $1 года"
+ },
+ {
+  "en": "$1 left",
+  "ru": "осталось: $1"
+ },
+ {
+  "en": "Rank $1",
+  "ru": "Ранг $1"
+ },
+ {
+  "en": "$1 years later",
+  "ru": "Спустя $1 {год|года|лет}"
+ },
+ {
+  "en": "Last words to {1} (optional)",
+  "ru": "Последние слова для {1} (необязательно)"
+ },
+ {
+  "en": "Last $1 lives",
+  "ru": "Последние жизни: $1"
+ },
+ {
+  "en": "$2 of $1",
+  "ru": "$2 из $1"
+ },
+ {
+  "en": "$1 hidden",
+  "ru": "скрытых: $1"
+ },
+ {
+  "en": "Life #$1",
+  "ru": "Жизнь №$1"
+ },
+ {
+  "en": "{1}-shaped Command Spells, $2 left",
+  "ru": "Командные Заклинания в форме «{1}», осталось черт: $2"
+ },
+ {
+  "en": "$1 Command Spell(s)",
+  "ru": "Командных Заклинаний: $1"
+ },
+ {
+  "en": "Round $1",
+  "ru": "Схватка $1"
+ },
+ {
+  "en": "Noble Phantasm: {1}",
+  "ru": "Благородный Фантазм: {1}"
+ },
+ {
+  "en": "NP {1}",
+  "ru": "БФ {1}"
+ },
+ {
+  "en": "Command Spell: {1}",
+  "ru": "Командное Заклинание: {1}"
+ },
+ {
+  "en": "Settle things with the {1} team",
+  "ru": "Свести счёты с парой «{1}»"
+ },
+ {
+  "en": "{1} team",
+  "ru": "Пара «{1}»"
+ },
+ {
+  "en": "Walk the city with {1}",
+  "ru": "Прогулка по городу: {1}"
+ },
+ {
+  "en": "Talk with {1}",
+  "ru": "Разговор: {1}"
+ },
+ {
+  "en": "An unknown foe. Enemy: {1}",
+  "ru": "Неизвестный противник. Враг: {1}"
+ },
+ {
+  "en": "The presence of {1}. Enemy: {2}",
+  "ru": "Присутствие: {1}. Враг: {2}"
+ },
+ {
+  "en": "Enemy: {1}",
+  "ru": "Враг: {1}"
+ },
+ {
+  "en": "Us: {1}",
+  "ru": "Мы: {1}"
+ },
+ {
+  "en": "Bounded Field now $1",
+  "ru": "Барьер сейчас: $1"
+ },
+ {
+  "en": "Bounded Field $1. Advantageous if raided",
+  "ru": "Барьер $1. Даёт преимущество при нападении на вас"
+ },
+ {
+  "en": "Question the enemy\\'s sins. $1 left this war",
+  "ru": "Спросить с врага за грехи. Осталось в этой войне: $1"
+ },
+ {
+  "en": "Pit your “{1}” against their Endurance",
+  "ru": "Противопоставить «{1}» их Выносливости"
+ },
+ {
+  "en": "Pit your “{1}” against their Mana",
+  "ru": "Противопоставить «{1}» их Мане"
+ },
+ {
+  "en": "Put Strength and Mana together with your “{1}” to smash their Endurance",
+  "ru": "Соединить Силу, Ману и «{1}», чтобы сокрушить их Выносливость"
+ },
+ {
+  "en": "Achievement “{1}”",
+  "ru": "Достижение «{1}»"
+ },
+ {
+  "en": "Your Servant\\'s {1} broke through the enemy\\'s {2}",
+  "ru": "«{1}» вашего Слуги пробивает «{2}» врага"
+ },
+ {
+  "en": "Your Servant\\'s {1} smashed the enemy\\'s {2}",
+  "ru": "«{1}» вашего Слуги сокрушает «{2}» врага"
+ },
+ {
+  "en": "Couldn\\'t break through the enemy\\'s {1}",
+  "ru": "Не удалось пробить «{1}» врага"
+ },
+ {
+  "en": "Your Servant\\'s {1} stayed a step ahead of the enemy\\'s {2}",
+  "ru": "«{1}» вашего Слуги на шаг опережает «{2}» врага"
+ },
+ {
+  "en": "Couldn\\'t keep up with the enemy\\'s {1}",
+  "ru": "Не удалось угнаться за «{1}» врага"
+ },
+ {
+  "en": "Your Servant\\'s {1} was with you",
+  "ru": "На вашей стороне — «{1}» вашего Слуги"
+ },
+ {
+  "en": "The enemy\\'s {1} was with them",
+  "ru": "На стороне врага — его «{1}»"
+ },
+ {
+  "en": "In a losing exchange, your Servant\\'s {1} turned it around",
+  "ru": "Схватка шла к поражению, но «{1}» вашего Слуги переломил ход"
+ },
+ {
+  "en": "In a winning exchange, the enemy\\'s {1} turned it around",
+  "ru": "Схватка шла к победе, но «{1}» врага переломил ход"
+ },
+ {
+  "en": "Pushed back by the enemy\\'s {1}",
+  "ru": "Оттеснены: «{1}» врага"
+ },
+ {
+  "en": "Pushed back by the enemy Berserker\\'s {1}",
+  "ru": "Оттеснены: «{1}» вражеского Берсеркера"
+ },
+ {
+  "en": "Pushed back by the {1} the enemy secured first",
+  "ru": "Оттеснены: враг первым заполучил «{1}»"
+ },
+ {
+  "en": "Pushed back by the {1} the enemy holds",
+  "ru": "Оттеснены: у врага есть «{1}»"
+ },
+ {
+  "en": "Pressed by the enemy\\'s {1}, but held out",
+  "ru": "Под натиском «{1}» врага — но выстояли"
+ },
+ {
+  "en": "Withstood the enemy\\'s {1}",
+  "ru": "Выдержали «{1}» врага"
+ },
+ {
+  "en": "{1} decided the exchange",
+  "ru": "Исход схватки решило «{1}»"
+ },
+ {
+  "en": "The power of {1} decided the exchange",
+  "ru": "Исход схватки решила сила «{1}»"
+ },
+ {
+  "en": "Your Servant\\'s {1} decided the exchange",
+  "ru": "Исход схватки решило «{1}» вашего Слуги"
+ },
+ {
+  "en": "{1} swept the enemy away",
+  "ru": "«{1}» сметает врага"
+ },
+ {
+  "en": "Your Servant\\'s {1} turned the attack aside",
+  "ru": "«{1}» вашего Слуги отводит удар"
+ },
+ {
+  "en": "Magecraft charged with your Servant\\'s {1} pierced the enemy",
+  "ru": "Магия, напитанная «{1}» вашего Слуги, пронзает врага"
+ },
+ {
+  "en": "Depleted {1} held you back",
+  "ru": "Помешало истощение: «{1}»"
+ },
+ {
+  "en": "{1} pushed your Servant past its limits",
+  "ru": "«{1}» толкает вашего Слугу за пределы его сил"
+ },
+ {
+  "en": "{1} was on our side",
+  "ru": "На нашей стороне — «{1}»"
+ },
+ {
+  "en": "{1}, drawn after casting off madness",
+  "ru": "«{1}», извлечённое из-под покрова безумия"
+ },
+ {
+  "en": "Struck the {1} precisely",
+  "ru": "Точный удар: «{1}»"
+ },
+ {
+  "en": "{1} bound the enemy\\'s steps",
+  "ru": "«{1}» сковывает шаги врага"
+ },
+ {
+  "en": "{1} gathered in advance opened the way",
+  "ru": "Путь открыли заранее собранные сведения: «{1}»"
+ },
+ {
+  "en": "The {1} between you and your Servant gave you strength",
+  "ru": "Силы придают «{1}» между вами и Слугой"
+ },
+ {
+  "en": "{1} let you down",
+  "ru": "Подвело: «{1}»"
+ },
+ {
+  "en": "Knowing the {1} in advance reduced the damage",
+  "ru": "Урон меньше — вы заранее знали: «{1}»"
+ },
+ {
+  "en": "Took the enemy\\'s {1} head-on",
+  "ru": "Приняли «{1}» врага в лоб"
+ },
+ {
+  "en": "Your Servant\\'s {1} worked",
+  "ru": "Сработало: «{1}» вашего Слуги"
+ },
+ {
+  "en": "Your Servant\\'s {1} stayed a step ahead",
+  "ru": "«{1}» вашего Слуги на шаг впереди"
+ },
+ {
+  "en": "Your Servant\\'s {1} fell short",
+  "ru": "Не хватило: «{1}» вашего Слуги"
+ },
+ {
+  "en": "Your Servant\\'s {1} fell just short",
+  "ru": "Чуть-чуть не хватило: «{1}» вашего Слуги"
+ },
+ {
+  "en": "{1} fell short",
+  "ru": "Не хватило: «{1}»"
+ },
+ {
+  "en": "Your Servant\\'s {1} shone",
+  "ru": "Блеснуло: «{1}» вашего Слуги"
+ },
+ {
+  "en": "Your hard-earned {1} shone",
+  "ru": "Блеснуло нелегко добытое «{1}»"
+ },
+ {
+  "en": "{1} gave you strength",
+  "ru": "Силы придаёт «{1}»"
+ },
+ {
+  "en": "Your hard-earned {1} gave you strength",
+  "ru": "Силы придаёт нелегко добытое «{1}»"
+ },
+ {
+  "en": "{1} opened the way",
+  "ru": "Путь открывает «{1}»"
+ },
+ {
+  "en": "{1} shone together",
+  "ru": "Вместе блеснули: {1}"
+ },
+ {
+  "en": "{1} fell just short",
+  "ru": "Чуть-чуть не хватило: «{1}»"
+ },
+ {
+  "en": "{1} wasn\\'t enough yet",
+  "ru": "Пока недостаточно: «{1}»"
+ },
+ {
+  "en": "Your {1} disposition deepened",
+  "ru": "Ваш склад {1} стал глубже"
+ },
+ {
+  "en": "The enemy\\'s {1} cut down the power of {2}",
+  "ru": "«{1}» врага ослабляет «{2}»"
+ },
+ {
+  "en": "Your Servant\\'s {1} foresaw the Noble Phantasm",
+  "ru": "«{1}» вашего Слуги предугадывает Благородный Фантазм"
+ },
+ {
+  "en": "The enemy turned the attack aside with {1}",
+  "ru": "Враг отводит удар: «{1}»"
+ },
+ {
+  "en": "Magecraft was blocked by the enemy\\'s {1}",
+  "ru": "Магию остановило «{1}» врага"
+ },
+ {
+  "en": "Your Servant\\'s {1} withstood the enemy\\'s {2}",
+  "ru": "«{1}» вашего Слуги выдерживает «{2}» врага"
+ },
+ {
+  "en": "Your Servant\\'s {1} overwhelmed the enemy\\'s {2}",
+  "ru": "«{1}» вашего Слуги подавляет «{2}» врага"
+ },
+ {
+  "en": "Your Servant\\'s {1} had the edge, but it wasn\\'t decisive",
+  "ru": "«{1}» вашего Слуги дало перевес, но не решающий"
+ },
+ {
+  "en": "Striking first — {1} — gave you strength",
+  "ru": "Силы придал первый удар — «{1}»"
+ },
+ {
+  "en": "The Night the Grail Fills",
+  "ru": "Ночь, когда наполняется Грааль"
+ },
+ {
+  "en": "The Night<br>the Grail <em>Fills</em>",
+  "ru": "Ночь, когда<br>наполняется <em>Грааль</em>"
+ },
+ {
+  "en": "The English translation is new. If you spot awkward wording or text still in Korean, please let us know.",
+  "ru": "Неофициальный фанатский русский перевод."
+ },
+ {
+  "en": "English",
+  "ru": "Русский"
+ },
+ {
+  "en": "EN",
+  "ru": "RU"
+ },
+ {
+  "en": "Day $1 · Dawn",
+  "ru": "День $1 · Рассвет"
+ },
+ {
+  "en": "Day $1 · Day",
+  "ru": "День $1 · День"
+ },
+ {
+  "en": "Day $1 · Night",
+  "ru": "День $1 · Ночь"
+ },
+ {
+  "en": "True Heart $1",
+  "ru": "Истина $1"
+ },
+ {
+  "en": "True Heart $1 · Dawn",
+  "ru": "Истина $1 · Рассвет"
+ },
+ {
+  "en": "True Heart $1 · Day",
+  "ru": "Истина $1 · День"
+ },
+ {
+  "en": "True Heart $1 · Night",
+  "ru": "Истина $1 · Ночь"
+ },
+ {
+  "en": "en-US",
+  "ru": "ru-RU"
+ }
+]

@@ -1,0 +1,170 @@
+[
+ {
+  "find": "exo:g=>`${ORD(g)} generation of exorcists`",
+  "replace": "exo:g=>`Экзорцисты в ${g}-м поколении`"
+ },
+ {
+  "find": "house:s=>`House of ${s}`",
+  "replace": "house:s=>`Род ${s}`"
+ },
+ {
+  "find": "gen:(g,f)=>f?`${ORD(g)} generation · a library and debts`:`${ORD(g)} generation · 300 years`",
+  "replace": "gen:(g,f)=>f?`${g}-е поколение · библиотека и долги`:`${g}-е поколение · 300 лет`"
+ },
+ {
+  "find": "eldest:'Eldest',register:'Baptismal Register',cert:'CERTIFICATE OF BIRTH',f:['Name','Date of birth','Place of birth'],stamp:'FILED',date:(y,m,d)=>`${MON[m-1]} ${d}, ${y}`",
+  "replace": "eldest:'Старший ребёнок',register:'Книга крещений',cert:'СВИДЕТЕЛЬСТВО О РОЖДЕНИИ',f:['Имя','Дата рождения','Место рожд.'],stamp:'ПРИНЯТО',date:(y,m,d)=>`${d} ${MON[m-1]} ${y} г.`"
+ },
+ {
+  "find": "en:{skip:'Skip',sur:'Surname',given:'Given name',dice:'Another name',ok:'Use this name',fix:'Keep this name next time',nofx:'Skip the opening next time',aria:'Birth',lead:sx=>`A ${sx==='f'?'girl':'boy'} is born. Choose a name.`}",
+  "replace": "en:{skip:'Пропустить',sur:'Фамилия',given:'Имя',dice:'Другое имя',ok:'Взять это имя',fix:'Запомнить имя на следующий раз',nofx:'Пропускать вступление',aria:'Рождение',lead:sx=>`${sx==='f'?'Родилась девочка':'Родился мальчик'}. Выберите имя.`}"
+ },
+ {
+  "find": "en:{ko:'Korean',en:'Русский',ja:'Japanese',zhs:'Chinese (Simplified)',zht:'Chinese (Traditional)',cur:'In use',t:'Language',x:'Close'}",
+  "replace": "en:{ko:'Корейский',en:'Русский',ja:'Японский',zhs:'Китайский (упрощ.)',zht:'Китайский (традиц.)',cur:'Выбран',t:'Язык',x:'Закрыть'}"
+ },
+ {
+  "find": "en:{more:'The story and rules of this night',go:'Enter',spoil:'※ May contain spoilers for the TYPE-MOON universe.',none:'No window is lit yet,<br>and no star has risen.',lit:(a,b)=>`<b>${a}</b> ${a===1?'life has':'lives have'} lit the city,<br><b>${b}</b> Heroic Spirit${b===1?' has':'s have'} become stars.`,close:'Close',snd:'Sound on / off',set:'Settings'}",
+  "replace": "en:{more:'История и правила этой ночи',go:'Войти',spoil:'※ Возможны спойлеры по вселенной TYPE-MOON.',none:'Ещё не зажглось ни одно окно,<br>не взошла ни одна звезда.',lit:(a,b)=>`Жизней, озаривших город: <b>${a}</b>,<br>Героических Душ, ставших звёздами: <b>${b}</b>.`,close:'Закрыть',snd:'Звук вкл. / выкл.',set:'Настройки'}"
+ },
+ {
+  "find": "en:{c:'Close',t:'Records'}",
+  "replace": "en:{c:'Закрыть',t:'Записи'}"
+ },
+ {
+  "find": "en:{tap:'Tap anywhere to begin',enter:'Start',back:'Title screen',snd:'Sound on / off',set:'Settings',hide:'Hide UI',show:'Show UI',cont:'Continue',",
+  "replace": "en:{tap:'Коснитесь экрана, чтобы начать',enter:'Начать',back:'Назад',snd:'Звук вкл. / выкл.',set:'Настройки',hide:'Скрыть интерфейс',show:'Показать интерфейс',cont:'Продолжить',"
+ },
+ {
+  "find": "age:n=>`Age ${n}`,war:(y,d,h)=>`${y} · Grail War, day ${d}${h?' · '+h:''}`",
+  "replace": "age:n=>`Возраст ${n}`,war:(y,d,h)=>`${y} · Война за Грааль, день ${d}${h?' · '+h:''}`"
+ },
+ {
+  "find": "sub:(a,b)=>`${a} ${a===1?'life':'lives'} · ${b} ${b===1?'star':'stars'} risen`,first:'A night awaiting its first life',newLife:'A new life',bornDesc:'In a certain city, in a home chosen at random, a life you only get once begins.'",
+  "replace": "sub:(a,b)=>`Жизней: ${a} · взошло звёзд: ${b}`,first:'Ночь ждёт первой жизни',newLife:'Новая жизнь',bornDesc:'В одном городе, в случайно выбранном доме, начинается жизнь, что даётся лишь однажды.'"
+ },
+ {
+  "find": "scn:'Scenarios',scnSub:'Settings for events that reshape the Grail War',bond:'Bond Summoning',bondSub:n=>`Choose from ${n} contracted Servant${n===1?'':'s'}`,none:'None chosen',grail:'The Grail chooses',sure:'Always',pct:n=>`about ${n}%`",
+  "replace": "scn:'Сценарии',scnSub:'События, меняющие ход Войны за Грааль',bond:'Призыв по узам',bondSub:n=>`Выбор из Слуг с контрактом: ${n}`,none:'Не выбрано',grail:'Выбирает Грааль',sure:'Всегда',pct:n=>`около ${n}%`"
+ },
+ {
+  "find": "locked:'Locked',lockedPc:'Opens after your first contract',lockHint:'Opens once you finish a life after contracting a Servant. Choose that Servant here to call them again when you summon.'",
+  "replace": "locked:'Закрыто',lockedPc:'Откроется после первого контракта',lockHint:'Откроется, когда вы проживёте жизнь с контрактом со Слугой. Выберите его здесь, чтобы снова позвать при призыве.'"
+ },
+ {
+  "find": "dex:'Servant Codex',lives:'Past lives',ach:'Achievements',sent:'Sent teams',livesN:n=>`${n} ${n===1?'life':'lives'}`",
+  "replace": "dex:'Кодекс Слуг',lives:'Прошлые жизни',ach:'Достижения',sent:'Отправленные пары',livesN:n=>`Жизней: ${n}`"
+ },
+ {
+  "find": "contracted:n=>`${n} contracted Servant${n===1?'':'s'}`,tip:'Choose a Servant you contracted in a past life, and when you summon you can call them instead of using a catalyst.'",
+  "replace": "contracted:n=>`Слуг с контрактом: ${n}`,tip:'Выберите Слугу, с которым заключали контракт в прошлой жизни, — и при призыве сможете позвать его вместо катализатора.'"
+ },
+ {
+  "find": "recent:'Recent bond summons',recentSub:'Most recently called first',all:'Contracted Servants',nP:n=>`${n}`,q:'Search by name',sort:'Sort',sRecent:'Most recent together',sP:'Highest chance',sName:'By name'",
+  "replace": "recent:'Недавние призывы по узам',recentSub:'Сначала недавние',all:'Слуги с контрактом',nP:n=>`${n}`,q:'Поиск по имени',sort:'Сортировка',sRecent:'Сначала недавние',sP:'По шансу отклика',sName:'По имени'"
+ },
+ {
+  "find": "sureOnly:'Guaranteed only',cls:'Class',allCls:'All',help:'Bond Summoning help',close:'Close',empty:'No Servants match.',lastLife:'Last life',ago:n=>`${n} lives ago`",
+  "replace": "sureOnly:'Только гарантированные',cls:'Класс',allCls:'Все',help:'Справка: призыв по узам',close:'Закрыть',empty:'Подходящих Слуг нет.',lastLife:'Прошлая жизнь',ago:n=>`жизней назад: ${n}`"
+ },
+ {
+  "find": "title:'The Night the Grail <em>Fills</em>'}",
+  "replace": "title:'Ночь, когда наполняется <em>Грааль</em>'}"
+ },
+ {
+  "find": "en:['Spring','Summer','Autumn','Winter']",
+  "replace": "en:['Весна','Лето','Осень','Зима']"
+ },
+ {
+  "find": "['en','English']",
+  "replace": "['en','Русский']"
+ },
+ {
+  "find": "<span class=\"t\">- Press to Start -</span>",
+  "replace": "<span class=\"t\">- Начать -</span>"
+ },
+ {
+  "find": "<button type=\"button\" data-l=\"en\" lang=\"en\">English</button>",
+  "replace": "<button type=\"button\" data-l=\"en\" lang=\"ru\">Русский</button>"
+ },
+ {
+  "find": "`${nm} (${r.born}–${r.died}, age ${r.age})`",
+  "replace": "`${nm} (${r.born}–${r.died}, возраст ${r.age})`"
+ },
+ {
+  "find": "`with ${hc} ${hn}, `",
+  "replace": "`со Слугой (${hc} ${hn}), `"
+ },
+ {
+  "find": "`To ${T(r.lastTo)}: `",
+  "replace": "`Кому: ${T(r.lastTo)}. `"
+ },
+ {
+  "find": "\"en\": \"“The Night the Grail Fills” is an unofficial fan-made game and is not affiliated with TYPE-MOON or any official rights holders.\"",
+  "replace": "\"en\": \"«Ночь, когда наполняется Грааль» — неофициальная фанатская игра, не связанная с TYPE-MOON и официальными правообладателями.\""
+ },
+ {
+  "find": "const q=CJK?xs.map(x=>'「'+x+'」'):xs.map(x=>'“'+x+'”');",
+  "replace": "const q=CJK?xs.map(x=>'「'+x+'」'):xs.map(x=>'«'+x+'»');"
+ },
+ {
+  "find": "q.length<3?q.join(' and '):q.slice(0,-1).join(', ')+' and '+q[q.length-1]",
+  "replace": "q.length<3?q.join(' и '):q.slice(0,-1).join(', ')+' и '+q[q.length-1]"
+ },
+ {
+  "find": "`감독자 령주 ${w.rSeals}획`",
+  "replace": "`Командные Заклинания наблюдателя: ${w.rSeals}`"
+ },
+ {
+  "find": "`공방 완성${w.fort<30?' (훼손됨)':''}`",
+  "replace": "`Мастерская готова${w.fort<30?' (повреждена)':''}`"
+ },
+ {
+  "find": "`공방 진척 ${w.wsProg}/100`",
+  "replace": "`Мастерская: ${w.wsProg}/100`"
+ },
+ {
+  "find": "`성당교회의 주목 ${w.heat}`",
+  "replace": "`Внимание Святой Церкви: ${w.heat}`"
+ },
+ {
+  "find": "`정지 명령에 묶임 ${w.halt}일`",
+  "replace": "`Скован приказом остановиться, дней: ${w.halt}`"
+ },
+ {
+  "find": "'[이미 썼다]'",
+  "replace": "'[уже использовано]'"
+ },
+ {
+  "find": "' · 결투에서 한 번'",
+  "replace": "' · один раз за дуэль'"
+ },
+ {
+  "find": "' · 보구에는 진다'",
+  "replace": "' · уступает Благородному Фантазму'"
+ },
+ {
+  "find": "`[오드 −${a===b?a:a+'~'+b}]`",
+  "replace": "`[Од −${a===b?a:a+'~'+b}]`"
+ },
+ {
+  "find": "`[오드 부족 · 건강 −${Math.ceil((b-D.od)*DUEL_K.oddPay)}]`",
+  "replace": "`[Не хватает Ода · Здоровье −${Math.ceil((b-D.od)*DUEL_K.oddPay)}]`"
+ },
+ {
+  "find": "let r=_tr1(s); if(LANG==='ja')",
+  "replace": "let r=_tr1(s); if(typeof r==='string'&&r.indexOf('|')>=0) r=r.replace(/(\\d+)(\\s*)\\{([^|{}]+)\\|([^|{}]+)\\|([^|{}]+)\\}/g,function(m,n,sp,a,b,c){n=+n;return n+sp+(n%10==1&&n%100!=11?a:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?b:c)}); if(LANG==='ja')"
+ },
+ {
+  "find": "LANG==='zht'?'「'+q+'」':'“'+q+'”')+trail;",
+  "replace": "LANG==='zht'?'「'+q+'」':'«'+q+'»')+trail;"
+ },
+ {
+  "find": ":nm+': “'+q+'”'; }",
+  "replace": ":nm+': «'+q+'»'; }"
+ },
+ {
+  "find": "${[r.n?`${r.n}번째 생`:'',r.warYear&&r.hero?`${r.warYear}년 겨울`:''].filter(Boolean).join(' · ')}",
+  "replace": "${[r.n?`<span>${r.n}번째 생</span>`:'',r.warYear&&r.hero?`<span>${r.warYear}년 겨울</span>`:''].filter(Boolean).join(' · ')}"
+ }
+]
