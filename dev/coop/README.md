@@ -19,17 +19,40 @@
 | `iso.js <html>` | 인스턴스 둘을 번갈아 돌려도 각자 혼자 돌린 결과와 같음 · 한쪽 조작이 다른 쪽 S · 대기 결정 · 큐 · 체크포인트 · 난수에 새지 않음 |
 | `resume.js <html>` | 저장 → 불러오기 뒤 같은 생이 이어지는 비율(정확한 저장 지점 / 체크포인트 되감기 따로) |
 
+### M1.1에서 더한 시험 (엔진은 그대로)
+| 스크립트 | 확인 |
+|---|---|
+| `golden_prod.js <html> --write/--check <json>` | 실제 플레이 조건: 위기 강제 없음(자연 발생) · 화면 같은 `bias`(도감 미계약 서번트) · `scn`(nat/always/off) 훅 · 자동이 아닌 선택 · 글 입력 · 초점 바꾸기. 3묶음 × 40생. 기준: `golden.prod.base.json`(c604f85). 덮는 범위(자연 위기 · 입력 · 초점 …)가 모자라도 실패 |
+| `resume.js <html>` | 정확한 저장 지점이 하나라도 어긋나면 exit 1(기대 · 실제 출력). `--measure`는 재기만 |
+| `resume_kinds.js <html>` | 재개 지점 종류(war:day/night/outnight/meet · life:EV/GROW/FOCUS/ART/GIFT/WAR · epi:EP2)마다 정확한지. 꼭 나와야 할 종류가 빠져도 실패 |
+| `dt.js <html>` | tick(dt)를 1 · 0.25 · 무작위 프레임 · 2로 잘라도 시간 누적값 말고는 같은지 |
+| `run_all.js [html] [--selftest] [--quick]` | 위 모든 시험 + `dev/sim.js` 연기 시험. 하나라도 실패하면 exit 1. `--selftest`는 엔진 사본에 버그 6개를 심어 담당 시험이 정말 실패하는지 확인 |
+
+```sh
+node dev/coop/run_all.js                 # 모든 시험 (원래 엔진 · 옛 저장 묶음은 임시 폴더에 자동으로 만든다)
+node dev/coop/run_all.js --selftest      # 시험이 버그를 잡는지
+```
+
+개별로 돌릴 때:
 ```sh
 git show c604f85:public/index.html > /tmp/base.html          # 원래 엔진
 node dev/coop/golden.js public/index.html --check dev/coop/golden.base.json
 node dev/coop/saves.js /tmp/base.html --write /tmp/saves.json && node dev/coop/saves.js public/index.html --check /tmp/saves.json
 node dev/coop/iso.js public/index.html
 node dev/coop/resume.js public/index.html
+node dev/coop/resume_kinds.js public/index.html
+node dev/coop/dt.js public/index.html
+node dev/coop/golden_prod.js public/index.html --check dev/coop/golden.prod.base.json
 ```
+
+되감기(ckpt)로 분류되어 시험하지 않는 곳: 전쟁 중 사건 · 전투(큐 · 전투 상태가 함수라 저장 안 됨), life:EV에서 `advanceYear`가
+결정을 띄운 뒤 `growNext`를 정하는 경우(5971). 둘 다 엔진을 고쳐야 하는 M3/M4 과제.
 
 ## 남은 한계 (M1에서 고치지 않음)
 - 전쟁 큐(`w.queue`)는 함수라 저장되지 않는다. 낮 · 밤 결정이 아닌 곳(사건 · 전투 중)에서 저장하면 엔진이 설계대로 그날 체크포인트로 되감는다.
-- 엔진 안(클로저)에 생을 넘어 남는 값: `TIP_SEEN` · `pairNoRival` · `KNOWN_MEET` · `BX_VS` · `BX_COMP` · `CLS_AVG`. 한 인스턴스로 여러 생을 돌리면 앞 생의 흔적이 섞인다(싱글 플레이에서도 원래 그렇다).
+- 엔진 안(클로저)에 생을 넘어 남는 값은 `TIP_SEEN`뿐이다(한 인스턴스로 여러 생을 돌리면 이미 보인 안내가 다음 생 기록에 안 남는다).
+  `pairNoRival` · `KNOWN_MEET` · `BX_VS` · `BX_COMP`는 한 번의 호출 안에서만 쓰고 지우며, `CLS_AVG`는 데이터에서 나온 캐시다.
+  (단 `bxNpcVsSent` · `bxNpcVsBB`는 오류가 나면 `BX_VS`를 지우지 못한다 — M3/M4 과제)
 - `tipOnce`는 엔진 안에서 `localStorage('cupnight.tips')`를 쓴다 — 브라우저에서 인스턴스끼리 나눠 쓰는 유일한 저장(안내 문구 한 번 보이기만).
 - 시험용 손잡이(`globalThis.__FORCE_HERO` 등)는 전역이라 인스턴스가 함께 본다(시험 전용).
 - 데이터 표는 인스턴스마다 다시 만들어지지만 한 개에 힙 약 1.3MB · 23ms라 7개도 가볍다(옮기지 않음).
