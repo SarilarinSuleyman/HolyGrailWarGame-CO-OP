@@ -2272,9 +2272,16 @@ play();
 
 <script id="sim">
 /* ===== 성배가 차는 밤 · 시뮬레이션 엔진 (DOM 없음) ===== */
-const Sim = (() => {
+// co-op M1: 엔진을 공장(makeSim)으로 — 부를 때마다 상태(S) · 난수(R) · 대기 결정 · 큐 · 체크포인트가 따로인 인스턴스를 만든다.
+// 싱글 플레이 화면은 아래 const Sim = makeSim() 하나만 쓴다(예전과 똑같이 동작).
+function makeSim(){
   let R = Math.random;
-  function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+  // 난수 상태를 꺼낼(get) 수 있게(되돌릴 때는 mulberry(그 상태)로 새로 만든다) — 뽑히는 수열은 예전과 같다
+  function mulberry(a){const f=function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}; f.get=()=>a|0; return f;}
+  let RNG_AFTER=null; // 불러온 저장의 난수 상태: 멈춘 결정을 다시 띄운 뒤에 되돌린다(co-op M1)
+  let RNG_B=null;     // 전쟁 낮 · 밤 · 홀로 밤 결정을 만들기 시작할 때의 난수 상태 — 다시 띄울 때 선택지(자동 후보 등)가 똑같이 나오게(co-op M1)
+  const RNG_B_AT={day:1,night:1,outnight:1};
+  const nowMs=()=>(typeof H.now==='function'?H.now():Date.now()); // 벽시계도 훅으로 바꿀 수 있게(co-op M1). 기본은 Date.now
   const rnd=()=>R(), ri=(a,b)=>a+Math.floor(R()*(b-a+1)), ch=p=>R()<p, pick=a=>a[Math.floor(R()*a.length)];
   const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
   const DIST=35; // 이 아래면 「불신」
@@ -5598,7 +5605,7 @@ const Sim = (() => {
     S.name=n.slice(0,24); S.sur=String(sur||'').trim()||String(given||'').trim(); }
   function oDesc(){ const o=O(); const s=S&&S.season!=null?S.season:3; return o.orphan&&s!==3? o.desc.replace('겨울 새벽',SEASON_KO[s]+' 새벽') : o.desc; }
 
-  function newLife(opt={}){ PRE=null; LASTWAR=null;
+  function newLife(opt={}){ PRE=null; LASTWAR=null; RNG_AFTER=null; RNG_B=null;
     const seed = opt.seed ?? Math.floor(Math.random()*2**31);
     R = mulberry(seed);
     // 태어난 계절과 생일: 따로 굴려서 같은 시드의 삶은 그대로 둔다
@@ -5767,7 +5774,7 @@ const Sim = (() => {
   function setHold(v){ HOLD=!!v; }
   function tick(dt){
     if(!S||S.dead||S.pending||S.paused||HOLD) return;
-    if(S._resume){ const r=S._resume; S._resume=null; resumeAt(r); if(S.pending) return; }
+    if(S._resume){ const r=S._resume; S._resume=null; resumeAt(r); if(RNG_AFTER!=null){ R=mulberry(RNG_AFTER); RNG_AFTER=null; } if(S.pending) return; }
     if(S.phase==='life'&&S.growNext!=null){ if((S.growWait||0)>0){ S.growWait-=dt; return; }   // 11-22: 두 번째 사건은 잠깐 쉬었다가
       const a=S.growNext; S.growNext=null; if(a===S.age&&!S.dead){ growthEvent(); H.change(); if(S.pending) return; } }
     const sp=dt*S.speed;
@@ -6765,7 +6772,7 @@ const Sim = (() => {
     const h=S.hero?H_BY[S.hero]:null;
     const WR={shared:'동맹과 함께 성배에 소원을 빌었다',victor:'성배를 손에 쥐었다',lost:'서번트를 잃고 살아남았다',survived:'끝까지 살아남았다',collapsed:'성배가 차지 않은 채 끝났다',withdrew:'성배를 양보하거나 물러났다',refused:'령주를 거부했다',dead:'전쟁 중에 죽었다',none:'령주를 받지 않았다'};
     return {city:cityN(),name:S.name,sex:S.sex,born:S.birthYear,died:S.year,age:S.age,origin:O().label,circuit:GR[S.circuit],cause:S.cause,
-      hero:h?{name:h.name,cls:cn(h),title:h.title}:null, war:WR[S.flags.war||'none'], wish:S.flags.wishText||'', notes:S.notes.slice(), last:S.lastWords, lastTo:S.lastTo||'', seed:S.seed, ts:Date.now(), warYear:S.warYear, warKey:S.flags.war||'none', wd:warDigest(), gift:S.gift&&S.gift.awake?{id:S.gift.id,gr:S.gift.gr,ctl:S.gift.ctl||0}:null, bx:S.flags.bxEnd?'moon':S.flags.bxDream?'dream':'', kg:S.flags.kgEnd||'', kgv:S.flags.kgEnd?S.flags.endFx||'':'', kgw:S.flags.kgEnd&&S.flags.kg&&KG_W[S.flags.kg]?KG_W[S.flags.kg].wish:'', ach:(S.ach||[]).slice(), rel:[...new Set([...(S.relSeen||[]),...(S.relics||[]),...(S.relic?[S.relic]:[])])]};
+      hero:h?{name:h.name,cls:cn(h),title:h.title}:null, war:WR[S.flags.war||'none'], wish:S.flags.wishText||'', notes:S.notes.slice(), last:S.lastWords, lastTo:S.lastTo||'', seed:S.seed, ts:nowMs(), warYear:S.warYear, warKey:S.flags.war||'none', wd:warDigest(), gift:S.gift&&S.gift.awake?{id:S.gift.id,gr:S.gift.gr,ctl:S.gift.ctl||0}:null, bx:S.flags.bxEnd?'moon':S.flags.bxDream?'dream':'', kg:S.flags.kgEnd||'', kgv:S.flags.kgEnd?S.flags.endFx||'':'', kgw:S.flags.kgEnd&&S.flags.kg&&KG_W[S.flags.kg]?KG_W[S.flags.kg].wish:'', ach:(S.ach||[]).slice(), rel:[...new Set([...(S.relSeen||[]),...(S.relics||[]),...(S.relic?[S.relic]:[])])]};
   }
 
   /* ---------- 전쟁: 전야 ---------- */
@@ -6875,7 +6882,7 @@ const Sim = (() => {
   const bodyOf=h=>BODY[(h&&h.id)||h]||'normal';
   const byBody=(h,o)=>{ const b=bodyOf(h); return o[b]!==undefined?o[b]:o.normal; };
   const PICKUP={ids:['baobhan','barghest','melusine','muramasa','ishtar','ereshkigal','lanling','habetrot','quetzalcoatl','kama','sheba','asclepius','constantine','huyan','lilith','yuyoku','nameless'],end:Date.UTC(2026,10,6,15,0,0)};
-  const pickupLive=()=>Date.now()<PICKUP.end;
+  const pickupLive=()=>nowMs()<PICKUP.end;
   function sumW(h){ const b=H.bias?H.bias():null; if(!b) return 1; let m=1; if(b.fresh&&b.fresh.includes(h.id)) m*=2; if(b.pickup&&pickupLive()&&PICKUP.ids.includes(h.id)) m*=3; return m; }
   /* ---------- 다른 성배전쟁에서 온 조: 다른 플레이어가 보낸, 지난 전쟁에서 살아남은 조 ---------- */
   // S.ghostCand: 화면 쪽이 미리 받아 둔 후보 목록(1~40년 앞선 다른 도시의 전쟁). 소환 때 15% 확률로 자리를 정해 두고,
@@ -16160,7 +16167,7 @@ const Sim = (() => {
   /* ---------- 저장 ---------- */
   // 저장: 선택지가 떠 있어도 되돌아갈 수 있는 지점을 남긴다
   let PRE=null, LASTWAR=null;
-  function serial(){ const c=JSON.parse(JSON.stringify(S,(k,v)=>typeof v==='function'?undefined:k==='_resume'?undefined:v)); c.pending=null; if(c.war) c.war.queue=[]; return JSON.stringify(c); }
+  function serial(){ const c=JSON.parse(JSON.stringify(S,(k,v)=>typeof v==='function'?undefined:k==='_resume'?undefined:v)); c.pending=null; if(c.war) c.war.queue=[]; if(R&&R.get) c.rng=R.get(); if(RNG_B!=null&&c.war&&RNG_B_AT[c.war.resumeAt]) c.rngB=RNG_B; return JSON.stringify(c); }   // rng: 이 순간의 난수 상태 · rngB: 멈춘 결정을 만들기 시작할 때의 상태(co-op M1)
   function snapshot(){
     if(!S) return null;
     if(S.phase==='war'&&S.war){
@@ -16168,7 +16175,9 @@ const Sim = (() => {
       if(S.pending&&w.resumeAt&&!(w.queue&&w.queue.length)&&!w.battle) return JSON.parse(serial());
       return LASTWAR?JSON.parse(LASTWAR):null;
     }
-    if(S.pending) return PRE?JSON.parse(PRE):null;
+    // co-op M1: 결정이 떠 있는 동안에는 난수를 쓰지 않으므로, 지금의 난수 상태가 곧 그 결정을 고를 때의 상태다
+    // (PRE는 결정을 띄우는 도중에 떠서, 그 뒤 같은 걸음에서 쓴 난수가 빠져 있다)
+    if(S.pending){ if(!PRE) return null; const c=JSON.parse(PRE); if(R&&R.get) c.rng=R.get(); return c; }
     return JSON.parse(serial());
   }
   function resumeAt(r){
@@ -16185,8 +16194,11 @@ const Sim = (() => {
   }
   function load(data){ if(data&&JSON.stringify(data).includes('"arthur"')) data=JSON.parse(JSON.stringify(data).replace(/"arthur"/g,'"artoria"')); // 아서 → 시구르드 교체 전 저장분 호환
     S=data; if(!S.relics) S.relics=S.relic?[S.relic]:[]; S.city=S.city||{n:'서울',loc:'ko'}; S.sur=S.sur||S.name[0]; S.aff=S.aff||{avenger:0,judge:0}; S.ach=S.ach||[]; R=mulberry((data.seed+data.age*7919+((data.epi&&data.epi.ph&&data.epi.ph!=='D'&&data.epi.k)||0)*31337)|0); S.pending=null; PRE=null; LASTWAR=null;
-    if(S.war){ S.war.queue=[]; if(S.phase==='war'&&S.war.resumeAt){ S._resume=S.war.resumeAt; LASTWAR=serial(); } }
+    // co-op M1: 저장에 난수 상태(rng)가 있으면 그 자리부터 잇는다. 없으면(예전 저장) 위의 예전 방식 그대로
+    const rs=Number.isInteger(S.rng)?S.rng:null, rb=Number.isInteger(S.rngB)?S.rngB:null; delete S.rng; delete S.rngB; RNG_AFTER=null; RNG_B=null; if(rs!=null) R=mulberry(rs);
+    if(S.war){ S.war.queue=[]; if(S.phase==='war'&&S.war.resumeAt){ S._resume=S.war.resumeAt; if(rb!=null&&RNG_B_AT[S._resume]) RNG_B=rb; LASTWAR=serial(); } }
     if(S.resumeEv&&S.phase!=='war') S._resume='ev';
+    if(rs!=null&&S._resume){ RNG_AFTER=rs; if(RNG_B!=null) R=mulberry(RNG_B); }   // 결정을 만들던 때의 난수로 다시 띄우고(tick), 뒤에 저장 때의 상태로 되돌린다
     return S; }
 
 
@@ -16203,13 +16215,18 @@ const Sim = (() => {
         w.pairs.push(q); log("감독관의 통지: 성배가 부르지 않은 조가 하나 끼어들었다. {0} 조.".replace('{0}',cn(q)),'notice'); log("마스터는 이 도시를 지나던 마술사라고 한다. 서번트 쪽이 먼저 그 사람을 골랐다는 소문이다.",'war'); wrec('hint',`${cn(q)} 조가 전쟁에 끼어들었다`,{p:q.i}); return; }
       if(!w.egoDone&&S.hero==='bb'&&w.heroAlive&&w.day>=2&&w.day<=8&&!(w.crisis&&w.crisis.type==='beast3R')&&!w.pairs.some(p=>MOON_EGO.includes(p.hero))&&ch(.04)){
         w.egoDone=1; w.egoPend={day:w.day+1,h:pick(MOON_EGO)}; log("도시 어딘가에 서번트가 하나 더 떠돌고 있다는 소문이 돌았다. 마스터도 없이 누군가를 찾아다닌다고 한다.",'war'); const h=H_BY.bb; const l=svl(h,"“…그 아이, 내가 떼어 낸 조각이야. 결국 여기까지 왔네. 마주쳐도 너무 놀라지 마.”","“…그 아이, 제가 떼어 낸 조각이에요. 결국 여기까지 왔네요. 선배, 마주쳐도 너무 놀라지 마세요.”","{N이} 창밖을 보며 작게 한숨을 쉬었다."); if(l) log(l,'voice'); } }; }
+  // co-op M1: 전쟁 체크포인트 결정(낮 · 밤 · 홀로 밤)을 만들기 시작할 때의 난수 상태를 적어 둔다. 난수를 쓰지 않고 상태도 바꾸지 않는다
+  { const f0=dayDecision; dayDecision=()=>{ RNG_B=R&&R.get?R.get():null; return f0(); }; }
+  { const f0=nightDecision; nightDecision=()=>{ RNG_B=R&&R.get?R.get():null; return f0(); }; }
+  { const f0=outNightDecision; outNightDecision=()=>{ RNG_B=R&&R.get?R.get():null; return f0(); }; }
   return {cn,ACH:ACH.map(({t,...a})=>a),newLife,start,tick,ep2When,setHold,battleMods,resolve,autoChoice,setFocus,setHooks,snapshot,load,record,yearProgress,
     get S(){return S}, relLoveOk:id=>!REL_CHILD.includes(id)&&!REL_NOLOVE.includes(id)&&!!H_BY[id], STYLE:()=>STYLE, AR, seal:()=>S&&S.sealId!=null?SEALS[S.sealId]:SEALS[0], skillsOf, CLS,GR,HEROES,H_BY,ORIGINS,FOCUS,LEN,pName,artOf,ARCHE,myParams,npcParams,TIER_TXT,npInfo,npCompare,hpWord,hero:()=>S&&S.hero?H_BY[S.hero]:null,
     alName:id=>alName(id), logAll:()=>!S?[]:LOGALL_S===S&&LOGALL?LOGALL:(S.log||[]), logSeed:a=>{ if(S&&Array.isArray(a)){ LOGALL_S=S; LOGALL=a.slice(); } }, kView:p=>S&&S.war?kView(p):null, iView:p=>S&&S.war?iView(p):null, kTop:()=>S&&S.war?kTop():null, fameGr:id=>fameGr(id), fameTxt:id=>FAME_TXT[fameGr(id)], pickup:()=>({live:pickupLive(),end:PICKUP.end,ids:PICKUP.ids.slice()}), artsView:()=>S?artsView():null, relView:()=>S?relView():null, artInfo:id=>S?artInfo(id):null, artActs:id=>(ART_ACT[id]||[]).map(k=>MACT[k].n), famState:()=>{ const w=S&&W(); if(!w||!famName()) return null; return {n:famName(),back:w.famBack>w.day?w.famBack-w.day:0,used:w.famUsed===w.day,tail:!!w.famTail}; }, giftView:()=>S?giftView():null, setGhost, randName:sx=>genName(sx==='f'?'f':'m'), mInfo, NAMES, fullName, setName, oDesc, canTrain:()=>!!S&&!!(O().mage||S.flags.awakened),
     duelStart:c=>duelStart(c||{}), duelView:()=>S?duelView():null,
     _: {advanceYear, die} };
-})();
-if(typeof module!=='undefined') module.exports=Sim;
+}
+const Sim = makeSim();
+if(typeof module!=='undefined'){ module.exports=Sim; module.exports.makeSim=makeSim; }
 
 </script>
 <script id="syncm">
