@@ -1,11 +1,11 @@
-// co-op M1 / M1.1: 저장 → 불러오기 뒤에 같은 생이 이어지는가.
-//   node dev/coop/resume.js <html>            정확한 저장 지점이 하나라도 어긋나면 exit 1
-//   node dev/coop/resume.js <html> --measure  재기만 한다(원래 엔진처럼 다 어긋나는 게 정상인 비교용)
-// 생 U를 돌리다 결정 k에서 snapshot → U는 그대로 끝까지. 새 인스턴스 V는 그 저장을 불러 끝까지.
-// 비교: 끝난 상태(core) · 불러온 뒤 나온 결정 제목 순서(V의 첫 결정은 다시 띄운 그 결정이라 뺀다).
-// 정확한 저장 지점(exact)만 시험한다. 되감기 지점(ckpt: 전쟁 중 사건 · 전투, 결정을 띄운 뒤 생긴 일)은 설계상 앞 체크포인트로
-// 돌아가므로 숫자만 보고한다.
-// 시험마다 새 인스턴스: 엔진 안에 생을 넘어 남는 값(TIP_SEEN)이 있어 한 인스턴스로 여러 생을 돌리면 앞 생의 흔적이 섞인다.
+// co-op M1 / M1.1: does the same life continue after save → load.
+//   node dev/coop/resume.js <html>            exit 1 if even one exact save point diverges
+//   node dev/coop/resume.js <html> --measure  only measures (for comparison, where everything diverging is normal as with the original engine)
+// Run life U, snapshot at decision k → U continues to the end. A new instance V loads that save and runs to the end.
+// Compare: final state (core) · order of decision titles after loading (V's first decision is the re-shown one, so it is excluded).
+// Only exact save points are tested. Rewind points (ckpt: in-war events · battles, things that happened after showing the decision) by design return to
+// the previous checkpoint, so only counts are reported.
+// A new instance per test: the engine has values that persist across lives (TIP_SEEN), so running several lives in one instance mixes in traces of earlier lives.
 const { load, recorder, core, isExact, finish, firstDiff } = require('./simload');
 const [file, flag] = process.argv.slice(2);
 const N = +(process.env.RESUME_N || 40), measure = flag === '--measure';

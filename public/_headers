@@ -1,4 +1,4 @@
-# 게임 페이지에 붙는 보안 헤더 (클라우드플레어가 읽고, 파일 자체는 공개되지 않음)
+# Security headers attached to game pages (read by Cloudflare; the file itself is not published)
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

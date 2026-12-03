@@ -1,12 +1,12 @@
-// co-op M2.1: 대기실 클라이언트(public/coop/lobby-core.js)의 규칙을 가짜 소켓으로 시험한다 (서버 없음, Node 18에서도 돈다).
-//   node dev/coop/m21/run_client.js      — PASS/FAIL, 실패하면 exit 1
-// 서버와 실제로 이야기하는 시험은 run_real.js(wrangler dev).
+// co-op M2.1: tests the rules of the lobby client (public/coop/lobby-core.js) with fake sockets (no server, also runs on Node 18).
+//   node dev/coop/m21/run_client.js      — PASS/FAIL, exit 1 on failure
+// Tests that actually talk to the server are in run_real.js (wrangler dev).
 'use strict';
 const assert = require('assert/strict');
 const path = require('path');
 const L = require(path.resolve(__dirname, '../../../public/coop/lobby-core.js'));
 
-// 손으로 움직이는 시계 · 소켓
+// Manually driven clock · sockets
 function world() {
   const w = { t: 0, timers: [], socks: [], posts: [] };
   w.setTimeout = (f, ms) => { const id = { f, at: w.t + ms }; w.timers.push(id); return id; };
@@ -57,19 +57,19 @@ test('C03 identity comes only from the server (welcome + room snapshot)', async 
   const w = world(); w.reply = { ok: true, j: { ...w.reply.j, t: 'joined', seat: 3, host: false, playerId: 'p_me' } };
   const c = w.client();
   await c.join('abcd2345', 'Me');
-  assert.deepEqual(w.posts[0].body, { v: 1, code: 'ABCD2345', name: 'Me' }); // 자리 · 방장 · id는 보내지 않는다
+  assert.deepEqual(w.posts[0].body, { v: 1, code: 'ABCD2345', name: 'Me' }); // Seat · host · id are not sent
   const ws = w.last(); ws.onopen();
   w.srv(ws, { t: 'welcome', you: { playerId: 'p_me', seat: 3, host: false }, room: room([P('p_x', 0), P('p_me', 3)]) });
   assert.equal(c.state.you.host, false);
-  // 방 모습은 서버 스냅숏 그대로; 이벤트 이름은 스냅숏에서 (나간 사람은 직전 스냅숏에서)
+  // Room view is the server snapshot as is; event names come from the snapshot (for someone who left, from the previous snapshot)
   w.srv(ws, { t: 'player_joined', seq: 2, playerId: 'p_z', seat: 1, room: room([P('p_x', 0), P('p_z', 1, 'reserved', 'Zed'), P('p_me', 3)]) });
   w.srv(ws, { t: 'player_left', seq: 3, playerId: 'p_z', seat: 1, reason: 'left', room: room([P('p_x', 0), P('p_me', 3)]) });
   assert.deepEqual(c.state.events.map(e => [e.t, e.name]), [['player_joined', 'Zed'], ['player_left', 'Zed']]);
   assert.equal(c.state.room.players.length, 2); assert.equal(c.state.seq, 3);
-  // 다른 버전 · 깨진 글은 무시
+  // Other versions · garbled text are ignored
   ws.onmessage({ data: '{"v":2,"t":"room_closed"}' }); ws.onmessage({ data: 'garbage' });
   assert.equal(c.state.phase, 'open');
-  // leave/close 요청은 v · t · id만
+  // leave/close requests carry only v · t · id
   c.close(); c.leave();
   assert.deepEqual(ws.sent.slice(1).map(m => Object.keys(m).sort().join()), ['id,t,v', 'id,t,v']);
   w.srv(ws, { t: 'error', code: 'forbidden' });
@@ -86,7 +86,7 @@ test('C04 drop → retries with backoff → reconnect; gives up after MAX_TRIES'
   ws = w.last(); ws.onopen(); assert.equal(ws.sent[0].t, 'hello');
   w.srv(ws, { t: 'welcome', you: { playerId: 'p_x', seat: 0, host: true }, room: room([P('p_x', 0)]) });
   assert.equal(c.state.phase, 'open'); assert.equal(c.state.tries, 0);
-  // 연속 실패 (업그레이드 거절: error만 오고 close가 안 오는 구현 포함)
+  // Consecutive failures (upgrade rejected: including implementations that send only error and no close)
   ws.onclose({ code: 1006 });
   for (let i = 0; i < L.MAX_TRIES + 2; i++) { await w.tick(10000); const s = w.last(); if (s.onerror && !s.failed) { s.failed = true; s.onerror(); } await w.tick(1000); }
   assert.equal(c.state.phase, 'lost');
@@ -110,7 +110,7 @@ test('C05 final close codes end the session; replaced does not ping-pong', async
   w.srv(ws, { t: 'error', code: 'replaced' }); ws.onclose({ code: 4001 });
   assert.equal(c.state.phase, 'replaced'); await w.tick(60000); assert.equal(w.socks.length, 1);
   assert.ok(w.storage.getItem(L.SESSION_KEY), 'session kept so this tab can take the seat back');
-  // room_closed 메시지
+  // room_closed message
   const w2 = world(), c2 = w2.client();
   await c2.create('H'); const s2 = w2.last(); s2.onopen();
   w2.srv(s2, { t: 'room_closed', reason: 'host_closed', room: { ...room([]), status: 'closed' } }); s2.onclose({ code: 4002 });
@@ -120,7 +120,7 @@ test('C05 final close codes end the session; replaced does not ping-pong', async
 test('C06 page refresh resumes from sessionStorage; HTTP errors surface', async () => {
   const w = world(), c = w.client();
   await c.create('H');
-  const c2 = w.client(); // 새 페이지, 같은 탭 저장소
+  const c2 = w.client(); // New page, same tab storage
   assert.equal(c2.resume(), true); assert.equal(c2.state.session.code, 'ABCD2345');
   assert.equal(w.last().url.endsWith('R'.repeat(43)), true);
   const w3 = world(); assert.equal(w3.client().resume(), false);

@@ -1,6 +1,6 @@
-// wrangler 4는 Node 22.12 이상이 필요하다. 시스템 Node가 더 낮을 때 쓸 Node 22를 찾는다.
-//   1) 환경 변수 COOP_NODE22 (node.exe 경로)  2) 지금 Node가 22.12 이상이면 그것
-//   3) %LOCALAPPDATA%\cupnight-coop-tools\node-v22.*-win-x64\node.exe (README의 M2.1 설치 방법)
+// wrangler 4 requires Node 22.12 or later. Finds a Node 22 to use when the system Node is older.
+//   1) environment variable COOP_NODE22 (path to node.exe)  2) the current Node if it is 22.12 or later
+//   3) %LOCALAPPDATA%\cupnight-coop-tools\node-v22.*-win-x64\node.exe (M2.1 install steps in the README)
 'use strict';
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const ok = v => { const [a, b] = v.replace(/^v/, '').split('.').map(Number); return a > 22 || (a === 22 && b >= 12); };

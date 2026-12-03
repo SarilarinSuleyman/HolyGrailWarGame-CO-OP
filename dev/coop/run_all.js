@@ -1,9 +1,9 @@
-// co-op 시험 한 번에 돌리기.  node dev/coop/run_all.js [html] [--selftest] [--quick]
-//   기본: public/index.html에 모든 시험을 돌리고, 하나라도 실패하면 exit 1.
-//   --selftest: 엔진 사본(임시 폴더)에 일부러 버그를 하나씩 심고, 그 버그를 잡아야 할 시험이 정말 실패하는지 본다.
-//               잡지 못한 버그가 있으면 exit 1 (시험이 헛돌지 않는다는 확인).
-//   --quick: 기존 dev/sim.js 연기 시험을 뺀다.
-// 원래 엔진(c604f85)은 git에서 꺼내 임시 폴더에 둔다. 프로젝트 파일은 건드리지 않는다.
+// Run all co-op tests at once.  node dev/coop/run_all.js [html] [--selftest] [--quick]
+//   Default: runs every test on public/index.html; exit 1 if any fail.
+//   --selftest: plants bugs one at a time in an engine copy (temp folder) and checks the tests that should catch each bug really fail.
+//               exit 1 if any bug is not caught (confirms the tests are not running idle).
+//   --quick: skips the existing dev/sim.js smoke test.
+// The original engine (c604f85) is taken from git into a temp folder. Project files are not touched.
 const { spawnSync, execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..'), HERE = __dirname;
@@ -17,10 +17,10 @@ function node(script, argv, env = {}) {
   const r = spawnSync(process.execPath, [path.join(script.startsWith('dev/') ? ROOT : HERE, script), ...argv], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env }, maxBuffer: 64 << 20 });
   return { code: r.status, out: ((r.stdout || '') + (r.stderr || '')).trim(), secs: ((Date.now() - t0) / 1000).toFixed(0) };
 }
-// dev/sim.js는 늘 exit 0이라 출력의 err 수로 판정한다
+// dev/sim.js always exits 0, so it is judged by the err count in its output
 const simSmoke = (file, n, opt) => { const r = node('dev/sim.js', [file, String(n), ...(opt ? [JSON.stringify(opt)] : [])]); let j = null; try { j = JSON.parse(r.out.split('\n')[0]); } catch (e) {} return { ...r, code: r.code === 0 && j && j.err === 0 && j.lives === n ? 0 : 1 }; };
 
-// 원래 엔진과 그 엔진이 만든 저장 묶음
+// The original engine and the save bundle it produced
 function prepareBase() {
   const base = path.join(TMP, 'base.html');
   fs.writeFileSync(base, execFileSync('git', ['show', `${BASE_COMMIT}:public/index.html`], { cwd: ROOT, maxBuffer: 64 << 20 }));
@@ -61,11 +61,11 @@ function runTests(list) {
   return rows;
 }
 
-// 일부러 심는 버그: [이름, 바꿀 글, 바꾼 글, 이 버그를 잡아야 하는 시험들]
+// Deliberately planted bugs: [name, text to change, changed text, tests that must catch this bug]
 const MUTANTS = [
   ['extra RNG draw at day start', 'function dayStart(){', 'function dayStart(){ rnd();', ['golden', 'golden_prod']],
-  // (RNG_AFTER 되돌리기를 빼는 버그는 넣지 않는다: 지금 재개 지점에서는 결정을 다시 만들 때 rngB로 똑같이 뽑거나(전쟁) 난수를 안 써서(삶 · 에필로그)
-  //  되돌리기 전과 후의 상태가 같다 — 어떤 시험으로도 드러나지 않는 안전장치)
+  // (No bug that removes the RNG_AFTER restore: at the current resume points, rebuilding the decision either draws the same with rngB (war) or uses no RNG (life · epilogue),
+  //  so the state is the same before and after the restore — a safeguard no test can expose)
   ['saves no longer carry RNG state', 'if(R&&R.get) c.rng=R.get(); if(RNG_B', 'if(RNG_B', ['resume', 'resume_kinds']],
   ['war checkpoint rebuilt without rngB', 'if(RNG_B!=null) R=mulberry(RNG_B); }', '}', ['resume', 'resume_kinds']],
   ['old-save reseed changed', 'R=mulberry((data.seed+data.age*7919', 'R=mulberry((data.seed+data.age*7917', ['saves']],

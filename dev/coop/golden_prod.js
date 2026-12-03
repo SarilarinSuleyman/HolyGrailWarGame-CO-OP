@@ -1,19 +1,19 @@
-// co-op M1.1: 실제 플레이와 같은 조건의 golden master.
+// co-op M1.1: golden master under the same conditions as real play.
 //   node dev/coop/golden_prod.js <html> --write <out.json>
-//   node dev/coop/golden_prod.js <html> --check <golden.json>   (다르면 · 덮는 범위가 모자라면 exit 1)
-// golden.js와 다른 점:
-//   - 위기를 강제하지도 끄지도 않는다(globalThis.__FORCE_CRISIS 없음 → crisisRoll의 자연 발생 경로)
-//   - 화면과 같은 훅: bias(도감에 아직 계약 안 한 서번트 = fresh, 픽업 on) · scn(검은 성배 · 비스트: nat/always/off)
-//     도감은 화면처럼 앞 생들에서 계약한 서번트가 쌓인다(같은 묶음 안에서 결정적으로)
-//   - 선택: 자동이 아닌 선택지도 고른다(시험용 난수 — 엔진 난수와 따로), 일부는 화면의 자동 진행처럼 autoChoice
-//   - 글 입력(생각 · 소원 · 유언)에 글을 넣는다 · 생애 초점(수련 · 공부 …)을 바꾼다
-// 엔진은 고치지 않는다. 지문 = 끝난 상태 · 기록 글 · 결정 제목 · 결과 기록(벽시계 ts 제외).
+//   node dev/coop/golden_prod.js <html> --check <golden.json>   (exit 1 if different · if coverage is insufficient)
+// Differences from golden.js:
+//   - crises are neither forced nor disabled (no globalThis.__FORCE_CRISIS → crisisRoll's natural occurrence path)
+//   - same hooks as the screen: bias (servants not yet contracted in the codex = fresh, pickup on) · scn (Black Grail · Beast: nat/always/off)
+//     the codex accumulates servants contracted in earlier lives, like the screen (deterministically within the same batch)
+//   - choices: also picks non-auto choices (test RNG — separate from the engine RNG), some via autoChoice like the screen's auto-play
+//   - fills text inputs (thoughts · wish · last words) · changes life focus (training · study …)
+// The engine is not modified. Fingerprint = final state · log text · decision titles · result record (excluding wall-clock ts).
 const crypto = require('crypto'), fs = require('fs');
 const { load, recorder, stable } = require('./simload');
 const [file, mode, out] = process.argv.slice(2);
 const N = +(process.env.GOLDEN_PROD_N || 40);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
-// 시험 쪽 난수(엔진과 따로): mulberry32
+// Test-side RNG (separate from the engine): mulberry32
 const prng = a => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const TEXTS = ['', '집에 가고 싶다', 'I want to see the sea again', '모두가 살아남기를', '…', '다음 겨울에도'];
 const SCN = [['nat', 'nat'], ['always', 'nat'], ['nat', 'always'], ['off', 'nat'], ['nat', 'off'], ['off', 'off']];
@@ -24,8 +24,8 @@ const SETS = [
 ];
 
 function runSet(set) {
-  const { Sim } = load(file, {});                 // 강제 손잡이 없음 (__FORCE_* · __GHOST_P 모두 기본값)
-  const contracted = new Set();                    // 화면 도감의 '계약한 서번트'
+  const { Sim } = load(file, {});                 // No forcing knobs (__FORCE_* · __GHOST_P all at defaults)
+  const contracted = new Set();                    // 'Contracted servants' in the screen's codex
   const FOCUS = Object.keys(Sim.FOCUS);
   const res = {}, cov = { lives: 0, wars: 0, crisis: {}, nonAuto: 0, auto: 0, texts: 0, focus: 0, freshAtSummon: 0, ends: {} };
   for (let n = 0; n < N; n++) {
@@ -54,13 +54,13 @@ function runSet(set) {
           decs++; Sim.resolve(i, text);
           continue;
         }
-        if (S.phase === 'life' && S.age !== lastAge) {   // 해가 바뀔 때 가끔 초점을 바꾼다(화면의 초점 단추)
+        if (S.phase === 'life' && S.age !== lastAge) {   // Occasionally change focus when the year turns (the screen's focus button)
           lastAge = S.age;
           if (S.age >= 6 && rnd() < 0.4) { const f = FOCUS[Math.floor(rnd() * FOCUS.length)]; const f0 = S.focus; Sim.setFocus(f); if (S.focus !== f0) cov.focus++; }
         }
         Sim.tick(1);
       }
-      // 마지막 말(죽은 뒤 뜨는 입력)
+      // Last words (input shown after death)
       if (Sim.S && Sim.S.dead && Sim.S.pending) Sim.resolve(Sim.autoChoice(Sim.S.pending), 'goodbye');
     } catch (e) { err = String((e && e.message) || e); }
     const S = Sim.S;
@@ -79,7 +79,7 @@ const t0 = Date.now(), all = {}, covAll = {};
 for (const set of SETS) { const r = runSet(set); all[set.name] = r.res; covAll[set.name] = r.cov; }
 const secs = ((Date.now() - t0) / 1000).toFixed(1);
 
-// 덮는 범위: 이 시험이 노리는 경로를 실제로 지났는지(지나지 않았으면 시험이 헛도는 것)
+// Coverage: whether the paths this test targets were actually passed (if not, the test is running idle)
 function coverageProblems() {
   const p = [], sum = k => Object.values(covAll).reduce((a, c) => a + c[k], 0);
   const nat = covAll.prod_nat.crisis;

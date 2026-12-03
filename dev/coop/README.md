@@ -1,41 +1,41 @@
-# co-op M1 — 엔진 공장 · 결정론 시험
+# co-op M1 — engine factory · determinism tests
 
-싱글 플레이를 그대로 둔 채, 한 프로세스 안에서 엔진 인스턴스 여럿을 돌리고 저장 → 불러오기가 같은 생을 잇도록 만든 단계.
-네트워크 · Durable Objects · 멀티플레이 화면은 아직 없다(M2부터).
+The stage that, while leaving single-player as is, runs several engine instances in one process and makes save → load continue the same life.
+No network · Durable Objects · multiplayer screen yet (from M2 on).
 
-## 엔진 변경 (`public/index.html`, `<script id="sim">`)
-- `const Sim = (() => {…})()` → `function makeSim(){…}` + `const Sim = makeSim()`. 화면은 예전처럼 `Sim` 하나만 쓴다.
-  `makeSim()`을 부를 때마다 S · 난수 · 대기 결정 · 전쟁 큐 · 체크포인트(PRE · LASTWAR)가 따로인 인스턴스가 생긴다.
-- `mulberry`에 `get()`(난수 상태 읽기). 뽑히는 수열은 같다.
-- 저장(`serial` · `snapshot`)에 `rng`(지금 난수 상태)와 전쟁 낮 · 밤 · 홀로 밤 체크포인트의 `rngB`(그 결정을 만들기 시작할 때의 상태)를 싣는다.
-- `load`: `rng`가 있으면 그 자리부터 잇는다(`rngB`로 결정을 다시 만든 뒤 `rng`로 되돌림). **없으면(예전 저장) 예전 방식 그대로.**
-- 벽시계 `nowMs()` — 훅 `H.now`로 바꿀 수 있다(기본 `Date.now`). 픽업 기간 · 결과 기록 시각에 쓴다.
+## Engine changes (`public/index.html`, `<script id="sim">`)
+- `const Sim = (() => {…})()` → `function makeSim(){…}` + `const Sim = makeSim()`. The screen still uses a single `Sim` as before.
+  Each call to `makeSim()` creates an instance with its own S · RNG · pending decision · war queue · checkpoints (PRE · LASTWAR).
+- `get()` on `mulberry` (reads the RNG state). The sequence drawn is the same.
+- Saves (`serial` · `snapshot`) carry `rng` (the current RNG state) and, for war day · night · night-alone checkpoints, `rngB` (the state when that decision started being built).
+- `load`: if `rng` is present, continue from there (rebuild the decision with `rngB`, then restore `rng`). **If absent (old save), the old way as is.**
+- Wall clock `nowMs()` — can be replaced via the hook `H.now` (default `Date.now`). Used for pickup periods · result record timestamps.
 
-## 시험
-| 스크립트 | 확인 |
+## Tests
+| Script | Checks |
 |---|---|
-| `golden.js <html> --write/--check <json>` | 시드 고정 생 5묶음 × 60(보통 · 검은 성배 · 비스트 · 과거/여성/40 · 미래/남성)을 끝까지 → 지문. 기준: `golden.base.json`(원래 엔진 `c604f85`) |
-| `saves.js <base.html> --write <json>` / `<html> --check <json>` | 원래 엔진이 만든 저장(삶 · 전쟁 · 에필로그 160개)을 새 엔진이 불러 원래 엔진과 똑같이 끝내는지 |
-| `iso.js <html>` | 인스턴스 둘을 번갈아 돌려도 각자 혼자 돌린 결과와 같음 · 한쪽 조작이 다른 쪽 S · 대기 결정 · 큐 · 체크포인트 · 난수에 새지 않음 |
-| `resume.js <html>` | 저장 → 불러오기 뒤 같은 생이 이어지는 비율(정확한 저장 지점 / 체크포인트 되감기 따로) |
+| `golden.js <html> --write/--check <json>` | 5 batches × 60 fixed-seed lives (normal · Black Grail · Beast · past/female/40 · future/male) to the end → fingerprint. Baseline: `golden.base.json` (original engine `c604f85`) |
+| `saves.js <base.html> --write <json>` / `<html> --check <json>` | Whether the new engine loads saves made by the original engine (160 across life · war · epilogue) and ends exactly like the original engine |
+| `iso.js <html>` | Running two instances alternately equals running each alone · operations on one do not leak into the other's S · pending decision · queue · checkpoints · RNG |
+| `resume.js <html>` | Share of save → load that continues the same life (exact save points / checkpoint rewinds counted separately) |
 
-### M1.1에서 더한 시험 (엔진은 그대로)
-| 스크립트 | 확인 |
+### Tests added in M1.1 (engine unchanged)
+| Script | Checks |
 |---|---|
-| `golden_prod.js <html> --write/--check <json>` | 실제 플레이 조건: 위기 강제 없음(자연 발생) · 화면 같은 `bias`(도감 미계약 서번트) · `scn`(nat/always/off) 훅 · 자동이 아닌 선택 · 글 입력 · 초점 바꾸기. 3묶음 × 40생. 기준: `golden.prod.base.json`(c604f85). 덮는 범위(자연 위기 · 입력 · 초점 …)가 모자라도 실패 |
-| `resume.js <html>` | 정확한 저장 지점이 하나라도 어긋나면 exit 1(기대 · 실제 출력). `--measure`는 재기만 |
-| `resume_kinds.js <html>` | 재개 지점 종류(war:day/night/outnight/meet · life:EV/GROW/FOCUS/ART/GIFT/WAR · epi:EP2)마다 정확한지. 꼭 나와야 할 종류가 빠져도 실패 |
-| `dt.js <html>` | tick(dt)를 1 · 0.25 · 무작위 프레임 · 2로 잘라도 시간 누적값 말고는 같은지 |
-| `run_all.js [html] [--selftest] [--quick]` | 위 모든 시험 + `dev/sim.js` 연기 시험. 하나라도 실패하면 exit 1. `--selftest`는 엔진 사본에 버그 6개를 심어 담당 시험이 정말 실패하는지 확인 |
+| `golden_prod.js <html> --write/--check <json>` | Real play conditions: no forced crises (natural occurrence) · screen-like `bias` (servants not contracted in the codex) · `scn` (nat/always/off) hooks · non-auto choices · text input · focus changes. 3 batches × 40 lives. Baseline: `golden.prod.base.json` (c604f85). Also fails if coverage (natural crises · input · focus …) is insufficient |
+| `resume.js <html>` | exit 1 if even one exact save point diverges (expected · actual output). `--measure` only measures |
+| `resume_kinds.js <html>` | Exactness per resume-point kind (war:day/night/outnight/meet · life:EV/GROW/FOCUS/ART/GIFT/WAR · epi:EP2). Also fails if a kind that must appear is missing |
+| `dt.js <html>` | Whether slicing tick(dt) as 1 · 0.25 · random frames · 2 gives the same result apart from time accumulators |
+| `run_all.js [html] [--selftest] [--quick]` | All of the above + the `dev/sim.js` smoke test. exit 1 if any fail. `--selftest` plants 6 bugs in an engine copy and checks the responsible tests really fail |
 
 ```sh
-node dev/coop/run_all.js                 # 모든 시험 (원래 엔진 · 옛 저장 묶음은 임시 폴더에 자동으로 만든다)
-node dev/coop/run_all.js --selftest      # 시험이 버그를 잡는지
+node dev/coop/run_all.js                 # all tests (the original engine · old save bundle are created automatically in a temp folder)
+node dev/coop/run_all.js --selftest      # whether the tests catch bugs
 ```
 
-개별로 돌릴 때:
+To run individually:
 ```sh
-git show c604f85:public/index.html > /tmp/base.html          # 원래 엔진
+git show c604f85:public/index.html > /tmp/base.html          # original engine
 node dev/coop/golden.js public/index.html --check dev/coop/golden.base.json
 node dev/coop/saves.js /tmp/base.html --write /tmp/saves.json && node dev/coop/saves.js public/index.html --check /tmp/saves.json
 node dev/coop/iso.js public/index.html
@@ -45,52 +45,60 @@ node dev/coop/dt.js public/index.html
 node dev/coop/golden_prod.js public/index.html --check dev/coop/golden.prod.base.json
 ```
 
-되감기(ckpt)로 분류되어 시험하지 않는 곳: 전쟁 중 사건 · 전투(큐 · 전투 상태가 함수라 저장 안 됨), life:EV에서 `advanceYear`가
-결정을 띄운 뒤 `growNext`를 정하는 경우(5971). 둘 다 엔진을 고쳐야 하는 M3/M4 과제.
+Places classified as rewinds (ckpt) and not tested: in-war events · battles (the queue · battle state are functions and are not saved), and in life:EV the case where `advanceYear`
+sets `growNext` after showing the decision (5971). Both are M3/M4 tasks that require engine changes.
 
-## 남은 한계 (M1에서 고치지 않음)
-- 전쟁 큐(`w.queue`)는 함수라 저장되지 않는다. 낮 · 밤 결정이 아닌 곳(사건 · 전투 중)에서 저장하면 엔진이 설계대로 그날 체크포인트로 되감는다.
-- 엔진 안(클로저)에 생을 넘어 남는 값은 `TIP_SEEN`뿐이다(한 인스턴스로 여러 생을 돌리면 이미 보인 안내가 다음 생 기록에 안 남는다).
-  `pairNoRival` · `KNOWN_MEET` · `BX_VS` · `BX_COMP`는 한 번의 호출 안에서만 쓰고 지우며, `CLS_AVG`는 데이터에서 나온 캐시다.
-  (단 `bxNpcVsSent` · `bxNpcVsBB`는 오류가 나면 `BX_VS`를 지우지 못한다 — M3/M4 과제)
-- `tipOnce`는 엔진 안에서 `localStorage('cupnight.tips')`를 쓴다 — 브라우저에서 인스턴스끼리 나눠 쓰는 유일한 저장(안내 문구 한 번 보이기만).
-- 시험용 손잡이(`globalThis.__FORCE_HERO` 등)는 전역이라 인스턴스가 함께 본다(시험 전용).
-- 데이터 표는 인스턴스마다 다시 만들어지지만 한 개에 힙 약 1.3MB · 23ms라 7개도 가볍다(옮기지 않음).
+## Remaining limits (not fixed in M1)
+- The war queue (`w.queue`) holds functions and is not saved. Saving anywhere other than a day · night decision (during events · battles) rewinds to that day's checkpoint, as the engine was designed.
+- The only value inside the engine (closure) that persists across lives is `TIP_SEEN` (when running several lives in one instance, tips already shown are not recorded in the next life's log).
+  `pairNoRival` · `KNOWN_MEET` · `BX_VS` · `BX_COMP` are used and cleared within a single call, and `CLS_AVG` is a cache derived from data.
+  (However `bxNpcVsSent` · `bxNpcVsBB` cannot clear `BX_VS` if an error occurs — an M3/M4 task)
+- `tipOnce` uses `localStorage('cupnight.tips')` inside the engine — the only storage instances share in the browser (only for showing a tip once).
+- Test knobs (`globalThis.__FORCE_HERO` etc.) are global, so all instances see them (tests only).
+- Data tables are rebuilt per instance, but each is about 1.3MB of heap · 23ms, so even 7 are light (not moved).
 
-## M2 — 방 서버 (`src/coop/room.js`, 프로토콜: `src/coop/PROTOCOL.md`)
-엔진 · 화면은 그대로. 7인 방(만들기 · 코드로 들어오기 · 자리 · 방장 · 접속 상태 · 나가기 · 끊김 · 토큰 재접속 · 중복 접속 · 방 닫기)만.
-Durable Object `CoopRoom`(바인딩 `COOP_ROOM`) + WebSocket Hibernation. 경로는 `/api/coop/*`만 새로 생겼다.
+## M2 — room server (`src/coop/room.js`, protocol: `src/coop/PROTOCOL.md`)
+Engine · screen unchanged. Only the 7-player room (create · join by code · seats · host · connection state · leave · disconnect · token reconnect · duplicate connections · close room).
+Durable Object `CoopRoom` (binding `COOP_ROOM`) + WebSocket Hibernation. The only new routes are `/api/coop/*`.
 
 ```sh
-node dev/coop/m2/run_m2.js              # 방 서버 시험 15개 (PASS/FAIL, 실패하면 exit 1)
-node dev/coop/m2/run_m2.js --selftest   # room.js 사본에 버그 10개를 심어 시험이 잡는지
+node dev/coop/m2/run_m2.js              # 15 room server tests (PASS/FAIL, exit 1 on failure)
+node dev/coop/m2/run_m2.js --selftest   # plants 10 bugs in a room.js copy and checks the tests catch them
 ```
-| 파일 | 내용 |
+| File | Contents |
 |---|---|
-| `m2/fakecf.js` | Node 안의 Cloudflare 흉내: DO 이름 공간 · storage(KV) · 알람 · WebSocketPair · acceptWebSocket/getWebSockets · 첨부 · 잠들기(hibernate) · 재시작(restart) · 101 응답 |
-| `m2/harness.js` | 실제 `src/worker.js` · `known.js` · `coop/room.js`를 임시 폴더에 복사해 ESM으로 불러온다(프로젝트 파일 안 건드림) |
-| `m2/tests.js` | 시험 01–14(요구 항목 순서) + 15(기존 `/api/*` · 정적 파일 · 속도 제한 그대로) |
+| `m2/fakecf.js` | Cloudflare emulation in Node: DO namespace · storage (KV) · alarms · WebSocketPair · acceptWebSocket/getWebSockets · attachments · hibernate · restart · 101 responses |
+| `m2/harness.js` | Copies the real `src/worker.js` · `known.js` · `coop/room.js` into a temp folder and loads them as ESM (project files untouched) |
+| `m2/tests.js` | Tests 01–14 (in requirement order) + 15 (existing `/api/*` · static files · rate limit unchanged) |
 
-흉내의 한계: 실제 workerd가 아니다(wrangler/miniflare 미설치). 이벤트는 소켓마다 순서대로, 소켓끼리는 await에서 섞이게 했고,
-서버가 먼저 닫아도 webSocketClose가 불리게 하는 등 까다로운 쪽으로 흉내 냈다. 실제 런타임 통합 시험은 `wrangler dev`(개발 의존성)가 필요하다.
+Limits of the emulation: it is not the real workerd (wrangler/miniflare not installed). Events are ordered per socket and interleave across sockets at await,
+and it emulates the stricter behavior, e.g. webSocketClose is called even when the server closed first. Real-runtime integration tests need `wrangler dev` (a dev dependency).
 
-## M2.1 — 대기실 화면 + 실제 런타임 시험
-- 화면: `public/coop.html`(주소 `/coop`) · `public/coop/lobby.js`(그리기) · `public/coop/lobby-core.js`(서버와 이야기하는 부분, 화면 없음 · Node에서도 돈다).
-  `public/index.html`(싱글 플레이)은 건드리지 않았다. 대기실에서만 쓰는 페이지다.
-- 세션: 재접속 토큰은 **그 탭의 sessionStorage**에만(`cupnight.coop.session.v1`). 새로 고침하면 다시 붙고, 탭을 닫으면 사라지며, 다른 탭과 나누지 않는다
-  (그래서 한 브라우저의 탭 두 개 = 플레이어 둘). URL · localStorage · 쿠키에는 넣지 않는다. localStorage에는 마지막으로 쓴 이름만.
-- 실제 런타임: wrangler 4.170.0(개발 의존성, 루트 `package.json`)은 **Node 22.12 이상**이 필요하다. 시스템 Node(18)는 그대로 두고
-  `%LOCALAPPDATA%\cupnight-coop-tools\node-v22.23.5-win-x64`의 휴대용 Node를 쓴다(`dev/coop/node22.js`가 찾는다. 다른 곳이면 `COOP_NODE22`).
+## M2.1 — lobby screen + real runtime tests
+- Screen: `public/coop.html` (path `/coop`) · `public/coop/lobby.js` (drawing) · `public/coop/lobby-core.js` (the part that talks to the server, no screen · also runs in Node).
+  `public/index.html` (single-player) was not touched. This page is used only for the lobby.
+- Session: the reconnect token lives **only in that tab's sessionStorage** (`cupnight.coop.session.v1`). A refresh reconnects, closing the tab drops it, and it is not shared with other tabs
+  (so two tabs in one browser = two players). It is never put in the URL · localStorage · cookies. localStorage holds only the last name used.
+- Real runtime: wrangler 4.170.0 (dev dependency, root `package.json`) requires **Node 22.12 or later**. The system Node (18) is left as is and
+  the portable Node in `%LOCALAPPDATA%\cupnight-coop-tools\node-v22.23.5-win-x64` is used (`dev/coop/node22.js` finds it; elsewhere, set `COOP_NODE22`).
 
-설치(한 번):
+Install (once):
 ```powershell
 $env:Path = "$env:LOCALAPPDATA\cupnight-coop-tools\node-v22.23.5-win-x64;$env:Path"; npm install
 ```
-| 명령 | 내용 |
+| Command | Contents |
 |---|---|
-| `node dev/coop/serve.js` | wrangler dev(로컬 workerd)로 게임 + 방 서버. `http://127.0.0.1:8787/coop`. `--lan`이면 같은 공유기의 다른 PC도 |
-| `node dev/coop/m21/run_real.js [--long]` | 실제 workerd에서 방 서버 + 대기실 클라이언트 시험(임시 저장 폴더 · 빈 포트). `--long`은 120초 예약 만료까지 |
-| `node dev/coop/m21/run_client.js` | 대기실 클라이언트 규칙(재시도 · 닫힘 코드 · 세션 · 토큰 숨김)을 가짜 소켓으로 (Node 18 가능) |
+| `node dev/coop/serve.js` | Game + room server with wrangler dev (local workerd). `http://127.0.0.1:8787/coop`. With `--lan`, other PCs on the same router too |
+| `node dev/coop/m21/run_real.js [--long]` | Room server + lobby client tests on real workerd (temp state folder · free port). `--long` includes the 120 s reservation expiry |
+| `node dev/coop/m21/run_client.js` | Lobby client rules (retries · close codes · session · token hiding) with fake sockets (works on Node 18) |
 
-실제 런타임에서 확인하지 못한 것: DO가 정말 잠들었다 깨는지(로컬 workerd에서 강제할 방법이 없다 — 15초 쉬게 한 뒤 소켓 · 신원이 그대로인지만 본다),
-실제 Cloudflare 망의 `CF-Connecting-IP`(로컬에서는 클라이언트가 보낸 값을 그대로 믿는다 — 시험은 이것으로 속도 제한을 나눈다).
+Not verified on the real runtime: whether the DO really hibernates and wakes (there is no way to force it on local workerd — it only checks that sockets · identity survive a 15 s idle),
+and the real Cloudflare network's `CF-Connecting-IP` (locally the value the client sends is trusted as is — the tests use it to split rate limits).
+
+## M2.2 — English comments · game title
+- Korean code comments in `public/index.html` (1,692), `src/`, `public/coop/`, `public/sw.js`, `public/stats.html`, `wrangler.jsonc`, `tools/known.js`, `dev/coop/` were translated to English.
+  Code is unchanged: each file was checked with esbuild (whitespace-minified, comments removed) to be byte-identical before and after.
+- In-game text is **not** translated in code: the engine's Korean strings are the keys of the `public/assets/i18n/*.js` dictionaries.
+- The visible game title is now "Holy Grail War" per language (ko 성배전쟁 · ja 聖杯戦争 · zh 圣杯战争 / 聖杯戰爭 · ru Война Святого Грааля).
+  Internal names were kept so saves and settings survive: `cupnight.*` localStorage keys, the `cupnight-stats` D1 database, the service worker cache name, the `cupnight.workers.dev` address.
+- Not translated: the original author's one-off patch scripts and data in `dev/` (outside `dev/coop/`).

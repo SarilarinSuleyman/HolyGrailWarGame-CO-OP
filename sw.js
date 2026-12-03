@@ -1,5 +1,5 @@
-// 예전 주소(깃헙 페이지)용 서비스 워커: 저장해 둔 사본을 지우고 스스로 해제한다.
-// 게임은 https://holygrailwargame.cupnight.workers.dev/ 로 옮겼다.
+// Service worker for the old address (GitHub Pages): deletes the stored copies and unregisters itself.
+// The game moved to https://holygrailwargame.cupnight.workers.dev/.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {

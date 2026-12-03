@@ -1,5 +1,5 @@
-// co-op M2 시험 도구: 실제 src/worker.js · src/known.js · src/coop/room.js를 임시 폴더에 그대로 복사해(ESM) 불러오고,
-// fakecf 런타임 위에서 HTTP · WebSocket 요청을 보낸다. 프로젝트 파일은 고치지 않는다.
+// co-op M2 test harness: copies the real src/worker.js · src/known.js · src/coop/room.js unchanged into a temp folder (ESM), loads them,
+// and sends HTTP · WebSocket requests on the fakecf runtime. Project files are not modified.
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
 const { pathToFileURL } = require('url');
@@ -15,7 +15,7 @@ async function loadWorker() {
     fs.mkdirSync(path.join(TMP, path.dirname(f)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
   }
-  // run_m2.js --selftest: room.js 사본에 일부러 버그 하나를 심는다
+  // run_m2.js --selftest: deliberately plants one bug in the room.js copy
   if (process.env.M2_MUTANT) {
     const [from, to] = JSON.parse(process.env.M2_MUTANT), f = path.join(TMP, 'src/coop/room.js');
     const src = fs.readFileSync(f, 'utf8');
@@ -53,7 +53,7 @@ async function boot(opt = {}) {
     },
     create: (name = 'Host', extra = {}) => w.http('POST', '/api/coop/rooms', { v: 1, name, ...extra }),
     join: (code, name = 'P', extra = {}) => w.http('POST', '/api/coop/rooms/join', { v: 1, code, name, ...extra }),
-    // 소켓만 연다 (hello 전)
+    // Open the socket only (before hello)
     async open(rid, headers = {}) {
       const r = await mod.default.fetch(new Request(`${BASE}/api/coop/ws?rid=${encodeURIComponent(rid)}`, { headers: { upgrade: 'websocket', ...headers } }), env, ctx);
       await rt.idle();
@@ -65,14 +65,14 @@ async function boot(opt = {}) {
       c.say = async m => { c.send(typeof m === 'string' ? m : JSON.stringify(m)); await rt.idle(); };
       return { status: 101, c };
     },
-    // 열고 hello까지
+    // Open and hello
     async connect(rid, token, id) {
       const o = await w.open(rid);
       if (o.status !== 101) throw new Error('ws open failed ' + o.status + ' ' + JSON.stringify(o.j));
       await o.c.say({ v: 1, t: 'hello', token, ...(id ? { id } : {}) });
       return o.c;
     },
-    // 방 하나 + 방장 접속 + n명 참가 · 접속
+    // One room + host connected + n players joined · connected
     async room(n = 0) {
       const h = await w.create('Host');
       if (h.status !== 201) throw new Error('create failed ' + JSON.stringify(h.j));

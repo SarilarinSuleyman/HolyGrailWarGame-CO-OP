@@ -1,6 +1,6 @@
-// co-op M2.1 대기실 클라이언트 — 화면 없는 부분 (브라우저 · Node 공통).
-// 서버(src/coop/room.js, 프로토콜 src/coop/PROTOCOL.md v1)와 이야기하고 상태를 만든다. 그리기는 lobby.js.
-// 클라이언트는 아무것도 주장하지 않는다: 내가 누구인지(playerId · 자리 · 방장)는 서버의 welcome, 방 모습은 서버의 room 스냅숏만 믿는다.
+// co-op M2.1 lobby client — the part without a screen (shared by browser · Node).
+// Talks to the server (src/coop/room.js, protocol src/coop/PROTOCOL.md v1) and builds state. Drawing is in lobby.js.
+// The client asserts nothing: who I am (playerId · seat · host) comes only from the server's welcome, and the room view only from the server's room snapshot.
 (function (root, factory) {
   const m = factory();
   if (typeof module === 'object' && module.exports) module.exports = m; else root.CoopLobby = m;
@@ -15,7 +15,7 @@
   const nameOk = s => NAME_RE.test(cleanName(s));
   const codeOk = s => CODE_RE.test(normCode(s));
 
-  // 세션: 이 탭의 sessionStorage에만 (새로 고침 · 재접속용. 탭을 닫으면 사라지고 다른 탭과 나누지 않는다)
+  // Session: only in this tab's sessionStorage (for refresh · reconnect. Gone when the tab closes and not shared with other tabs)
   function sessionStore(storage) {
     return {
       load() {
@@ -30,11 +30,11 @@
     };
   }
 
-  // 서버가 닫은 이유(닫힘 코드) → 다시 붙을지
+  // Reason the server closed (close code) → whether to reconnect
   const CLOSE = { 4000: 'left', 4001: 'replaced', 4002: 'room_closed', 4003: 'bad_token', 4004: 'protocol', 4008: 'auth_timeout', 4010: 'not_member' };
-  const FINAL = new Set(['left', 'room_closed', 'bad_token', 'not_member']); // 세션을 지우고 끝
+  const FINAL = new Set(['left', 'room_closed', 'bad_token', 'not_member']); // Clear the session and finish
   const retryDelay = n => Math.min(10000, 1000 * Math.pow(2, Math.max(0, n - 1))); // 1 2 4 8 10 10 …
-  const MAX_TRIES = 6; // 연속 실패 6번(약 35초)이면 멈추고 사람에게 묻는다
+  const MAX_TRIES = 6; // After 6 consecutive failures (about 35 seconds), stop and ask the person
 
   function createClient(o) {
     const base = (o.base || '').replace(/\/$/, '');
@@ -44,7 +44,7 @@
     const now = o.now || (() => Date.now());
     const st = {
       phase: 'idle', // idle · connecting · open · reconnecting · lost · replaced · ended
-      session: null, // { rid, code, name } — 토큰은 상태에 넣지 않는다
+      session: null, // { rid, code, name } — the token is not put in state
       you: null, room: null, seq: 0,
       events: [], // { t, playerId, name, seat, reason, at }
       notice: null, // { kind:'error'|'info', code }
@@ -98,7 +98,7 @@
       let done = false;
       const fin = code => { if (done) return; done = true; if (ws === sock) { ws = null; onClose(code); } };
       sock.onclose = ev => fin(ev.code);
-      // 업그레이드가 거절되면(404 · 410 · 429) 브라우저는 error 뒤 close(1006)를 주지만, close가 오지 않는 구현도 있다(Node 22의 undici)
+      // When the upgrade is rejected (404 · 410 · 429) browsers give error then close(1006), but some implementations never send close (Node 22's undici)
       sock.onerror = () => { setT(() => { if (!done) { try { sock.close(); } catch (e) {} fin(1006); } }, 1000); };
     }
     function wsUrlOf(b, rid) {
@@ -132,7 +132,7 @@
           else if (m.code === 'room_closed') end('room_closed:');
           else note('error', m.code);
           break;
-        default: break; // room_state · pong · ack: 방 모습만 바꾸면 끝
+        default: break; // room_state · pong · ack: only update the room view and finish
       }
       emit();
     }
@@ -164,16 +164,16 @@
       subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
       create: name => enter('create', '', name),
       join: (code, name) => enter('join', code, name),
-      // 새로 고침 뒤: 이 탭에 세션이 있으면 다시 붙는다
+      // After a refresh: if this tab has a session, reconnect
       resume() { const s = store.load(); if (!s || ws) return false; begin(s); return true; },
       hasSession: () => !!store.load(),
       leave: () => send('leave'),
       close: () => send('close'),
       sync: () => send('sync'),
       retry() { if (st.phase === 'lost' || st.phase === 'replaced') { st.tries = 0; open(); } },
-      // 이 탭에서 세션을 잊는다(서버의 자리는 그대로 — 예약이면 120초 뒤 비고, 접속했던 자리는 방이 닫히거나 지워질 때까지 남는다)
+      // Forget the session in this tab (the seat on the server stays — a reserved seat frees after 120 seconds, a connected seat remains until the room is closed or deleted)
       forget() { token = null; store.clear(); stopPing(); clearT(timer); timer = null; const w = ws; ws = null; try { w && w.close(1000, 'forget'); } catch (e) {} Object.assign(st, { phase: 'idle', session: null, you: null, room: null, seq: 0, events: [], endReason: null, tries: 0 }); note(null); emit(); },
-      // 시험용: 소켓만 끊기(망 끊김 흉내)
+      // For tests: drop only the socket (simulates a network drop)
       _dropSocket() { try { ws && ws.close(); } catch (e) {} },
       connected: () => (st.room ? st.room.players.filter(p => p.status === 'connected').length : 0),
     };

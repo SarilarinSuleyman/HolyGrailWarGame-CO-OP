@@ -1,8 +1,8 @@
-// co-op 로컬 서버: wrangler dev(실제 workerd)로 게임 + /api/coop/* 를 띄운다. 배포 · 계정 연결 없음.
-//   node dev/coop/serve.js            # 이 컴퓨터에서만: http://127.0.0.1:8787/coop
-//   node dev/coop/serve.js --lan      # 같은 공유기(LAN)의 다른 컴퓨터도: http://<이 PC의 LAN IP>:8787/coop
+// co-op local server: runs the game + /api/coop/* with wrangler dev (real workerd). No deploy · no account connection.
+//   node dev/coop/serve.js            # this computer only: http://127.0.0.1:8787/coop
+//   node dev/coop/serve.js --lan      # also other computers on the same router (LAN): http://<this PC's LAN IP>:8787/coop
 //   node dev/coop/serve.js --port 8790
-// 방 · D1 기록은 .wrangler/state (gitignore됨)에 남는다. 지우려면 서버를 끄고 그 폴더를 지운다.
+// Rooms · D1 records stay in .wrangler/state (gitignored). To delete them, stop the server and delete that folder.
 'use strict';
 const { spawn } = require('child_process');
 const os = require('os'), path = require('path'), fs = require('fs');

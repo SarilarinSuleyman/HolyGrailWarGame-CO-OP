@@ -1,6 +1,6 @@
-// co-op M2 방 서버 시험.  node dev/coop/m2/run_m2.js [이름 일부] [--selftest]
-// 시험마다 PASS/FAIL, 하나라도 실패하면 exit 1. 실제 Cloudflare에는 연결하지 않는다(fakecf).
-// --selftest: src/coop/room.js 사본(임시 폴더)에 버그를 하나씩 심고 시험이 정말 실패하는지 본다. 못 잡으면 exit 1.
+// co-op M2 room server tests.  node dev/coop/m2/run_m2.js [part of a name] [--selftest]
+// PASS/FAIL per test, exit 1 if any fail. Does not connect to real Cloudflare (fakecf).
+// --selftest: plants bugs one at a time in a copy of src/coop/room.js (temp folder) and checks the tests really fail. exit 1 if any is not caught.
 'use strict';
 const { spawnSync } = require('child_process');
 
@@ -37,7 +37,7 @@ const { cleanup } = require('./harness');
   const only = process.argv.slice(2).find(a => !a.startsWith('--'));
   const list = only ? tests.filter(t => t.name.includes(only)) : tests;
   let fail = 0;
-  const origErr = console.error; // DO가 남기는 오류 기록은 시험 출력에 따로 보인다
+  const origErr = console.error; // Error logs left by the DO show up separately in the test output
   for (const t of list) {
     const t0 = Date.now(), logged = [];
     console.error = (...a) => logged.push(a.join(' '));

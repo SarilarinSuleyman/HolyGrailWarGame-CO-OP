@@ -1,10 +1,10 @@
-// co-op M2.1 대기실 화면 — lobby-core.js의 상태를 그린다. 이름 등 남이 보낸 글은 모두 textContent로만 넣는다.
+// co-op M2.1 lobby screen — draws the state from lobby-core.js. Text sent by others, such as names, is only ever inserted via textContent.
 (function () {
   'use strict';
   const L = window.CoopLobby;
   const $ = id => document.getElementById(id);
 
-  // ---- 말: 게임이 고른 언어(cupnight.lang)를 따르되 한국어 · 영어만
+  // ---- Strings: follow the language the game chose (cupnight.lang), but only Korean · English
   let lang = 'ko';
   try {
     const v = JSON.parse(localStorage.getItem('cupnight.lang') || 'null');
@@ -79,13 +79,13 @@
     },
   }[lang];
   document.documentElement.lang = lang;
-  document.title = (lang === 'ko' ? '성배가 차는 밤 · ' : 'Cupnight · ') + S.title;
+  document.title = (lang === 'ko' ? '성배전쟁 · ' : 'Holy Grail War · ') + S.title;
   for (const el of document.querySelectorAll('[data-t]')) { const v = S[el.dataset.t]; if (typeof v === 'string') el.textContent = v; }
 
   const client = L.createClient({ base: location.origin, WebSocket, fetch: (u, i) => fetch(u, i), storage: sessionStorage });
-  window.__coop = client; // 개발 도구에서 보기용 (토큰은 상태에 없다)
+  window.__coop = client; // For viewing in dev tools (the token is not in state)
 
-  // ---- 입력
+  // ---- Input
   const nameIn = $('name'), codeIn = $('code');
   try { nameIn.value = localStorage.getItem('cupnight.coop.name') || ''; } catch (e) {}
   const hashCode = L.normCode(decodeURIComponent((location.hash || '').slice(1)));
@@ -109,7 +109,7 @@
   $('copyCode').onclick = e => client.state.session && copy(client.state.session.code, e.currentTarget);
   $('copyLink').onclick = e => client.state.session && copy(location.origin + location.pathname + '#' + client.state.session.code, e.currentTarget);
 
-  // ---- 그리기
+  // ---- Drawing
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const hhmm = t => new Date(t).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   function render(st) {
@@ -142,7 +142,7 @@
     $('connText').textContent = st.phase === 'lost' ? S.lostText : st.phase === 'replaced' ? S.replacedText : S.reconnecting(st.tries);
     $('retry').hidden = !(st.phase === 'lost' || st.phase === 'replaced');
 
-    // 자리 0–6 (서버의 room 스냅숏 그대로)
+    // Seats 0–6 (the server's room snapshot as is)
     const box = $('seats'); box.textContent = '';
     for (let s = 0; s < L.MAX; s++) {
       const p = players.find(x => x.seat === s);
@@ -179,5 +179,5 @@
     }
   }
   client.subscribe(render);
-  if (!client.resume()) render(client.state); // 새로 고침: 이 탭의 세션으로 다시 붙는다
+  if (!client.resume()) render(client.state); // Refresh: reconnect with this tab's session
 })();

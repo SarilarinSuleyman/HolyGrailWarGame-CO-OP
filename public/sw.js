@@ -1,6 +1,6 @@
-// 성배가 차는 밤 — 오프라인 플레이용 서비스 워커
-// 게임 파일은 항상 네트워크를 먼저 확인해 새 버전을 받고, 연결이 없을 때만 저장해 둔 사본을 씁니다.
-// 다른 주소(글꼴, 방문자 집계)와 /api/ 요청은 건드리지 않고 브라우저에 그대로 맡깁니다.
+// Holy Grail War — service worker for offline play
+// Game files always check the network first to get a new version, and use the stored copy only when there is no connection.
+// Other origins (fonts, visitor counting) and /api/ requests are left untouched to the browser.
 const CACHE = 'cupnight-v2';
 const CORE = ['./', 'manifest.webmanifest', 'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 
@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
 
-  // 같은 주소의 게임 파일: 네트워크 우선, 실패하면 저장본
+  // Same-origin game files: network first, stored copy on failure
   e.respondWith(fetch(req).then(res => {
     if (res.ok && !res.redirected) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;

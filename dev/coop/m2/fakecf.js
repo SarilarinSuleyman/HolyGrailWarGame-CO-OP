@@ -1,9 +1,9 @@
-// co-op M2 시험용: Node 안에서 흉내 낸 Cloudflare 런타임 (Durable Object · WebSocket Hibernation · storage · alarm).
-// 실제 workerd가 아니다 — wrangler/miniflare를 설치하지 않고 돌리기 위한 것. 다른 점은 README의 M2 절에 적는다.
+// For co-op M2 tests: a Cloudflare runtime emulated inside Node (Durable Object · WebSocket Hibernation · storage · alarm).
+// Not the real workerd — it exists to run without installing wrangler/miniflare. Differences are listed in the M2 section of the README.
 //   const cf = require('./fakecf'); const rt = cf.runtime(); env.COOP_ROOM = rt.namespace(CoopRoom, env);
 'use strict';
 
-// ---- Response: workers처럼 101 + webSocket을 받는다 (Node의 Response는 200~599만 받음)
+// ---- Response: accepts 101 + webSocket like workers (Node's Response only accepts 200~599)
 const NodeResponse = globalThis.Response;
 class CfResponse extends NodeResponse {
   constructor(body, init = {}) {
@@ -21,10 +21,10 @@ function runtime() {
   const rt = { clock: { t: 1_800_000_000_000 }, pending: 0, errors: [], namespaces: [] };
   const track = p => { rt.pending++; return p.catch(e => { rt.errors.push(e); }).finally(() => { rt.pending--; }); };
   rt.track = track;
-  // 진행 중인 전달이 모두 끝날 때까지
+  // Until all in-flight deliveries finish
   rt.idle = async () => { for (let i = 0; i < 10000; i++) { await new Promise(r => setImmediate(r)); if (!rt.pending) { await new Promise(r => setImmediate(r)); if (!rt.pending) return; } } throw new Error('runtime never idle'); };
 
-  // ---- WebSocket 한 쌍
+  // ---- A WebSocket pair
   class Sock {
     constructor() { this.readyState = 1; this.peer = null; this.att = undefined; this.listeners = { message: [], close: [] }; this.chain = Promise.resolve(); this.side = ''; }
     addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
@@ -35,7 +35,7 @@ function runtime() {
   rt.WebSocketPair = function WebSocketPair() {
     const c = new Sock(), s = new Sock();
     c.side = 'client'; s.side = 'server'; c.peer = s; s.peer = c;
-    // 서버 쪽 (DO가 쓰는 것)
+    // Server side (used by the DO)
     s.send = data => {
       if (s.readyState !== 1) throw new Error('send on closed socket');
       if (typeof data !== 'string') throw new Error('fake: text only');
@@ -45,21 +45,21 @@ function runtime() {
       if (s.readyState >= 2) return;
       s.readyState = 3;
       if (c.readyState === 1) { c.readyState = 3; c.closed = { code, reason }; for (const f of c.listeners.close) f({ code, reason }); }
-      // 클라이언트가 닫힘 프레임을 돌려주면 런타임은 webSocketClose를 부른다(서버가 먼저 닫아도) — 더 까다로운 쪽으로 흉내
+      // When the client returns a close frame the runtime calls webSocketClose (even if the server closed first) — emulates the stricter behavior
       if (s.dobj) s.dobj.deliver(s, 'close', code, reason, true);
     };
-    // 클라이언트 쪽 (시험이 쓰는 것)
+    // Client side (used by the tests)
     c.received = []; c.closed = null;
     c.send = data => {
       if (c.readyState !== 1) throw new Error('client send on closed socket');
       if (s.dobj) s.dobj.deliver(s, 'message', data);
     };
-    c.close = (code = 1000, reason = '') => { // 정상 종료
+    c.close = (code = 1000, reason = '') => { // Normal close
       if (c.readyState !== 1) return;
       c.readyState = 3; c.closed = { code, reason, local: true };
       if (s.readyState === 1) { s.readyState = 3; if (s.dobj) s.dobj.deliver(s, 'close', code, reason, true); }
     };
-    c.drop = () => { // 갑자기 끊김(망 끊김 · 탭 닫힘)
+    c.drop = () => { // Sudden drop (network loss · tab closed)
       if (c.readyState !== 1) return;
       c.readyState = 3; c.closed = { code: 1006, reason: '', local: true };
       if (s.readyState === 1) { s.readyState = 3; if (s.dobj) s.dobj.deliver(s, 'close', 1006, '', false); }
@@ -67,7 +67,7 @@ function runtime() {
     this[0] = c; this[1] = s;
   };
 
-  // ---- Durable Object 하나 (이름 → 저장 · 소켓은 인스턴스가 바뀌어도 남는다)
+  // ---- One Durable Object (name → storage · sockets persist even when the instance changes)
   class DObj {
     constructor(ns, name) { this.ns = ns; this.name = name; this.store = new Map(); this.alarmAt = null; this.sockets = new Set(); this.inst = null; this.ready = null; this.instances = 0; }
     state() {
@@ -96,7 +96,7 @@ function runtime() {
       if (this.ready) await this.ready;
       return this.inst;
     }
-    // 소켓 이벤트: 소켓마다 순서를 지키고, 소켓끼리는 동시에 (실제처럼 await에서 섞일 수 있다)
+    // Socket events: ordered per socket, concurrent across sockets (they can interleave at await, like the real thing)
     deliver(s, kind, a, b, c) {
       const run = async () => {
         const inst = await this.instance();
@@ -106,8 +106,8 @@ function runtime() {
       };
       s.chain = track(s.chain.then(run));
     }
-    hibernate() { this.inst = null; this.ready = null; } // 메모리만 사라짐. 소켓 · 저장은 그대로
-    restart() { // 프로세스 재시작: 소켓은 끊기고(DO에는 알리지 않음), 저장 · 알람은 남는다
+    hibernate() { this.inst = null; this.ready = null; } // Only memory is lost. Sockets · storage stay
+    restart() { // Process restart: sockets drop (the DO is not notified), storage · alarms remain
       this.inst = null; this.ready = null;
       for (const s of this.sockets) { s.readyState = 3; const c = s.peer; if (c.readyState === 1) { c.readyState = 3; c.closed = { code: 1006, reason: 'restart' }; for (const f of c.listeners.close) f({ code: 1006 }); } }
       this.sockets.clear();
@@ -130,7 +130,7 @@ function runtime() {
         };
       },
       obj(name) { if (!objs.has(name)) objs.set(name, new DObj(ns, name)); return objs.get(name); },
-      async runAlarms() { // 시계가 지난 알람을 울린다
+      async runAlarms() { // Fire alarms whose time has passed
         for (const d of objs.values()) {
           if (d.alarmAt != null && d.alarmAt <= rt.clock.t) { d.alarmAt = null; await track((async () => { const inst = await d.instance(); await inst.alarm(); })()); }
         }
@@ -141,12 +141,12 @@ function runtime() {
     return ns;
   };
 
-  // 속도 제한 흉내 (env.RL)
+  // Rate limit emulation (env.RL)
   rt.rateLimiter = (limit = 1e9) => { const n = new Map(); return { counts: n, async limit({ key }) { const c = (n.get(key) || 0) + 1; n.set(key, c); return { success: c <= limit }; } }; };
   return rt;
 }
 
-// 전역 설치: workers에 있는 이름들
+// Global install: names that exist in workers
 function install(rt) {
   globalThis.Response = CfResponse;
   globalThis.WebSocketPair = rt.WebSocketPair;

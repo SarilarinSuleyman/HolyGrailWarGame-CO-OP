@@ -1,8 +1,8 @@
-// co-op M1 golden master: 시드를 고정한 생 N개를 자동 선택으로 끝까지 돌리고, 결과를 지문(sha256)으로 남긴다.
-// 엔진을 고친 뒤에도 같은 시드 → 같은 생이 나와야 한다(싱글 플레이 보존 확인).
-//   node dev/coop/golden.js <html> --write <out.json>     기준 만들기
-//   node dev/coop/golden.js <html> --check <golden.json>  기준과 비교 (다르면 exit 1)
-// 시나리오: 보통 · 검은 성배 강제 · 비스트 강제 · 다른 시대/성별/길이. 유령 조(다른 기기의 조)는 끈다(서버 의존).
+// co-op M1 golden master: runs N lives with fixed seeds to the end with automatic choices and records the result as a fingerprint (sha256).
+// Even after the engine is changed, the same seed → the same life must come out (single-player preservation check).
+//   node dev/coop/golden.js <html> --write <out.json>     create the baseline
+//   node dev/coop/golden.js <html> --check <golden.json>  compare with the baseline (exit 1 if different)
+// Scenarios: normal · forced Black Grail · forced Beast · other era/gender/length. Ghost pairs (pairs from other devices) are off (server-dependent).
 const crypto = require('crypto'), fs = require('fs');
 const { load, recorder, stable } = require('./simload');
 
@@ -34,7 +34,7 @@ function runSet(set) {
     } catch (e) { err = String(e && e.message || e); }
     const S = Sim.S;
     const logTxt = rec.log.map(e => (e.k || '') + '|' + (e.t || '')).join('\n');
-    // record()의 ts(Date.now)는 벽시계라 뺀다
+    // ts (Date.now) in record() is wall-clock time, so it is excluded
     const ends = rec.ends.map(r => { const { ts, ...x } = r || {}; return x; });
     res[seed] = {
       s: sha(stable(S)), l: sha(logTxt), d: sha(rec.dec.join('\n')), e: sha(stable(ends)),

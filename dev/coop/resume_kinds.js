@@ -1,10 +1,10 @@
-// co-op M1.1: 재개 지점 종류마다 저장 → 불러오기가 정확한가.
+// co-op M1.1: is save → load exact for each kind of resume point.
 //   node dev/coop/resume_kinds.js <html>
-// 생마다 나오는 재개 지점 종류(war:day · war:night · war:outnight · war:meet · life:EV · life:GROW · life:FOCUS · life:ART ·
-// life:GIFT · life:WAR · epi:EP2 …)의 첫 자리에서 저장하고, 새 인스턴스로 불러 끝까지 간 결과를 그대로 간 생과 비교한다.
-// 정확한 저장 지점(isExact)이 어긋나면 실패(exit 1). 되감기 지점(ckpt)은 종류별 숫자만 보고한다
-// (알려진 것: life:EV에서 advanceYear가 결정을 띄운 뒤 growNext를 정하는 경우 — M3/M4 과제).
-// 꼭 나와야 하는 종류(REQUIRED)가 한 번도 정확하게 시험되지 않으면 그것도 실패.
+// Save at the first occurrence of each resume-point kind in a life (war:day · war:night · war:outnight · war:meet · life:EV · life:GROW · life:FOCUS · life:ART ·
+// life:GIFT · life:WAR · epi:EP2 …), load into a new instance, run to the end and compare with the life that ran straight through.
+// Fails (exit 1) if an exact save point (isExact) diverges. For rewind points (ckpt) only per-kind counts are reported
+// (known: in life:EV, when advanceYear sets growNext after showing the decision — an M3/M4 task).
+// Also fails if a kind that must appear (REQUIRED) is never tested exactly.
 const { load, recorder, core, isExact, kindOf, finish, firstDiff } = require('./simload');
 const file = process.argv[2], N = +(process.env.KINDS_N || 40);
 const REQUIRED = ['war:day', 'war:night', 'war:meet', 'war:outnight', 'life:EV', 'life:GROW', 'life:FOCUS', 'life:WAR', 'epi:EP2'];
@@ -14,14 +14,14 @@ if (!L.makeSim) { console.log('FAIL: makeSim not found'); process.exit(1); }
 const by = {}, fails = [];
 for (let n = 0; n < N; n++) {
   const seed = 1100 + n;
-  // 1) 이 생에 나오는 재개 지점 종류마다 첫 자리(k번째 결정)를 찾는다
+  // 1) Find the first spot (k-th decision) for each resume-point kind appearing in this life
   const P = L.makeSim(); P.setHooks(recorder().hooks); P.newLife({ seed, len: 20 }); P.start();
   const pts = []; let g = 0, k = 0;
   while (P.S && !P.S.dead && g++ < 400000) {
     if (P.S.pending) { k++; const kd = kindOf(P.S); if (!kd.endsWith(':-') && !pts.some(p => p.kd === kd)) pts.push({ kd, k }); P.resolve(P.autoChoice(P.S.pending), 'x'); }
     else P.tick(1);
   }
-  // 2) 그 자리에서 저장 · 불러오기
+  // 2) Save · load at that spot
   for (const pt of pts) {
     const U = L.makeSim(), V = L.makeSim(), r1 = recorder(); U.setHooks(r1.hooks); U.newLife({ seed, len: 20 }); U.start();
     let kk = 0, sv = null, mark = 0, exact = false, title = ''; g = 0;

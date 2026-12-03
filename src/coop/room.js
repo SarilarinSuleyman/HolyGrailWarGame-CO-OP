@@ -1,37 +1,37 @@
-// co-op M2: 7인 방 서버 — Durable Object 하나가 방 하나. 프로토콜은 PROTOCOL.md.
-// 게임 진행(사건 · 결정 · 전투 · 상태 동기화)은 아직 없다. 방 · 자리 · 접속 · 재접속만 다룬다.
-// 'cloudflare:workers'를 가져오지 않는 옛 형태의 DO 클래스라 Node 시험(dev/coop/m2)에서도 그대로 돈다.
+// co-op M2: 7-player room server — one Durable Object per room. Protocol in PROTOCOL.md.
+// No gameplay (events · decisions · battle · state sync) yet. Handles only rooms · seats · connections · reconnection.
+// An old-style DO class that does not import 'cloudflare:workers', so it also runs as is in the Node tests (dev/coop/m2).
 
 export const PROTOCOL_VERSION = 1;
 export const MAX_PLAYERS = 7;
 
-const CODE_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // 헷갈리는 0·O·1·I·L 뺌 (31자)
+const CODE_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // Leaves out the confusing 0·O·1·I·L (31 characters)
 const CODE_LEN = 8; // 31^8 ≈ 8.5e11
 const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/;
 const RID_RE = /^[A-Za-z0-9_-]{43}$/; // SHA-256 base64url
-const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/; // 32바이트 base64url
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/; // 32 bytes base64url
 const ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const NAME_RE = /^[0-9A-Za-z가-힣ぁ-んァ-ヶー一-龯 .·'-]{1,20}$/;
 
-// 시간(ms)
+// Times (ms)
 export const TIMES = {
-  auth: 15e3, // 소켓을 연 뒤 hello까지
-  reserve: 120e3, // 들어온(join) 뒤 한 번도 접속하지 않으면 자리를 비운다
-  idle: 24 * 3600e3, // 아무도 접속하지 않은 열린 방을 지운다
-  tomb: 24 * 3600e3, // 닫힌 방 기록(코드 재사용 · 늦은 재접속에 'room_closed'를 주려고)
+  auth: 15e3, // From opening the socket until hello
+  reserve: 120e3, // If a player never connects after joining, free the seat
+  idle: 24 * 3600e3, // Delete open rooms nobody is connected to
+  tomb: 24 * 3600e3, // Record of closed rooms (for code reuse · to answer late reconnects with 'room_closed')
 };
 const MSG_MAX = 4096, BODY_MAX = 1024, SOCK_MAX = 32;
-const RATE = { n: 40, win: 10e3 }; // 소켓마다 10초에 40개
-const STRIKES = 5; // 잘못된 메시지 5번이면 끊는다
+const RATE = { n: 40, win: 10e3 }; // 40 per 10 seconds per socket
+const STRIKES = 5; // Disconnect after 5 invalid messages
 export const CLOSE = { left: 4000, replaced: 4001, closed: 4002, auth: 4003, protocol: 4004, timeout: 4008, gone: 4010 };
 
-// ---- 작은 도구
+// ---- Small helpers
 const b64u = a => { let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const rand = n => crypto.getRandomValues(new Uint8Array(n));
 const sha = async s => b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));
 export function newCode() {
   const out = [];
-  while (out.length < CODE_LEN) for (const x of rand(16)) if (x < 248 && out.length < CODE_LEN) out.push(CODE_ABC[x % 31]); // 248 = 31*8: 치우침 없음
+  while (out.length < CODE_LEN) for (const x of rand(16)) if (x < 248 && out.length < CODE_LEN) out.push(CODE_ABC[x % 31]); // 248 = 31*8: no bias
   return out.join('');
 }
 export const normCode = s => (typeof s === 'string' && s.length <= 32 ? s.toUpperCase().replace(/[\s-]/g, '') : '');
@@ -60,7 +60,7 @@ async function readBody(request) {
   for (const c of chunks) { all.set(c, o); o += c.byteLength; }
   try { return JSON.parse(new TextDecoder().decode(all)); } catch (e) { return null; }
 }
-// 꼭 있어야 할 칸만, 모르는 칸은 거부 (playerId · host · seat 같은 칸을 클라이언트가 보내도 받지 않는다)
+// Only the required fields; unknown fields are rejected (fields like playerId · host · seat are not accepted even if the client sends them)
 function shape(o, keys) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return 'bad_request';
   if (o.v !== PROTOCOL_VERSION) return 'bad_version';
@@ -76,12 +76,12 @@ function cleanName(n, h) {
 }
 function sameOrigin(request, url) {
   const o = request.headers.get('origin');
-  if (!o) return true; // 브라우저가 아닌 클라이언트. 막아야 할 것은 다른 사이트의 브라우저(CSWSH)
+  if (!o) return true; // Non-browser client. What must be blocked is browsers on other sites (CSWSH)
   try { return new URL(o).host === url.host; } catch (e) { return false; }
 }
 
-// ---- Worker 쪽 경로: /api/coop/*
-// h: worker.js가 넘기는 기존 도구 { slowDown(env, request, kind), badName(name) }
+// ---- Worker-side routes: /api/coop/*
+// h: existing helpers passed in by worker.js { slowDown(env, request, kind), badName(name) }
 export async function coopRoute(request, env, url, h = {}) {
   const p = url.pathname;
   if (!env.COOP_ROOM) return E('coop_disabled', 503);
@@ -94,7 +94,7 @@ export async function coopRoute(request, env, url, h = {}) {
       const b = await readBody(request);
       const bad = shape(b, ['name']); if (bad) return E(bad, 400);
       const name = cleanName(b.name, h); if (!name) return E('bad_name', 400);
-      for (let i = 0; i < 5; i++) { // 코드가 겹치면(아주 드묾) 다시
+      for (let i = 0; i < 5; i++) { // Retry if the code collides (very rare)
         const code = newCode(), rid = await ridOf(code);
         const res = await stubOf(env, rid).fetch(new Request('https://coop-room.internal/create', { method: 'POST', body: JSON.stringify({ code, rid, name }) }));
         if (res.status !== 409) return res;
@@ -127,7 +127,7 @@ export async function coopRoute(request, env, url, h = {}) {
 }
 const stubOf = (env, rid) => env.COOP_ROOM.get(env.COOP_ROOM.idFromName(rid));
 
-// ---- 들어오는 소켓 메시지 검사
+// ---- Validation of incoming socket messages
 const SHAPE = { hello: ['token'], ping: [], sync: [], leave: [], close: [] };
 export function parseMsg(data) {
   if (typeof data !== 'string') return { err: 'bad_message' };
@@ -147,16 +147,16 @@ export function parseMsg(data) {
 const att = ws => { try { return ws.deserializeAttachment() || {}; } catch (e) { return {}; } };
 const setAtt = (ws, a) => { try { ws.serializeAttachment(a); } catch (e) {} };
 
-// ---- 방 Durable Object
-// 저장(storage 'room'): { v, rid, code, status:'open'|'closed', created, touched, closedAt, closeReason, hostId, seq,
-//                       players: { [playerId]: { seat, name, th(토큰 SHA-256), joined, lastSeen, ever(한 번이라도 접속) } } }
-// 접속 상태는 저장하지 않는다 — 살아 있는 소켓(getWebSockets + 첨부)에서 매번 계산한다.
-// 소켓 첨부: { st:'anon'|'auth'|'gone', pid, at(연 시각), w, n(속도 창), k(위반 수) }
+// ---- Room Durable Object
+// Storage ('room'): { v, rid, code, status:'open'|'closed', created, touched, closedAt, closeReason, hostId, seq,
+//                       players: { [playerId]: { seat, name, th (token SHA-256), joined, lastSeen, ever (connected at least once) } } }
+// Connection state is not stored — it is computed each time from live sockets (getWebSockets + attachment).
+// Socket attachment: { st:'anon'|'auth'|'gone', pid, at (open time), w, n (rate window), k (violation count) }
 export class CoopRoom {
   constructor(state, env) {
     this.state = state; this.env = env || {};
     this.room = null;
-    this.recent = new Map(); // playerId → 최근 메시지 id (중복 처리, 메모리 · 최선 노력)
+    this.recent = new Map(); // playerId → recent message ids (deduplication, in memory · best effort)
     state.blockConcurrencyWhile(async () => { this.room = (await state.storage.get('room')) || null; });
     try {
       if (typeof WebSocketRequestResponsePair === 'function' && state.setWebSocketAutoResponse) {
@@ -164,7 +164,7 @@ export class CoopRoom {
       }
     } catch (e) {}
   }
-  now() { const f = this.env.__COOP_NOW; return typeof f === 'function' ? f() : Date.now(); } // 시험에서만 바꾼다
+  now() { const f = this.env.__COOP_NOW; return typeof f === 'function' ? f() : Date.now(); } // Changed only in tests
 
   async fetch(req) {
     const p = new URL(req.url).pathname;
@@ -181,7 +181,7 @@ export class CoopRoom {
 
   async create({ code, rid, name }) {
     const token = newToken(), th = await sha(token), pid = newPid(), now = this.now();
-    if (this.room) return E('exists', 409); // 같은 코드가 이미 있음(열림 · 닫힘 모두)
+    if (this.room) return E('exists', 409); // The same code already exists (open · closed alike)
     this.room = {
       v: PROTOCOL_VERSION, rid, code, status: 'open', created: now, touched: now, closedAt: 0, closeReason: null, hostId: pid, seq: 1,
       players: { [pid]: { seat: 0, name, th, joined: now, lastSeen: 0, ever: false } },
@@ -194,7 +194,7 @@ export class CoopRoom {
   async join({ name }) {
     const token = newToken(), th = await sha(token), pid = newPid(), now = this.now();
     const r = this.room;
-    if (!r) return E('no_room', 404); // 이 DO에는 아무것도 쓰지 않는다
+    if (!r) return E('no_room', 404); // Nothing is written to this DO
     if (r.status !== 'open') return E('room_closed', 410);
     const taken = new Set(Object.values(r.players).map(p => p.seat));
     if (taken.size >= MAX_PLAYERS) return E('room_full', 409);
@@ -222,7 +222,7 @@ export class CoopRoom {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  // ---- 소켓 이벤트 (Hibernation API)
+  // ---- Socket events (Hibernation API)
   async webSocketMessage(ws, data) {
     try { await this.onMessage(ws, data); } catch (e) {
       console.error('coop room message', (e && e.stack) || e);
@@ -234,7 +234,7 @@ export class CoopRoom {
 
   async onMessage(ws, data) {
     const a = att(ws);
-    if (a.st !== 'anon' && a.st !== 'auth') return; // 이미 끊기로 한 소켓
+    if (a.st !== 'anon' && a.st !== 'auth') return; // A socket already marked to be closed
     const now = this.now();
     if (!(now - (a.w || 0) < RATE.win)) { a.w = now; a.n = 0; }
     a.n = (a.n || 0) + 1;
@@ -254,10 +254,10 @@ export class CoopRoom {
       return this.hello(ws, m);
     }
     if (m.t === 'hello') return this.send(ws, { t: 'error', code: 'already_authenticated', re: m.id });
-    // 모든 메시지마다 아직 이 방의 사람인지 확인 (첨부의 pid는 서버가 hello에서 정한 값)
+    // On every message, check the sender is still in this room (the pid in the attachment is the value the server set at hello)
     const r = this.room, p = r && r.players[a.pid];
     if (!r || r.status !== 'open' || !p) return this.drop(ws, a, CLOSE.gone, 'not_member', m.id);
-    if (m.id) { // 같은 id를 다시 보내면 다시 실행하지 않는다
+    if (m.id) { // If the same id is sent again, do not run it again
       const seen = this.recent.get(a.pid) || [];
       if (seen.includes(m.id)) return this.send(ws, { t: 'ack', re: m.id, dup: true });
       seen.push(m.id); if (seen.length > 32) seen.shift();
@@ -271,7 +271,7 @@ export class CoopRoom {
   async hello(ws, m) {
     if (!TOKEN_RE.test(m.token)) return this.drop(ws, att(ws), CLOSE.auth, 'bad_token', m.id);
     const th = await sha(m.token);
-    // (await 뒤) 지금 상태로 다시 확인하고, 여기서부터 save 전까지는 기다리지 않는다
+    // (after await) re-check against the current state; from here until save, nothing is awaited
     const a = att(ws);
     if (a.st !== 'anon') return;
     const r = this.room;
@@ -279,7 +279,7 @@ export class CoopRoom {
     const pid = Object.keys(r.players).find(k => r.players[k].th === th);
     if (!pid) return this.drop(ws, a, CLOSE.auth, 'bad_token', m.id);
     const p = r.players[pid], now = this.now();
-    // 같은 사람이 이미 붙어 있으면 새 소켓이 이긴다. 옛 소켓은 'replaced'로 닫고, 끊김 알림은 보내지 않는다
+    // If the same person is already attached, the new socket wins. The old socket is closed with 'replaced' and no disconnect notice is sent
     const olds = this.live(pid, ws);
     for (const o of olds) { const oa = att(o); oa.st = 'gone'; setAtt(o, oa); this.send(o, { t: 'error', code: 'replaced' }); try { o.close(CLOSE.replaced, 'replaced'); } catch (e) {} }
     a.st = 'auth'; a.pid = pid; a.k = 0; setAtt(ws, a);
@@ -294,10 +294,10 @@ export class CoopRoom {
 
   async leave(ws, pid, id) {
     const r = this.room;
-    if (pid === r.hostId) return this.send(ws, { t: 'error', code: 'host_cannot_leave', re: id }); // 방장 넘기기는 없다: 방장은 close
+    if (pid === r.hostId) return this.send(ws, { t: 'error', code: 'host_cannot_leave', re: id }); // No host transfer: the host closes
     const p = r.players[pid];
     const socks = this.live(pid);
-    delete r.players[pid]; this.recent.delete(pid); // 토큰도 함께 사라진다
+    delete r.players[pid]; this.recent.delete(pid); // The token goes away too
     r.seq++; r.touched = this.now();
     await this.save();
     this.broadcast({ t: 'player_left', playerId: pid, seat: p.seat, reason: 'left', re: id });
@@ -313,7 +313,7 @@ export class CoopRoom {
   async shut(reason, id) {
     const r = this.room, now = this.now();
     r.status = 'closed'; r.closedAt = now; r.closeReason = reason; r.touched = now;
-    for (const p of Object.values(r.players)) p.th = null; // 토큰 무효
+    for (const p of Object.values(r.players)) p.th = null; // Token invalidated
     r.seq++;
     await this.save();
     this.broadcast({ t: 'room_closed', reason, re: id });
@@ -322,7 +322,7 @@ export class CoopRoom {
     await this.schedule();
   }
 
-  // 소켓을 서버가 끊는다. 인증된 소켓이었고 그 사람의 다른 소켓이 없으면 끊김을 알린다
+  // The server closes the socket. If it was an authenticated socket and that person has no other socket, announce the disconnect
   async drop(ws, a, code, why, id) {
     const was = a.st === 'auth' ? a.pid : null;
     a.st = 'gone'; setAtt(ws, a);
@@ -330,10 +330,10 @@ export class CoopRoom {
     try { ws.close(code, why); } catch (e) {}
     if (was) await this.lost(was, ws);
   }
-  // 클라이언트 쪽에서 끊김 (정상 · 비정상 모두)
+  // Disconnect from the client side (normal · abnormal alike)
   async onGone(ws) {
     const a = att(ws);
-    if (a.st === 'gone') return; // 서버가 이미 처리(교체 · 퇴장 · 닫힘 · 추방)
+    if (a.st === 'gone') return; // Already handled by the server (replace · leave · close · kick)
     const was = a.st === 'auth' ? a.pid : null;
     a.st = 'gone'; setAtt(ws, a);
     if (was) await this.lost(was, ws);
@@ -349,7 +349,7 @@ export class CoopRoom {
     await this.schedule();
   }
 
-  // ---- 알람: 인증 시간 초과 · 비어 있는 예약 자리 · 오래 빈 방 · 닫힌 방 기록 지우기
+  // ---- Alarm: auth timeout · empty reserved seats · long-empty rooms · deleting closed-room records
   async alarm() {
     const now = this.now();
     for (const s of this.state.getWebSockets()) {
@@ -360,7 +360,7 @@ export class CoopRoom {
     if (r && r.status === 'closed' && now - r.closedAt >= TIMES.tomb) return this.wipe();
     if (r && r.status === 'open') {
       const host = r.players[r.hostId];
-      if (host && !host.ever && now - host.joined >= TIMES.reserve) return this.shut('host_absent'); // 방장 없이 방을 넘기지 않는다
+      if (host && !host.ever && now - host.joined >= TIMES.reserve) return this.shut('host_absent'); // Do not hand over a room without a host
       for (const pid of Object.keys(r.players)) {
         const p = r.players[pid];
         if (pid === r.hostId || p.ever || now - p.joined < TIMES.reserve) continue;
@@ -375,7 +375,7 @@ export class CoopRoom {
   async wipe() {
     for (const s of this.state.getWebSockets()) { const a = att(s); a.st = 'gone'; setAtt(s, a); try { s.close(CLOSE.gone, 'room_gone'); } catch (e) {} }
     this.room = null; this.recent.clear();
-    await this.state.storage.deleteAll(); // 알람도 함께 지워진다
+    await this.state.storage.deleteAll(); // The alarm is deleted too
     try { await this.state.storage.deleteAlarm(); } catch (e) {}
   }
   async schedule() {
@@ -386,13 +386,13 @@ export class CoopRoom {
       for (const p of Object.values(r.players)) if (!p.ever) t.push(p.joined + TIMES.reserve);
       if (!this.liveAll().size) t.push(r.touched + TIMES.idle);
     }
-    if (!r && !t.length) return; // 없는 방(잘못된 코드)에는 아무것도 쓰지 않는다
+    if (!r && !t.length) return; // Nothing is written for a nonexistent room (wrong code)
     if (!t.length) { await this.state.storage.deleteAlarm(); return; }
     const at = Math.min(...t), cur = await this.state.storage.getAlarm();
     if (cur !== at) await this.state.storage.setAlarm(at);
   }
 
-  // ---- 상태
+  // ---- State
   async save() { await this.state.storage.put('room', this.room); }
   live(pid, except) { return this.state.getWebSockets().filter(s => s !== except && s.readyState !== 2 && s.readyState !== 3 && (a => a.st === 'auth' && a.pid === pid)(att(s))); }
   liveAll() {
@@ -400,7 +400,7 @@ export class CoopRoom {
     for (const s of this.state.getWebSockets()) { if (s.readyState === 2 || s.readyState === 3) continue; const a = att(s); if (a.st === 'auth') out.add(a.pid); }
     return out;
   }
-  // 밖으로 내보내는 방 모습 — 토큰(해시 포함)은 절대 넣지 않는다
+  // The room view sent out — never includes tokens (hashes included)
   view() {
     const r = this.room; if (!r) return null;
     const on = this.liveAll();

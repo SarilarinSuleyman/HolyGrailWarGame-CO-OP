@@ -1,8 +1,8 @@
-// 서버 허용 목록(src/known.js)을 게임 데이터에서 만든다.
-// 서번트·업적·출신·도시가 늘면 이 스크립트를 다시 돌려야 서버가 새 값을 받아 준다.
-// 업적 일부(마안 등)는 게임이 실행될 때 만들어지므로, 헤드리스 브라우저로 게임을 열어 Sim에서 직접 읽는다(Playwright 필요).
-//   node tools/known.js          → src/known.js를 새로 쓴다
-//   node tools/known.js --check  → 지금 src/known.js에 빠진 값이 있으면 알리고 실패(1)로 끝난다
+// Builds the server allow list (src/known.js) from game data.
+// When servants · achievements · origins · cities are added, rerun this script so the server accepts the new values.
+// Some achievements (Mystic Eyes etc.) are created when the game runs, so the game is opened in a headless browser and read directly from Sim (requires Playwright).
+//   node tools/known.js          → rewrites src/known.js
+//   node tools/known.js --check  → reports values missing from the current src/known.js and exits with failure (1)
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
@@ -19,7 +19,7 @@ const root = path.join(__dirname, '..');
     origins: Sim.ORIGINS.map(o => o.id).sort(),
   }));
   await b.close();
-  // 도시는 게임 안 도시 목록(서버로 보내는 이름 n)에서 읽는다
+  // Cities are read from the in-game city list (the name n sent to the server)
   const src = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
   const m = /\n([ \t]*)const CITIES\s*=\s*\[/.exec(src);
   const end = src.indexOf(`\n${m[1]}];`, m.index + m[0].length);

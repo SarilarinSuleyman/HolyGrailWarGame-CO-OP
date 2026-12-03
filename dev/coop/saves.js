@@ -1,7 +1,7 @@
-// co-op M1: 저장 호환 시험. 원래 엔진이 만든 저장(snapshot)을 새 엔진이 그대로 이어 가는지 본다.
-//   node dev/coop/saves.js <base.html> --write <fixtures.json>   원래 엔진으로 저장 묶음 + 이어 간 결과 지문 만들기
-//   node dev/coop/saves.js <new.html>  --check <fixtures.json>   새 엔진이 같은 저장을 불러 같은 결과로 끝내는지
-// 저장 지점: 삶(life) · 전쟁(war: 낮/밤 결정, 첫 만남) · 에필로그(epi). 이 저장에는 rng 칸이 없다 = 업데이트 전 저장.
+// co-op M1: save compatibility test. Checks the new engine continues saves (snapshots) made by the original engine unchanged.
+//   node dev/coop/saves.js <base.html> --write <fixtures.json>   with the original engine, make a save bundle + fingerprints of the continued results
+//   node dev/coop/saves.js <new.html>  --check <fixtures.json>   whether the new engine loads the same saves and ends with the same results
+// Save points: life · war (day/night decisions, first meeting) · epilogue (epi). These saves have no rng field = saves from before the update.
 const crypto = require('crypto'), fs = require('fs');
 const { load, recorder, stable } = require('./simload');
 const [file, mode, out] = process.argv.slice(2);
@@ -18,7 +18,7 @@ function fpOf(Sim, rec) {
   const S = Sim.S;
   return { s: sha(stable(S)), l: sha(rec.log.map(e => (e.k || '') + '|' + (e.t || '')).join('\n')), age: S.age, war: S.flags.war || null };
 }
-// 저장 하나를 새로 불러 끝까지
+// Load one save fresh and run to the end
 function continueFrom(Sim, save) {
   const { rec, hooks } = recorder(); Sim.setHooks(hooks);
   Sim.load(JSON.parse(JSON.stringify(save))); finish(Sim);
@@ -46,7 +46,7 @@ if (mode === '--write') {
       } else Sim.tick(1);
     }
   }
-  // 원래 엔진으로 이어 간 결과
+  // Result continued with the original engine
   const { Sim: S2 } = load(file, { crisis: false, ghostP: 0 });
   for (const f of saves) f.fp = continueFrom(S2, f.save);
   fs.writeFileSync(out, JSON.stringify(saves));

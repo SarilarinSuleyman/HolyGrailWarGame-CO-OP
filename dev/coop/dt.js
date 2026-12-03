@@ -1,10 +1,10 @@
-// co-op M1.1: tick(dt)를 어떻게 잘라 불러도 같은 생이 나오는가(화면은 프레임마다 0.25초 이하 · 배속을 곱한 dt로 부른다).
+// co-op M1.1: does the same life come out however tick(dt) is sliced (the screen calls it each frame with dt ≤ 0.25 s × speed).
 //   node dev/coop/dt.js <html>
-// 같은 시드를 dt=1(기준) · 0.25 · 무작위 프레임(16~250ms) · 2(8배속 프레임)로 돌려 비교한다.
-// 시간 누적값(S.clock · S.growWait · S.war.qt · S.war.prog)만 다를 수 있다. 그 밖의 상태 · 결정 순서 · 기록 글이 다르면 exit 1.
+// Runs the same seed with dt=1 (baseline) · 0.25 · random frames (16~250ms) · 2 (8× speed frames) and compares.
+// Only time accumulators (S.clock · S.growWait · S.war.qt · S.war.prog) may differ. If any other state · decision order · log text differs, exit 1.
 const { load, recorder, sstable } = require('./simload');
 const file = process.argv[2], N = +(process.env.DT_N || 15);
-const { makeSim } = load(file, { ghostP: 0 });   // 위기는 강제하지 않는다(실제 플레이 경로)
+const { makeSim } = load(file, { ghostP: 0 });   // Crises are not forced (the real play path)
 if (!makeSim) { console.log('FAIL: makeSim not found'); process.exit(1); }
 const TIMING = new Set(['S.clock', 'S.growWait', 'S.war.qt', 'S.war.prog']);
 
