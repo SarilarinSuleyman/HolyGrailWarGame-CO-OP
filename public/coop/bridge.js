@@ -12,6 +12,8 @@
 // C11 — battles against NPC pairs: the same window, run by the page itself (CombatArena.solo); the result goes to Sim.coopNpcResult.
 // C2 — real-time battles: while the engine waits on a battle the room server runs, the battle window (combat/index.html?live=1) is shown in
 // a frame over the page. It replays the server's setup and stamped commands in time with the server; this page sends my orders (bt_cmd)
+// co-op M5 — shared post-war life (coop/epi-core.js): the epilogue hooks are added to the engine's; the panel shows each master's age and
+// servant during the epilogue; the host's speed and decision time apply to everyone (epiClock); absent players' meeting choices are filled
 (function () {
   'use strict';
   const COOP = window.COOP_ROOM;
@@ -46,6 +48,7 @@
     onBusy: b => { summon.hidden = !b; },
   });
 
+  const epi = window.CoopEpi ? CoopEpi.createEpi({ client, storage: sessionStorage, key: COOP.key }) : null;   // co-op M5
   // ---- M4.1 war: outbox (reports · worlds) kept in this tab until the server acks, so a dropped connection or a refresh loses nothing
   const QKEY = 'cupnight.coop.warq.' + (COOP.key || '');
   let outbox = []; try { outbox = JSON.parse(sessionStorage.getItem(QKEY) || '[]') || []; } catch (e) {}
@@ -87,7 +90,9 @@
   };
   // Players still on the shared clock: in the roster, still in the room, not out of the war
   function livePids() { const w = W(), r = client.state.room; if (!w || !w.roster || !r) return []; return w.roster.humans.map(h => h.pid).filter(p => r.players.some(x => x.playerId === p) && !w.done.includes(p)); }
-  Sim.setHooks(Object.assign({}, life.hooks, warHooks));
+  Sim.setHooks(Object.assign({}, life.hooks, warHooks, epi ? { ...epi.hooks,   // co-op M5: one coopGate / coopSend for the war and the epilogue
+    coopGate: (k, n) => (k === 'epi' || k === 'year' ? epi.hooks.coopGate(k, n) : warHooks.coopGate(k, n)),
+    coopSend: (t, n, x) => (String(t).startsWith('epi_') ? epi.send(t, n, x) : warHooks.coopSend(t, n, x)) } : {}));
   // Every decision of the page goes through the wrapped resolve. Without a possible summon it is applied synchronously, exactly as before
   Sim.resolve = (i, txt) => {
     life.resolve(i, txt).then(ok => {
@@ -133,7 +138,7 @@
   // Host only, during the war: decision time limit
   const cfg = el('div', 'cfg'), sel = el('select');
   for (const s of [10, 15, 30, 60]) { const o = el('option', null, s + 's'); o.value = s; sel.appendChild(o); }
-  sel.onchange = () => { const w = W(); client.warCfg((w && w.cfg && w.cfg.speed) || 1, +sel.value); };
+  sel.onchange = () => { if (inEpiRoom()) { const e = client.state.epi; client.epiCfg((e && e.cfg && e.cfg.speed) || 1, +sel.value); return; } const w = W(); client.warCfg((w && w.cfg && w.cfg.speed) || 1, +sel.value); };
   cfg.append(el('span', null, T.cfg), sel);
   panel.append(head, list, msg, cfg);
   const summon = el('div'); summon.id = 'coopSummon'; summon.hidden = true; summon.appendChild(el('span', null, T.summoning));
@@ -173,11 +178,13 @@
     else if (room.phase === 'life') { const n = room.players.filter(p => p.life && p.life.ready).length; if (v && v.ready) m = T.waitAll(n, room.players.length); }
     if (outbox.length > 1) m = (m ? m + ' · ' : '') + T.pending(outbox.length);
     if (life.st.warn === 'class_clash') m = T.clash + (m ? ' ' + m : '');
+    if (epiPanel(room)) m = epiMsg() || m;   // co-op M5: the epilogue replaces the war rows
     if (flashMsg) m = flashMsg;
     msg.textContent = m; msg.hidden = !m;
     const w = W();
     cfg.hidden = !(wv && st.you && st.you.host);
     if (w && w.cfg && document.activeElement !== sel) sel.value = String(w.cfg.timer);
+    if (inEpiRoom()) { const e = st.epi, r = room.epi; cfg.hidden = !(r && st.you && r.host === st.you.playerId); if (e && e.cfg && document.activeElement !== sel) sel.value = String(e.cfg.timer); }   // co-op M5
     // Banner while READY (time stopped)
     banner.hidden = !(v && v.ready && !wv);
     banner.textContent = room && room.phase === 'war_ready' ? T.allReady : T.youReady;
@@ -311,18 +318,72 @@
     if (btKey && btReady && w && w.bts[btKey]) { try { const r = w.bts[btKey], cw = btFrame.contentWindow; if (r.mode === 'turn') cw.TurnArena.feed(r); else cw.CombatArena.feed(r); } catch (e) {} }
   }
 
+  // ---- co-op M5: shared post-war life
+  const EP_T = { hold: 'The war is over for you. Waiting for the other masters to come out of it…', year: y => `Year ${y} after the war — waiting for the other masters' year to end`,
+    meet: 'Waiting for the other master\'s answer…', yr: y => `Year ${y} after the war`, keep: { stay: 'servant at your side', mana: 'servant kept by mana', none: '' }, spect: 'spectating', over: 'Every master\'s story has ended.' };
+  const inEpiRoom = () => { const r = client.state.room; return !!(r && (r.phase === 'epi' || r.phase === 'epi_ready' || r.phase === 'over')); };
+  const epiV = () => (Sim.coopEpi ? Sim.coopEpi() : null);
+  const inEpi = () => { const v = epiV(); return !!(v && !v.done && Sim.S && Sim.S.phase === 'epi' && !Sim.S.dead); };
+  function epiPanel(room) {
+    const v = epiV(); if (!room || !(inEpiRoom() || (v && v.hold))) return false;
+    const R = room.epi || { info: {}, done: [], dead: [] }; list.textContent = '';
+    for (const p of room.players) {
+      const I = (R.info || {})[p.playerId] || {}, dead = (R.dead || []).includes(p.playerId) || I.alive === false, li = el('li', client.state.you && p.playerId === client.state.you.playerId ? 'me' : '');
+      li.appendChild(el('span', null, p.name + (R.host === p.playerId ? ' ★' : '')));
+      li.appendChild(el('span', 's' + (dead ? ' x' : ''), [dead ? T.dead : I.age ? T.age(I.age) : '', !dead && EP_T.keep[I.keep] || '', p.status !== 'connected' ? T.off : ''].filter(Boolean).join(' · ')));
+      list.appendChild(li);
+    }
+    if (R.year) { const li = el('li'); li.append(el('span', null, EP_T.yr(R.year))); list.appendChild(li); }
+    return true;
+  }
+  function epiMsg() {
+    const v = epiV(), room = client.state.room; if (room && room.phase === 'over') return EP_T.over;
+    if (!v) return Sim.S && Sim.S.dead ? EP_T.spect : '';
+    if (v.hold) return EP_T.hold;
+    if (v.wait && v.wait.k === 'meet') return EP_T.meet;
+    if (v.wait && v.wait.k === 'year') return EP_T.year(v.wait.y - 1);
+    return '';
+  }
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest && e.target.closest('.ctrl [data-sp]');
+    if (!b || !inEpi()) return;
+    const st = client.state, R = st.room && st.room.epi, ep = st.epi;
+    if (R && st.you && R.host === st.you.playerId) client.epiCfg(+b.dataset.sp, (ep && ep.cfg && ep.cfg.timer) || 15);
+    else flash(T.speedHost);
+  }, true);
+  let eDec = null, eAt = 0, eHid = 0;
+  // Same behaviour as warClock in the epilogue: a hidden tab keeps its engine going, the host's speed, auto-pick when the time runs out
+  function epiClock() {
+    if (!epi) return;
+    const v = epiV(), ep = client.state.epi, live = inEpi();
+    epi.fill(v);
+    if ((document.hidden || performance.now() - lastFrame > 1000) && live) {
+      const now = performance.now(), dt = eHid ? Math.min(2, (now - eHid) / 1000) : 0.25; eHid = now;
+      try { for (let t = dt; t > 0.001; t -= 0.25) Sim.tick(Math.min(0.25, t)); } catch (e) {}
+    } else eHid = 0;
+    if (live && ep && ep.cfg && Sim.S.speed !== ep.cfg.speed) { Sim.S.speed = ep.cfg.speed; try { window.__coopUI.syncCtrl(); } catch (e) {} }
+    const d = live && !(v && v.done) && Sim.S.pending;
+    if (!d) { eDec = null; if (!inWar()) timerEl.hidden = true; return; }
+    const lim = ((ep && ep.cfg && ep.cfg.timer) || 15) * 1000, now = Date.now();
+    if (d !== eDec) { eDec = d; eAt = now; }
+    timerEl.hidden = false; timerEl.textContent = T.timer(Math.max(0, Math.ceil((lim - (now - eAt)) / 1000)));
+    if (now - eAt >= lim) { eDec = null; try { window.__coopUI.choose(Sim.autoChoice(d)); } catch (e) { try { Sim.resolve(Sim.autoChoice(d), ''); } catch (e2) {} } }
+  }
+
   client.subscribe(st => {
     const room = st.room, me = client.me();
     if (room && me) {
       life.server(me.life || null);
       life.setTaken(room.players.filter(p => p.playerId !== me.playerId).map(p => p.life && p.life.cls).filter(Boolean));
     }
-    if (st.phase === 'open') flush();
+    if (st.phase === 'open') { flush(); if (epi) epi.flush(); }
     warStep();
     battleView();
     draw();
   });
   setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); battleView(); flush(); draw(); }, 1000);
   setInterval(warClock, 250);
+  setInterval(epiClock, 250);   // co-op M5
+  setInterval(() => { if (epi) epi.flush(); }, 1000);
   if (!client.resume()) draw();
 })();

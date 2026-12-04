@@ -10,6 +10,7 @@
 // An old-style DO class that does not import 'cloudflare:workers', so it also runs as is in the Node tests (dev/coop/m2).
 
 import CombatCore, { CombatTurn } from './combat.gen.js';
+import { EPI_SHAPE, epiMessage, epiAfter, epiView } from './epi.js'; // co-op M5: shared post-war life
 
 export const PROTOCOL_VERSION = 1;
 export const MAX_PLAYERS = 7;
@@ -163,6 +164,7 @@ const SHAPE = {
   war_put: { day: 'n', slot: 's', val: 'v', as: 's' }, // M4.2 (as: '' = my own slot · a player id = fill an absent player's slot with 'auto')
   bt_cmd: { key: 's', cmd: 'o' }, // C2: a command for my side of a running battle
   bt_pick: { key: 's', pick: 'o' }, bt_react: { key: 's', choice: 's', win: 'n' }, // C12: my choice for this turn · my answer in a reaction window
+  ...EPI_SHAPE, // co-op M5: epi_ready · epi_report · epi_choice · epi_cfg · epi_sync (src/coop/epi.js)
 };
 const TYPE_OK = { s: x => typeof x === 'string', n: x => typeof x === 'number' && Number.isFinite(x), o: x => !!x && typeof x === 'object' && !Array.isArray(x), a: x => Array.isArray(x), v: x => typeof x === 'string' || (!!x && typeof x === 'object' && !Array.isArray(x)) };
 export function parseMsg(data) {
@@ -340,6 +342,7 @@ export class CoopRoom {
     if (m.t === 'bt_cmd') return this.btCmd(ws, a.pid, m);
     if (m.t === 'bt_pick') return this.btPick(ws, a.pid, m, false);
     if (m.t === 'bt_react') return this.btPick(ws, a.pid, m, true);
+    if (m.t.startsWith('epi_')) return epiMessage(this, ws, a.pid, m); // co-op M5
   }
 
   // ---- M3: life phase
@@ -380,6 +383,7 @@ export class CoopRoom {
     if (from) this.warOpened(from);
     for (const s of socks) { const sa = att(s); sa.st = 'gone'; setAtt(s, sa); this.send(s, { t: 'error', code: 'kicked' }); try { s.close(CLOSE.gone, 'kicked'); } catch (e) {} }
     if (done) this.announceAllReady();
+    await epiAfter(this); // co-op M5: a player who leaves no longer holds the epilogue clock
     await this.schedule();
   }
   lifeOf(ws, pid, id) {
@@ -485,6 +489,7 @@ export class CoopRoom {
       R[pid] = { me: rp.me, pairs };
     } else R[pid] = { me: rp.me, pairs: rp.pairs || {} };
     if (rp.me.done) W.done[pid] = 1;
+    if (rp.me.dead) (W.dead || (W.dead = {}))[pid] = 1; // co-op M5: a dead master is a spectator after the war
     this.room.seq++; this.room.touched = this.now();
     const from = this.warAdvance();
     await this.state.storage.put('war:r:' + day, R);
@@ -492,6 +497,7 @@ export class CoopRoom {
     this.send(ws, { t: 'ack', re: m.id });
     if (rp.me.done) this.broadcast({ t: 'war_out', playerId: pid });
     if (from) this.warOpened(from);
+    await epiAfter(this); // co-op M5: the last player out of the war opens the epilogue
   }
   // Open every day whose previous night all players still in the war have reported. Returns the day before the first newly opened one (or 0)
   warAdvance() {
@@ -777,6 +783,7 @@ export class CoopRoom {
     if (from) this.warOpened(from);
     for (const s of socks) { const sa = att(s); sa.st = 'gone'; setAtt(s, sa); try { s.close(CLOSE.left, 'left'); } catch (e) {} }
     if (done) this.announceAllReady();
+    await epiAfter(this); // co-op M5: a player who leaves no longer holds the epilogue clock
     await this.schedule();
   }
 
@@ -888,6 +895,7 @@ export class CoopRoom {
     }).sort((x, y) => x.seat - y.seat);
     const lifeV = r.phase ? { phase: r.phase, taken: this.takenBy(null) } : {};
     if (r.war) lifeV.war = { day: r.war.day, done: Object.keys(r.war.done), cfg: r.war.cfg };
+    if (r.epi) lifeV.epi = epiView(r); // co-op M5
     return { code: r.code, status: r.status, max: MAX_PLAYERS, hostId: r.hostId, players, closeReason: r.closeReason || undefined, ...lifeV };
   }
   send(ws, msg) { try { ws.send(JSON.stringify({ v: PROTOCOL_VERSION, seq: this.room ? this.room.seq : 0, ...msg })); } catch (e) {} }

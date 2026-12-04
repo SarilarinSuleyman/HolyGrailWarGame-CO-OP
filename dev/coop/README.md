@@ -158,7 +158,7 @@ Tests:
 | `node dev/coop/m21/run_real.js` | + R17: the 7 READY engines of R16 play one war to the end on wrangler dev |
 | `node dev/coop/run_all.js --selftest` | + 3 co-op war mutants (day gate · host merge · final report) |
 
-Not yet: the special scenarios / Grail-site event / ghosts in co-op (M4.3), a shared epilogue (M5), host migration (M6).
+Not yet: the special scenarios / Grail-site event / ghosts in co-op (M4.3), host migration (M6). The shared epilogue is M5 below.
 
 ## M4.2 — live battles between players (`coop/m4.2-live-pvp`)
 Other masters are raid targets in the night menu (“Raid another master”), two scouting masters may meet, and on the final night every master is in one bracket. A duel is a small symmetric fight (attack · Noble Phantasm · Command Seal · retreat, 5 rounds) that both pages compute alike from the room's night board — a placeholder until the combat redesign ([`COMBAT_DESIGN.md`](COMBAT_DESIGN.md)). Protocol: `src/coop/PROTOCOL.md` → "Live battles between players (M4.2)".
@@ -326,5 +326,30 @@ mana) · `m4/battle.js` (meeting terrain, raid hideout, final grail).
 - **Off** (`coopNpcBattle: false` in `public/coop/bridge.js`): with the real-time combat the players were overrun (4 rooms × 3 players: dead 1 → 4,
   survivors 4 → 0). It goes on with the turn-based combat that replaces the real-time one. Check: `node dev/coop/m4/war.js public/index.html 4 3 --npc-rt`.
 
-## M5 — shared post-war life (planned)
-Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).
+## M5 — shared post-war life (`coop/m5-epilogue`)
+After the war the surviving masters live on together, one shared year at a time. Plan: [`M5_BLUEPRINT.md`](M5_BLUEPRINT.md). Protocol: `src/coop/PROTOCOL.md` → "Shared post-war life (M5)".
+
+- **Engine** (`<script id="sim">`, block "co-op M5", all behind `S.epi.cx`; single-player never sets it — golden tests unchanged):
+  hold at the start of the epilogue until the room opens it · year barrier in `passYears` (`H.coopGate('year', n)`) · a report per finished year (`H.coopSend('epi_report')`) ·
+  mana contract for a master who lost the Grail with a living servant (a Grail winner's servant goes as in single-player) (upkeep, fading, bonds without wedding or children) · player meetings with a joint choice · 60-year cap, then `finalYears()` as before ·
+  `Sim.coopEpi()` (the clock view for the panel). One-line hooks outside the block: `gone()`, `relHome()`, the API line.
+- **Server** (`src/coop/epi.js`, one dispatch line and three `epiAfter` calls in `room.js`): `epi_ready` · `epi_report` (the clock) · `epi_choice` · `epi_cfg` · `epi_sync`; meetings rolled by the room.
+- **Client**: `public/coop/epi-core.js` (engine hooks, outbox in the tab, filling an absent partner) · `lobby-core.js` (`epi_*` messages, `epiReady` · `epiReport` · `epiChoice` · `epiCfg` · `epiSync`) · `bridge.js` (epilogue panel, host speed and decision time, auto-pick).
+
+Answers to the blueprint's open questions:
+1. Upkeep (medium): need mana ≥ 20 + 1 per kept year; a short year costs 6 health; the 2nd short year makes the servant fade. In the tests a normal master keeps the servant for about 30–45 years.
+2. Meetings: 4 kinds (old rival · familiar face · two who remember · a favour), 30% per pair a year, at most one per player a year.
+3. A mana-kept servant is never incarnated later (default).
+4. Dead players spectate (panel only).
+5. 60 years on the shared clock, then the rest of the life is summarised alone.
+
+Tests:
+
+| command | what |
+|---|---|
+| `node dev/coop/m5/epi.js [html] [rooms] [players]` | real engines: life → war → epilogue on a fake room: no one stuck · no year past the room · war dead never on the clock, the dead leave it · mana-kept servants only get allow-listed bond events (no wedding · child) · upkeep fades a servant (one player kept at 0 mana) · both sides of a meeting see the same two choices · a snapshot at a year gate loads back identical |
+| `node dev/coop/m5/server.js` (`--selftest`) | room server epilogue phase, 10 tests (12 mutants) |
+| `node dev/coop/m21/run_real.js` | + R18: the 7 engines of R17 live on together on real workerd (epi-core outboxes, meetings) until everyone has died |
+| `node dev/coop/run_all.js --selftest` | + 3 epilogue mutants (year gate · upkeep · mana-kept servant treated as one who stayed) |
+
+Also tried in a browser with two tabs (`serve.js`): the full epilogue to "over", a player dead in the war left off the clock, and a page refresh in year 3 that loads back the same state and plays on. On Windows, if the checkout path is very long, wrangler cannot start `workerd.exe` (MAX_PATH): use a short path (e.g. a `git worktree`).
