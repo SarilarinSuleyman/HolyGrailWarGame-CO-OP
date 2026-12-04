@@ -1,4 +1,4 @@
-# co-op room protocol — version 1 (M2, life phase M3, shared war M4.1, live battles M4.2)
+# co-op room protocol — version 1 (M2, life phase M3, shared war M4.1, live battles M4.2, shared post-war life M5)
 
 The M2 protocol covers rooms only. It handles creating and joining rooms, seats, connection status, reconnecting, leaving and closing.
 Gameplay is not included yet: no event decisions, simulation pausing, decision queues, battles or state sync. Those come in M3/M4.
@@ -230,10 +230,31 @@ run the same core in **lockstep** to show it.
 - The server keeps each battle in `war:bt:<key>` (`{day, key, a, b, setup, t0, ms, cmds:[[n, cmd]], end}`, at most 800 commands) and its core state only in memory; after a restart it is rebuilt by replay. An alarm every second while battles run checks for the end. `war_state` carries `bts` (with `now`), pruned with the old days.
 - A hero the core does not know: no fight, `res.none = 1` at once.
 
+## Shared post-war life (M5)
+
+After the shared war the surviving masters live on together on a **year clock** the room keeps (`src/coop/epi.js`). Each engine still plays its own epilogue (its events, its decisions); the room only says which epilogue year is open, rolls the meetings between players and stores their choices.
+
+Phases: `war` → `epi_ready` (every player is out of the war) → `epi` (every living player's engine reached the start of the epilogue) → `over` (nobody alive is left on the clock). Players who died in the war (`war_report` with `me.dead`) never join the clock and watch the panel.
+
+| message | fields | who | effect |
+|---|---|---|---|
+| `epi_ready` | `entry:o` | a player out of the war (its last `war_report` with `done` reached the room) | `{name, age, year, hero, keep:'stay'\|'none', alive}`, bounded. Stored once (`ack`), `epi_in {playerId}` to everyone. When every player on the clock is ready: phase `epi`, year 1 → `epi_started {year:1, meets, cfg}` |
+| `epi_report` | `year:n`, `report:{me}` | everyone on the clock | end of epilogue year `year` (`1 … open year`): `me {alive, dead, age, keep:'stay'\|'mana'\|'none', done}`. `me.done` = left the clock (died · passed the 60-year cap) → `epi_out {playerId}`. A report from a player already out is acked and ignored |
+| `epi_choice` | `year:n`, `meet:n`, `i:n`, `as:s` (`''` = my own) | the two players of that meeting | my choice `0 … 3`. **First write wins** (`ack {dup:true, val}`). Relayed as `epi_choice {year, meet, pid, i}`. Filling the partner (`as` = their id) is only `-1` (= their default): at once when they are out of the room, dead or off the clock, otherwise only after my own choice has waited longer than the decision time + 8 s (`too_early`) |
+| `epi_cfg` | `speed:n`, `timer:n` | the epilogue host | time speed (0.25–8) and decision time (5–120 s) → `epi_cfg {cfg}` |
+| `epi_sync` | — | everyone (phases `epi_ready` · `epi` · `over`) | `epi_state {year, cfg, meets, ch, room}`; the client sends it by itself after a (re)connect |
+
+- **The clock.** Year Y+1 opens when every player on the clock reported year Y → `epi_year {year, meets}`. Leaving or being kicked also moves it. The room keeps opening years up to 80; the engines leave the clock at 60 (open question 5) and summarise the rest of their life alone.
+- **Meetings.** When a year opens the room shuffles every pair of living players and lets each pair meet with 30% chance, at most one meeting per player a year: `meets = [[pidA, pidB, kind]]`, kind ∈ `rivals` · `allies` · `servants` · `favour`. Both engines ask their player, and both compute the same outcome from the two choices (`-1` counts as the default, 0). The room rolls them (not the host's engine), so nobody's page has to stay open for the others.
+- **The epilogue host** is the room's host while they are on the clock, else the lowest seat still on it.
+- **Storage.** Everything in `room.epi` `{year, cfg, ready, got, done, info, meets, ch, cht}`; meetings and choices only for the last 3 years. The room view gets `epi {year, done, dead, cfg, host, info, ready}`.
+
+Engine side (`public/index.html`, block "co-op M5", all behind `S.epi.cx`, set only in `startEpilogue` after a co-op war): a player whose war ended early waits at a hold; `passYears` never runs past the open year (years it could not pass wait in `cx.left`); each finished year is reported. A master who lost the Grail but kept a living servant may keep it on a **mana contract**: each kept year needs mana ≥ 20 + (year − 1); a short year costs 6 health, and the second short year makes the servant fade. A mana-kept servant has no body: only the reviewed bond events (no wedding, child, papers or name). Client: `public/coop/epi-core.js` (hooks, outbox, filling absent partners), panel in `public/coop/bridge.js`.
+
 ## Later (not implemented)
 
 - **Host authority.** `hostId` is fixed for the life of the room, and every message is tied to a server-verified `playerId` and seat. A future host-authoritative simulation can route inputs by `playerId` and run on the host client or in this DO.
-- **M4.3+.** The special scenarios in co-op (M4.3), the shared epilogue (M5) and host migration (M6) are new message types (`t`) on the same envelope: `v`, `seq`, `id`/`re`.
+- **M4.3 · M6.** The special scenarios in co-op (M4.3) and host migration (M6) are new message types (`t`) on the same envelope: `v`, `seq`, `id`/`re`.
 - **Versioning.** Clients and server share the version through `v`. A future version must either accept `v:1` or answer `bad_version`.
 
 ## Security notes and known limitations
