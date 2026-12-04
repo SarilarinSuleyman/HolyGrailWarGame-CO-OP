@@ -134,7 +134,7 @@
       if (st.room && st.room.war && typeof st.room.war.day === 'number') { const w = W(); if (st.room.war.day > w.day) w.day = st.room.war.day; w.done = (st.room.war.done || []).slice(); if (st.room.war.cfg) w.cfg = st.room.war.cfg; }
       switch (m.t) {
         case 'welcome':
-          st.you = { playerId: m.you.playerId, seat: m.you.seat, host: !!m.you.host, seed: typeof m.you.seed === 'number' ? m.you.seed : null };
+          st.you = { playerId: m.you.playerId, seat: m.you.seat, host: !!m.you.host, seed: typeof m.you.seed === 'number' ? m.you.seed : null, place: typeof m.you.place === 'number' ? m.you.place : null };   // place: the room's one birthplace
           st.phase = 'open'; st.tries = 0; welcomed = true; note(null);
           clearI(pinger); pinger = setI(() => { try { ws && ws.send('{"v":1,"t":"ping"}'); } catch (e) {} }, 25000);
           if (st.room && st.room.phase === 'war') send('war_sync'); // M4.1: after a (re)connect, fetch the roster · worlds · reports
@@ -145,7 +145,7 @@
           if (st.events.length > 50) st.events.shift();
           break;
         case 'life_started':
-          if (m.you && st.you && m.you.playerId === st.you.playerId) st.you.seed = typeof m.you.seed === 'number' ? m.you.seed : null;
+          if (m.you && st.you && m.you.playerId === st.you.playerId) { st.you.seed = typeof m.you.seed === 'number' ? m.you.seed : null; st.you.place = typeof m.you.place === 'number' ? m.you.place : null; }
           st.events.push({ t: m.t, at: now() });
           break;
         case 'player_ready': case 'all_ready':
@@ -256,6 +256,7 @@
       btPick: (key, pick) => !!send('bt_pick', { key, pick }), // C12: my choice for this turn
       btReact: (key, choice, win) => !!send('bt_react', { key, choice, win }), // C12: my answer in a reaction window
       warSync: () => !!send('war_sync'),
+      act: a => !!send('act', { a }), // what my page is doing now: play · event · battle · wait (the room shows it next to my name)
       // ---- co-op M5 shared post-war life
       async epiReady(entry) { const m = await request('epi_ready', { entry }); return { ok: m.t === 'ack', code: m.code }; },
       async epiReport(year, report) { const m = await request('epi_report', { year, report }); return { ok: m.t === 'ack', code: m.code }; },

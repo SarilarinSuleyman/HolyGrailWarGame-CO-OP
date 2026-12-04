@@ -348,7 +348,8 @@ test('R16 M3 life phase: 7 real engine lives race for classes, all READY', async
     const sim = makeSim(), r = recorder();
     const life = createLife({ Sim: sim, makeSim, claim: (cl, h) => c.claim(cl, h), progress: (a, y) => c.progress(a, y), ready: e => c.ready(e) });
     sim.setHooks({ ...r.hooks, ...life.hooks });
-    sim.newLife({ seed: c.state.you.seed, len: 20, coop: true }); sim.start();
+    assert.ok(Number.isInteger(c.state.you.place) && c.state.you.place > 0, 'the lobby client keeps the room birthplace');
+    sim.newLife({ seed: c.state.you.seed, place: c.state.you.place, len: 20, coop: true }); sim.start();   // as bridge.js lifeOpt() does
     c.subscribe(st => { const me = c.me(); if (st.room && me) { life.server(me.life || null); life.setTaken(st.room.players.filter(p => p.playerId !== me.playerId).map(p => p.life && p.life.cls).filter(Boolean)); } });
     return { c, sim, life };
   });
@@ -371,6 +372,7 @@ test('R16 M3 life phase: 7 real engine lives race for classes, all READY', async
   const npc = host.state.events.find(e => e.t === 'all_ready').npc;
   const conflicts = P.reduce((a, p) => a + p.life.st.conflicts, 0), warns = P.map(p => p.life.st.warn).filter(Boolean);
   assert.deepEqual(warns, []);
+  assert.equal(new Set(P.map(p => p.sim.S.city.n)).size, 1, 'every player is born in the same city: ' + P.map(p => p.sim.S.city.n));
   R16 = { P, bots, host };
   return `classes ${cls.join(',')} · NPC ${npc.join(',') || '-'} · ${conflicts} conflict re-rolls`;
 });
