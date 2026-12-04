@@ -159,3 +159,6 @@ Tests:
 | `node dev/coop/run_all.js --selftest` | + 3 co-op war mutants (day gate · host merge · final report) |
 
 Not yet (M4.2+): human vs human battles, the special scenarios / Grail-site event / ghosts in co-op, a shared epilogue, host migration.
+
+## M5 — shared post-war life (planned)
+Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).
