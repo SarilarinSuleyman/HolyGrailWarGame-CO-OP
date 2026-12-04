@@ -84,6 +84,7 @@ The GitHub repo is **public**: never commit secrets, `.vs/` or `.claude/`. Never
 ## 5. How to run and test
 
 ```
+start-coop-server.bat             # double-click: server + Quick Tunnel, prints the link for friends
 node dev/coop/serve.js            # game + room server on local wrangler dev → http://127.0.0.1:8787/coop  (--lan for other PCs)
 node dev/coop/run_all.js          # everything engine-side: golden (single player unchanged), saves, resume, co-op engines, combat, balance
 node dev/coop/run_all.js --selftest
