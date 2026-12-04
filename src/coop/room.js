@@ -577,7 +577,11 @@ export class CoopRoom {
   btSide(card, h) { // a duel card from the board → one side of the battle (the hero always from the roster, never from the card)
     const n = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
     const auto = card === 'auto', c = auto ? {} : card;
-    return { human: !auto, master: { name: STR(h.name, 24) || 'Master', seals: n(c.seals, 0, 3, auto ? 1 : 3), circuits: n(c.circ, 0, 100, 50), hpPct: n(c.mhp, 1, 100, 100) },
+    // C3: the master's life — magecraft as { combat spell: level 1–4 } (at most 3), martial arts level, health
+    const ml = {}; if (TYPE_OK.o(c.magic)) for (const [k, v] of Object.entries(c.magic).slice(0, 3)) if (CombatCore.MAGIC[k]) ml[k] = n(v, 1, 4, 1);
+    const magic = auto ? undefined : Object.keys(ml);
+    return { human: !auto, master: { name: STR(h.name, 24) || 'Master', seals: n(c.seals, 0, 3, auto ? 1 : 3), circuits: n(c.circ, 0, 100, 50), hpPct: n(c.mhp, 1, 100, 100),
+      ...(magic ? { magic, magicLv: ml } : {}), body: n(c.body, 0, 4, 0) },
       servants: [{ hero: h.hero, hpPct: n(c.hp, 1, 100, auto ? 60 : 100), sm: n(c.sm, 0, 100, auto ? 50 : 80), trust: n(c.trust, 0, 100, 50), compat: n(c.fit, 0, 100, 50) }] };
   }
   async btStart(day, key, S) {

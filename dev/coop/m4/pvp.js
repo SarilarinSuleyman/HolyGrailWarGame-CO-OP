@@ -13,7 +13,7 @@ const Core = require('../../../public/combat/core.js');
 const file = process.argv[2] || path.join(__dirname, '../../../public/index.html');
 const ROOMS = +(process.argv[3] || 6), P = +(process.argv[4] || 4);
 const { makeSim } = load(file, { ghostP: 0, crisis: false });
-const fails = [], stat = { secs: [], rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fails = [], stat = { cards: 0, mages: 0, fighters: 0, mdead: 0, secs: [], rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -36,7 +36,10 @@ function makeRoom(pids) {
     if (!pids.every(p => ok(S[p]))) return;
     const num = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
     const side = (p, id) => { const c = S[p] === 'auto' ? {} : S[p], auto = S[p] === 'auto';
-      return { id, human: false, master: { name: p, seals: num(c.seals, 0, 3, auto ? 1 : 3) }, servants: [{ hero: R.heroes[p], hpPct: num(c.hp, 1, 100, auto ? 60 : 100), sm: num(c.sm, 0, 100, auto ? 50 : 80), trust: num(c.trust, 0, 100, 50) }] }; };
+      const ml = {}; for (const [k, v] of Object.entries((c.magic && typeof c.magic === 'object') ? c.magic : {}).slice(0, 3)) if (Core.MAGIC[k]) ml[k] = num(v, 1, 4, 1);
+      if (!auto) { stat.cards++; if (Object.keys(ml).length) stat.mages++; if (c.body) stat.fighters++; }
+      return { id, human: false, master: { name: p, seals: num(c.seals, 0, 3, auto ? 1 : 3), circuits: num(c.circ, 0, 100, 50), hpPct: num(c.mhp, 1, 100, 100), ...(auto ? {} : { magic: Object.keys(ml), magicLv: ml }), body: num(c.body, 0, 4, 0) },
+        servants: [{ hero: R.heroes[p], hpPct: num(c.hp, 1, 100, auto ? 60 : 100), sm: num(c.sm, 0, 100, auto ? 50 : 80), trust: num(c.trust, 0, 100, 50), compat: num(c.fit, 0, 100, 50) }] }; };
     const st = Core.create({ seed: (rnd() * 2147483647) | 1, noEscape: key.startsWith('F'), sides: [side(pids[0], 'a'), side(pids[1], 'b')] });
     Core.advance(st, [], 1e6);
     const sm = Core.summary(st); let win = sm.winner;
@@ -162,6 +165,7 @@ function runRoom(ri) {
       if (won && !D.alive && !e.sim.S.dead) fail(ri, `duel ${k}: ${e.pid} won but lost the servant`);
       if (!won && D.alive && !(cards[e.pid] === 'auto') && !(res && res.sides[e.pid] && res.sides[e.pid].alive)) fail(ri, `duel ${k}: ${e.pid} lost but kept the servant`);
       if (res && res.sides[e.pid] && !res.sides[e.pid].alive && D.alive) fail(ri, `duel ${k}: ${e.pid}'s servant fell in the battle but the engine kept it`);
+      if (res && res.sides[e.pid] && !res.sides[e.pid].malive) { stat.mdead++; if (!e.sim.S.dead) fail(ri, `duel ${k}: ${e.pid}'s master fell in the battle but lives on`); }   // C3
     }
   }
   // Final night: at most one master still has a servant
@@ -176,7 +180,7 @@ function runRoom(ri) {
 for (let ri = 0; ri < ROOMS; ri++) {
   try { runRoom(ri); } catch (e) { fail(ri, 'threw ' + String(e && e.stack || e).split('\n').slice(0, 4).join(' / ')); }
 }
-console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.days.join(',')} · duels ${stat.duels} (raids ${stat.raids} · meets ${stat.meets} · final ${stat.finals}) · ko ${stat.ko} · no winner ${stat.flee} · down ${stat.down} · auto fills ${stat.autos} · battle ${stat.secs.length ? Math.round(stat.secs.reduce((a, b) => a + b, 0) / stat.secs.length) : 0} s avg`);
+console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.days.join(',')} · duels ${stat.duels} (raids ${stat.raids} · meets ${stat.meets} · final ${stat.finals}) · ko ${stat.ko} · no winner ${stat.flee} · down ${stat.down} · auto fills ${stat.autos} · cards ${stat.cards} (mages ${stat.mages} · martial ${stat.fighters}) · masters fallen ${stat.mdead} · battle ${stat.secs.length ? Math.round(stat.secs.reduce((a, b) => a + b, 0) / stat.secs.length) : 0} s avg`);
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
 if (!stat.duels || !stat.finals) { console.log('FAIL: the run had no duels or no final bracket (the test would be idle)'); process.exit(1); }
 console.log('PASS');

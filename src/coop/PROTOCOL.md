@@ -195,7 +195,7 @@ The room stores and relays small values on a **night board** (intents · duel ca
 |---|---|---|---|
 | `war_put` | `day:n`, `slot:s`, `val:v` (string or object, ≤ 2 KB), `as:s` (`''` = my own slot) | everyone | stores `val` under `board[day][slot][player]`. **First write wins**: a second write gets `ack {dup:true, val:<stored>}`. Relayed as `war_put {day, slot, pid, val}` to the others. `war_state` gets `boards {day:{slot:{pid:val}}}` |
 
-Slots: `i` (tonight's intent `{mode:'raid'\|'scout'\|'defend'\|'hide'\|'other'\|'out', target, alive}`), `c:<key>` (a duel card `{hero, hp, sm, seals, trust}` — hp · sm in %, the hero is ignored by the server — or `{down:1}`), `r:<key>` (C2: the battle result, written **only by the server** under the pseudo player `_`; pages get `bad_field`). Slot names `[A-Za-z0-9:._-]{1,40}`, at most 300 slots per night, kept with the last 3 days (`war:b:<day>`).
+Slots: `i` (tonight's intent `{mode:'raid'\|'scout'\|'defend'\|'hide'\|'other'\|'out', target, alive}`), `c:<key>` (a duel card `{hero, hp, sm, seals, trust, fit, circ, mhp, magic:{spell:level 1–4}, body}` — hp · sm · mhp (the master's health) in %, `circ` the master's magic circuits 0–100, `magic` the master's magecraft as battle spells (at most 3), `body` martial arts 0–4; the hero is ignored by the server — or `{down:1}`), `r:<key>` (C2: the battle result, written **only by the server** under the pseudo player `_`; pages get `bad_field`). Slot names `[A-Za-z0-9:._-]{1,40}`, at most 300 slots per night, kept with the last 3 days (`war:b:<day>`).
 
 Filling an absent player's slot (`as` = their player id), so one player cannot hold the others up:
 - `'down'` at once for a player already out of the war (`done`) or out of the room;

@@ -105,7 +105,7 @@ node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server'
 ## Ideas for the next stages
 
 - **C2 — into the co-op war. Done:** the room server runs the battle (lockstep, 10 steps a second); pages send commands only.
-- **Life → battle.** Take the master's numbers from the life phase:
+- **Life → battle. Done in C3** (see `dev/coop/README.md` → C3). Take the master's numbers from the life phase:
   - magic circuits and magecraft branches (`ARTS`);
   - trust and compatibility (`w.trust`);
   - remaining Command Seals (`w.seals`);

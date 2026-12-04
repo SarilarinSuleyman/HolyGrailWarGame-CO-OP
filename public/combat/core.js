@@ -4,7 +4,7 @@
 // browser (single-player, the arena page) and later in the room server as the authority of a co-op battle.
 //
 //   const C = CombatCore;  const st = C.create(setup);  C.push(st, cmd);  C.step(st)  // one tick = 0.1 s of battle
-//   setup: { seed, day?, windowSec?, timeLimit?, sides: [{ id, human, master:{ name, circuits, magic, seals, range }, servants:[{ hero, trust, compat, hp?, sm? }] }] }
+//   setup: { seed, day?, windowSec?, timeLimit?, noEscape?, sides: [{ id, human, master:{ name, circuits, magic, magicLv?, body?, seals, range, hpPct? }, servants:[{ hero, trust, compat, hp? | hpPct?, sm? }] }] }
 //   cmd:   { side, k: 'order'|'skill'|'np'|'seal'|'spell'|'range'|'transfer'|'pump'|'react', unit?, order?, tgt?, skill?, seal?, spell?, range?, mode?, choice? }
 //   Every event of a tick is in st.ev (and appended to st.log): hit · miss · down · np_start · np · window · react · reply · skill · spell · seal · escape · end …
 (function (root, f) { const x = f(root); if (typeof module === 'object' && module.exports) module.exports = x; else root.CombatCore = x; })(this, function (root) {
@@ -77,8 +77,9 @@
       st.sides.push(side);
       const mu = { uid: sd.id + ':m', side: sd.id, type: 'ms', name: m.name || 'Master', circuits: circ, hpMax: 60 + circ * 0.4, mpMax: 60 + circ * 0.8, mpReg: 0.9 + circ / 70,
         range: RANGE[m.range] ? m.range : 'mid', seals: m.seals == null ? 3 : clamp(m.seals, 0, 3), magic: (m.magic || ['reinforce', 'heal', 'gandr']).filter(k => MAGIC[k]),
-        cds: {}, shield: 0, alive: true, x: home - dir * 18, buffs: [],
-        P: { str: 1, agi: 2, end: 1, mana: 1 + circ / 25, luck: 3 }, pa: [], mr: 0, traits: [], stance: 'normal', dmgTaken: 0, reach: 3, ranged: true };
+        cds: {}, shield: 0, alive: true, x: home - dir * 18, buffs: [], mlv: m.magicLv || {}, body: clamp(m.body | 0, 0, 4),
+        P: { str: 1 + clamp(m.body | 0, 0, 4), agi: 2 + clamp(m.body | 0, 0, 4) * 0.7, end: 1 + clamp(m.body | 0, 0, 4) * 0.5, mana: 1 + circ / 25, luck: 3 }, pa: [], mr: 0, traits: [], stance: 'normal', dmgTaken: 0, reach: 3, ranged: true };
+      mu.hpMax += mu.body * 10;   // a trained body takes more
       mu.hp = m.hpPct != null ? clamp(Math.round(mu.hpMax * m.hpPct / 100), 1, mu.hpMax) : mu.hpMax; mu.mp = mu.mpMax;
       st.units.push(mu);
       (sd.servants || []).forEach((sv, k) => {
@@ -233,20 +234,21 @@
     const s = MAGIC[id]; if (!m || !m.alive || !s || !m.magic.includes(id) || (m.cds[id] || 0) > st.t || m.mp < s.mp) return;
     m.mp -= s.mp; m.cds[id] = st.t + s.cd;
     const mine = servantsOf(st, m.side).find(live), tg = tgt && U(st, tgt);
-    let p = 0.6 + m.circuits * 0.003 + RANGE[m.range].spell - (m.hp < m.hpMax * 0.5 ? 0.15 : 0);
+    const lv = clamp((m.mlv && m.mlv[id]) || 1, 1, 4), pw = 0.85 + lv * 0.15;
+    let p = 0.6 + m.circuits * 0.003 + RANGE[m.range].spell - (m.hp < m.hpMax * 0.5 ? 0.15 : 0) + (lv - 1) * 0.05;
     if (s.tg === 'enemy') { const t = tg && live(tg) && tg.side !== m.side ? tg : pickFoe(st, m, null); if (!t) return; if (t.type === 'sv') p -= t.mr * 0.07; p -= Math.min(0.3, dist(m, t) / 200);
       const hit = rnd(st) < clamp(p, 0.08, 0.95);
       emit(st, { e: 'spell', unit: m.uid, spell: id, n: s.n, tgt: t.uid, ok: hit });
       if (!hit) return;
-      if (id === 'gandr') { if (t.type === 'ms') hurtMaster(st, t, 16 + m.circuits * 0.08, m); else buff(st, t, 'weaken', 0.15, 8, { src: 'gandr' }); }
-      if (id === 'bindM' && t.type === 'sv') buff(st, t, 'stun', 1, 1.4, { src: 'bindM' });
+      if (id === 'gandr') { if (t.type === 'ms') hurtMaster(st, t, (16 + m.circuits * 0.08) * pw, m); else buff(st, t, 'weaken', 0.15 * pw, 8, { src: 'gandr' }); }
+      if (id === 'bindM' && t.type === 'sv') buff(st, t, 'stun', 1, 1.4 * pw, { src: 'bindM' });
       return; }
     const hit = rnd(st) < clamp(p + 0.15, 0.1, 0.98);
     emit(st, { e: 'spell', unit: m.uid, spell: id, n: s.n, tgt: s.tg === 'self' ? m.uid : mine && mine.uid, ok: hit });
     if (!hit) return;
-    if (id === 'reinforce' && mine) { buff(st, mine, 'atk', 0.25, 8, { src: 'reinforce' }); buff(st, mine, 'def', 0.15, 8, { src: 'reinforceD' }); }
-    if (id === 'heal' && mine) healU(st, mine, 30 + m.circuits * 0.2);
-    if (id === 'ward') m.shield = 25 + m.circuits * 0.15;
+    if (id === 'reinforce' && mine) { buff(st, mine, 'atk', 0.25 * pw, 8, { src: 'reinforce' }); buff(st, mine, 'def', 0.15, 8, { src: 'reinforceD' }); }
+    if (id === 'heal' && mine) healU(st, mine, (30 + m.circuits * 0.2) * pw);
+    if (id === 'ward') m.shield = (25 + m.circuits * 0.15) * pw;
   }
   function useSeal(st, m, u, id) {
     if (!m || !m.alive || m.seals <= 0 || !SEALS[id] || !live(u) || u.side !== m.side || (st.noEscape && id === 'escape')) return;

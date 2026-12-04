@@ -15,6 +15,7 @@ const MUTANTS = [
   ['anyone may command a battle', "if (!b || (pid !== b.a && pid !== b.b))", 'if (!b)'],
   ['clients may write results', " || m.slot.startsWith('r:')", ''],
   ['a down card still starts a battle', '&& !v.down', ''],
+  ['magecraft levels dropped (C3)', 'magic, magicLv: ml } : {})', 'magic } : {})'],
   ['final night allows escape', "noEscape: key.startsWith('F')", 'noEscape: false'],
   ['result never written', "B.s[slot] = { _: res };", ''],
 ];
@@ -92,6 +93,18 @@ test("02 no battle for a 'down' card; 'auto' = the servant fights alone; the fin
   const auto = b.setup.sides[x.ps[0].playerId === b.a ? 0 : 1];
   assert.equal(auto.human, false, 'an absent master: the servant fights alone');
   assert.equal(b.setup.noEscape, true, 'final night: no retreat');
+});
+
+test("02b C3: the master's life on the card → the battle (magecraft levels · martial arts · health · circuits); bad values clamped", async () => {
+  const x = await warOn(1);
+  const b = await duel(x, '1.1', card({ circ: 77, mhp: 40, body: 9, fit: 80, magic: { gandr: 3, ward: 1, bogus: 4, heal: 2, reinforce: 1 } }), card({ magic: 'x' }));
+  const me = b.setup.sides[x.host.playerId === b.a ? 0 : 1], o = b.setup.sides[x.host.playerId === b.a ? 1 : 0];
+  assert.deepEqual(me.master.magicLv, { gandr: 3, ward: 1 }, 'only known spells, at most 3 entries looked at');
+  assert.deepEqual(me.master.magic, ['gandr', 'ward']);
+  assert.equal(me.master.body, 4); assert.equal(me.master.hpPct, 40); assert.equal(me.master.circuits, 77); assert.equal(me.servants[0].compat, 80);
+  assert.deepEqual(o.master.magic, [], 'no magecraft on the card: none in battle');
+  const st = Core.create(b.setup), mu = st.units.find(u => u.uid === (me.id + ':m'));
+  assert.ok(mu.body === 4 && mu.mlv.gandr === 3 && mu.hp < mu.hpMax * 0.45, 'the core takes them');
 });
 
 test('03 bt_cmd: only the two masters; stamped ahead of the server step; relayed; bad commands refused', async () => {

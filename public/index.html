@@ -16326,8 +16326,15 @@ function makeSim(){
     const i=w.cwIntent; if(i&&i.d===w.day&&i.mode==='raid'&&w.heroAlive) log(`${cwHName(i.target)}'s hideout was empty. Only traces of a bounded field were left; they had gone into hiding somewhere.`,'war'); }
   // C2: a duel is a real-time battle the room server runs (the combat core, public/combat/). Each engine puts its card on the board; when both
   // are in, the server starts the battle, both pages show it (coop/bridge.js) and the server puts the result on the board ('r:<key>').
+  // C3: the master's life goes into the battle — magecraft branches → the battle's spells (best level of each, at most 3), martial arts,
+  // magic circuits (grade + mana), health, trust and compatibility
+  const ART_CB={enhance:'reinforce',heal:'heal',baptism:'heal',element:'gandr',jewel:'gandr',rune:'gandr',curse:'gandr',blackkey:'gandr',mind:'bindM',puppet:'bindM',necro:'bindM',charm:'bindM',barrier:'ward',alchemy:'ward',astro:'ward'};
+  function pvpMaster(){ const A=arts(), mg={}; let body=0;
+    for(const [k,a] of Object.entries(A)){ const lv=Math.min(4,a.lv|0); if(lv<1) continue; const c=ART_CB[k]; if(c) mg[c]=Math.max(mg[c]||0,lv); else if(ARTS[k]&&ARTS[k].br==='martial') body=Math.max(body,lv); }
+    const magic=Object.fromEntries(Object.entries(mg).sort((a,b)=>b[1]-a[1]).slice(0,3));
+    return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body}; }
   function pvpCard(){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1};
-    return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust)}; }
+    return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster()}; }
   // A card on the board: 'auto' = an absent master (their servant fights alone) · anything that is not a live card = no servant to fight with
   const pvpDown=v=>v!=='auto'&&(!v||typeof v!=='object'||!!v.down);
   const pvpB=(d,slot)=>(H.coopBoard&&H.coopBoard(d,slot))||{};
@@ -16361,7 +16368,7 @@ function makeSim(){
       else log('Without a servant you could not face them. You slipped away into the dark.','war');
       next(); return; }
     const M=(r.sides||{})[me], O=(r.sides||{})[v.opp], sec=Math.round(r.t||0);
-    if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); }
+    if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); if(M.malive) S.st.health=Math.max(1,Math.min(S.st.health,M.mhp)); }   // C3: wounds and spent seals stay
     if(x&&O) x.hp=O.hp;
     const myDead=!!(M&&!M.alive), oDead=!!(O&&!O.alive);
     if(r.none) log('The two servants never crossed blades — the night swallowed them both.','war');
@@ -16369,7 +16376,7 @@ function makeSim(){
     else if(r.win===me) log(O&&O.gone?`${on}'s ${onm} fled from the battlefield. (${sec} s)`:`${on}'s ${onm} could fight no more. (${sec} s)`,'war');
     else if(!myDead&&M&&M.gone) log('Your servant got away from the battlefield.','war');
     else if(!myDead) log(r.timeout?'Neither side could finish it. Both servants withdrew into the dark.':'The battle ended without a winner.','war');
-    if(M&&!M.malive) log('You were badly hurt in the battle.','loss');
+    if(M&&!M.malive){ log(`${on}'s ${onm} broke through to you. Your Command Seals went dark.`,'loss'); S.st.health=0; S.flags.war='dead'; die(`Fell in battle against ${on}'s ${onm}`); return; }   // C3: the master fell
     if(myDead){ log(`You were overwhelmed by ${on}'s ${onm}.`,'loss'); w.usedRevive=true; w.hp=0; myHeroDown({hero:x?x.hero:'',cls:x?x.cls:'',alive:!oDead,revealed:true,mname:on}); }
     next(); }
   // Final night: round k of the bracket (round 1 from the host's order, then the winners in order; an odd one out waits for the next round)

@@ -197,5 +197,18 @@ Tests:
 | `node dev/coop/m21/run_real.js` | R17 on wrangler dev with `COOP_BT_FAST=50`: 7 engines, server battles with random orders, every stored battle replays to the server's result |
 | `node dev/combat/build_server.js --check` | the server bundle is up to date (also in `run_all.js`) |
 
+## C3 — the master's life in the battle (`coop/c3-life-in-battle`)
+The duel card now carries the master's life (`pvpMaster` in the engine):
+- **magic circuits** = grade × 15 + mana × 0.4 (5–100) → the master's mana pool and spell power;
+- **magecraft branches** (`S.arts`) → the battle's spells with the branch level (1–4): enhance → Reinforcement · heal / baptism → Healing ·
+  element / jewel / rune / curse / black keys → Gandr · mind / puppet / necro / charm → Binding Spell · barrier / alchemy / astrology →
+  Bounded Field. Each level above 1: +5% success, +15% power. A master without magecraft has no spells in battle (Command Seals only);
+- **martial arts** (the `martial` branch) → the master's strength · agility · endurance and +10 HP per level;
+- **health** (`S.st.health`) → the master's HP at the start; **trust** and **compatibility** (`w.fit`) → the servant's obedience.
+
+After the battle: the servant's HP and mana, the Command Seals spent, and the master's wounds (health) are written back. A master who
+falls in the battle dies (`die`, the usual death path, which also leaves the shared clock).
+Tests: `m4/battle.js` 02b (card → setup, clamping) · `m4/pvp.js` counts mage / martial cards and checks that a fallen master is dead.
+
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).
