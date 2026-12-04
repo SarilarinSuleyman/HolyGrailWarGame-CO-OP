@@ -5676,7 +5676,8 @@ function makeSim(){
   function fxOnly(fx){ if(!S._buf) H.log({k:'fx',t:'',fx}); }
   const lvMine=t=>{ const h=S.hero&&H_BY[S.hero], m=t.match(/^([^:“”\n]{1,40}): [“(]/); if(m) return !!h&&m[1]===h.name; if(/— BB”$/.test(t)) return false; const m2=t.match(/^(.{1,30}?)(?:이|가|은|는) /); if(m2&&h&&m2[1]!==h.name){ if(!lvMine.N) lvMine.N=new Set(Object.values(H_BY).map(x=>x.name)); if(lvMine.N.has(m2[1])) return false; } return true; }; // 11-14
   function qTag(v){ for(let i=S.log.length-1,j=0;i>=0&&j<60;i--,j++){ if(S.log[i].k==='q'){ S.log[i].ea=v; return; } } }   // Record the opponent's chosen action in that round's choice log (uiwar 11-25)
-  function log(t,k='n',x){ t=fixQ(t); if(k==='notice'&&S&&S.war&&S.phase==='war') kNotice(t); if(typeof t==='string'&&t.includes('\uE000')){ x={...(x||{}),m:t}; t=unSpk(t); } const inW=S.war&&S.phase==='war';if(inW&&k==='voice'&&(t.includes('“')||t.startsWith('('))&&lvMine(t))S.war.lastVoice=t;const e={y:S.year,a:S.age,t,k,n:inW?S.war.day:0,tod:inW?S.war.tod:undefined,kd:inW&&S.war.kg&&S.war.kg.d?S.war.kg.d:undefined,...(x||{})};if(S._buf){S._buf.push(e);return;}S.log.push(e);logKeep(e);if(S.log.length>500)S.log.shift();H.log(e);}
+  function log(t,k='n',x){ t=fixQ(t); if(CW_LOG&&k==='notice') CW_LOG.push(t);   // co-op M4.1
+    if(k==='notice'&&S&&S.war&&S.phase==='war') kNotice(t); if(typeof t==='string'&&t.includes('\uE000')){ x={...(x||{}),m:t}; t=unSpk(t); } const inW=S.war&&S.phase==='war';if(inW&&k==='voice'&&(t.includes('“')||t.startsWith('('))&&lvMine(t))S.war.lastVoice=t;const e={y:S.year,a:S.age,t,k,n:inW?S.war.day:0,tod:inW?S.war.tod:undefined,kd:inW&&S.war.kg&&S.war.kg.d?S.war.kg.d:undefined,...(x||{})};if(S._buf){S._buf.push(e);return;}S.log.push(e);logKeep(e);if(S.log.length>500)S.log.shift();H.log(e);}
 
   /* ---------- Decisions ---------- */
   const STAT_L={mana:'마력',lore:'지식',will:'정신',bond:'관계',health:'건강'};
@@ -5776,7 +5777,8 @@ function makeSim(){
   function setHold(v){ HOLD=!!v; }
   function tick(dt){
     if(!S||S.dead||S.pending||S.paused||HOLD) return;
-    if(S.coop&&S.war&&S.war.coopHold) return;   // co-op M3: READY — waits for the other players (the war itself comes in M4)
+    if(S.coop&&S.war&&S.war.coopHold) return;   // co-op M3: READY — waits for the other players
+    if(S.coop&&S.war&&S.war.cw&&S.war.cw.wait){ cwPoll(); return; }   // co-op M4.1: waiting for the room (next day · tonight's world)
     if(S._resume){ const r=S._resume; S._resume=null; resumeAt(r); if(RNG_AFTER!=null){ R=mulberry(RNG_AFTER); RNG_AFTER=null; } if(S.pending) return; }
     if(S.phase==='life'&&S.growNext!=null){ if((S.growWait||0)>0){ S.growWait-=dt; return; }   // 11-22: the second event comes after a short break
       const a=S.growNext; S.growNext=null; if(a===S.age&&!S.dead){ growthEvent(); H.change(); if(S.pending) return; } }
@@ -6750,6 +6752,7 @@ function makeSim(){
     achCheck();
     if(S.phase==='war'&&S.war&&!S.war.ended){ wrec('dead',`당신이 쓰러졌다 — ${cause}`); fxOnly({t:'end',k:'dead',day:S.war.day,hero:S.hero&&H_BY[S.hero]?H_BY[S.hero].name:'',seals:S.war.seals||0}); }
     S.dead=true; S.cause=cause; mark('dead'); S.phase='dead';
+    if(S.coop&&S.war&&S.war.cw) cwReport();   // co-op M4.1: leave the shared clock
     log(`${S.age}세, ${으로(cause)} 세상을 떠났다.`,'dead',S.war&&S.war.battle&&!S.war.ended?{n:S.war.day,tod:S.war.tod}:undefined);
     if(S.hero&&H_BY[S.hero]&&S.phase==='dead'&&S.flags.kgEnd){ const kc=kgCtx();   // 11-24: a servant manifested by mana disappears together with the master
       if(kc==='t') log(nf('{N은} 마지막까지 당신 곁을 지켰다. 당신의 숨이 멎자, 이 세계에 서번트를 붙잡아 두던 마력도 멎었다. 맞잡은 손끝부터 빛이 되어 흩어졌다.',H_BY[S.hero]),'n');
@@ -8324,6 +8327,7 @@ function makeSim(){
 
   function dayStart(){
     const w=W(); if(w.ended||S.dead) return;
+    if(w.cw&&cwDayGate()) return;   // co-op M4.1
     for(const p of w.pairs||[]) if(p.jinx) p.jinx--;
     w.day++; w.night=w.day; w.tod='낮'; w.prog=0; w.fought=false; w.roamed=false; w.hid=false; w.allyHelp=false; w.boost=0;
     mark('war'); kDay();
@@ -9049,7 +9053,7 @@ function makeSim(){
   }
   function statusBody(t){
     const w=W(),h=hero();
-    const left=contracted().length+1;
+    const left=contracted().length+1+cwAliveN();
     const st=w.hp>80?'멀쩡하다':w.hp>50?'상처가 있다':w.hp>25?'많이 다쳤다':'겨우 서 있다';
     const lead = t==='낮'? pick(['해가 떴다. 낮에는 싸우지 않는 것이 불문율이다.','도시는 아무 일 없다는 얼굴로 깨어났다.','낮의 도시는 전쟁을 모른다.']) : pick(['해가 졌다.','가로등이 하나씩 켜졌다.','밤이 내렸다. 이제부터는 마술사의 시간이다.']);
     return `${lead} 남은 조 ${left}. ${h.name}${J(h.name,은)} ${st}. 령주 ${w.seals}획.${w.exposure>=60?' 적들이 당신 서번트의 정체를 알고 있다.':w.exposure>=30?' 정체가 조금씩 새어 나가고 있다.':''}`;
@@ -9342,7 +9346,7 @@ function makeSim(){
     const w=W();
     if(w.supCold&&ch(.5)){ log('신부는 문을 반만 열었다. “감독관께서 당신 이야기를 하시더군요.” 오늘은 들을 수 있는 것이 없었다.'); return; }
     log(pick(['교회 뒷문으로 들어갔다. 신부는 오르간 앞에 앉아 있었다.','신부는 고해실 안에서만 이야기하겠다고 했다.','신부는 커피를 두 잔 내왔다. 한 잔은 당신 서번트 몫이라고 했다.','예배당 문을 밀자 촛불 냄새가 났다. 신부가 뒤돌아보지도 않고 말했다. “오셨군요.”','신부는 마당의 낙엽을 쓸고 있었다. 빗자루를 세워 두고 손을 털었다.']));
-    log(`감독관의 집계: 남은 조 ${contracted().length+1}. 탈락 ${w.pairs.filter(p=>!p.alive).length}.`,'notice');
+    log(`감독관의 집계: 남은 조 ${contracted().length+1+cwAliveN()}. 탈락 ${w.pairs.filter(p=>!p.alive).length+cwOutN()}.`,'notice');
     const el=CHURCH_SC.filter(x=>x.c()&&x!==w.lastChurch); if(!el.length) return;
     const sc=wpick(el,x=>x.w); w.lastChurch=sc; sc.f();
     if(!S.pending&&ch(.35)){ const el2=CHURCH_SC.filter(x=>x!==sc&&x.c()&&x.f.toString().indexOf('decide(')<0); if(el2.length) wpick(el2,x=>x.w).f(); }
@@ -13478,7 +13482,11 @@ function makeSim(){
   // NPC night actions: class action / rest (NPC only) / lie low / gather info / go out to fight (apart from rest, same values as player night actions)
   // Rest thresholds per trait: [rest chance, if mana below this, if HP below this, HP threshold for lying low]
   const REST_TAC={defensive:[.8,80,90,75],cunning:[.7,75,85,70],naive:[.6,65,75,60],proud:[.4,60,70,55],hunter:[.4,60,70,55],desperate:[.35,55,65,50],reckless:[.25,50,60,45]};
-  function npcNight(){
+  function npcNight(){ const w=W();
+    if(w.cw&&!w.ended){ if(!cwHost()){ cwWait('world',w.day); return; } CW_LOG=[]; try{ npcNight0(); } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L); } return; }   // co-op M4.1
+    npcNight0();
+  }
+  function npcNight0(){
     const w=W(); if(w.ended) return; w.nf=[]; for(const p of w.pairs){ p.nAct=null; p.rest=false; }
     for(const p of w.pairs){ if(p.alive&&!p.master&&p.stray>0){ p.stray--; if(p.stray<=0){p.alive=false;pairOut(p,'주인을 잃고 사라졌다');if(w.stray===p)w.stray=null;log(`주인 잃은 ${pName(p)}${J(pName(p),이)} 끝내 사라졌다.`);} } }
     for(const m of w.pairs.filter(p=>p.lone)){
@@ -13718,7 +13726,7 @@ function makeSim(){
     w.tod='새벽';
     if(w.heroAlive) log(dawnLine(),'n');
     if(w.heroAlive){ const hh=hero(), hp0=w.hp; w.hp=clamp(w.hp+2+S.st.mana*.06+Math.min(w.fort,50)*.03+SV(hh,'regen')*1+SV(hh,'heal')*.6+2*wsF()); if(w.halt>0) w.halt--; if(w.mud>0) w.mud--; if(w.dry>0) w.dry--; smRegen(6); if(hh.cls==='berserk') add({health:-1}); fortDawn(hh); restless(hh,hp0); { const c=CXW(); if(c&&!c.done&&c.stage>0&&hh.cls==='avenger'&&!c.key) w.trust=clamp(w.trust-c.stage); } if(SV(hh,'gold')&&ch(.35)){ add({wealth:Math.ceil(SV(hh,'gold')/2)}); } trustTierCheck(); }
-    w.queue.push(()=>dawnEvent(),()=>{ checkEnd(); if(!w.ended&&!S.dead) dayStart(); });
+    w.queue.push(()=>dawnEvent(),()=>{ checkEnd(); if(w.cw) cwReport(); if(!w.ended&&!S.dead) dayStart(); });
   }
   const RST={명예:['“언제까지 이 안에 틀어박혀 있을 셈이냐. 싸움은 기다린다고 오지 않는다.”','“숨어 있는 것과 등을 보이는 것은 다르지 않다.”','“나를 부른 건 지키라고가 아니라 이기라고였을 텐데.”'],야망:['“기다리기만 해서는 아무것도 손에 들어오지 않는다, 마스터.”','“다른 놈들이 먼저 차지하는 걸 보고만 있을 거냐.”','“겁쟁이의 서번트로 기억되고 싶지는 않군.”']};
   // Honor · Ambition servants lose trust if they go more than three days without fighting.
@@ -13754,8 +13762,10 @@ function makeSim(){
 
   /* ---------- Ending ---------- */
   function finalNight(){
+    if(W().cw&&W().cw.finalGo) return;   // co-op M4.1: already started (re-entry after the wait)
     const w=W(); if(w.duel){ if(w.duel.alive) log(`${pName(w.duel)} 조와 약속한 결판은 결전의 밤에 묻혔다.`,'war'); w.duel=null; } relGain(20); relEve(); if(cxFinalNight()) return; w.final=true;
     log('제14일 · 마지막 밤','night');
+    if(w.cw){ cwFinalNight(); return; }   // co-op M4.1
     log(`자정이 가까워지자 손등의 령주가 한꺼번에 뜨거워졌다. 성배가 남은 모든 조를 ${CX().grail}${J(CX().grail,으로)} 끌어당긴다.`,'war');log('오늘 밤 승부가 나지 않으면 성배는 빈 채로 가라앉는다.','war');
     const step=()=>{
       if(w.ended||S.dead) return;
@@ -13778,6 +13788,7 @@ function makeSim(){
   }
   function checkEnd(){
     const w=W(); if(w.ended||S.dead) return;
+    if(w.cw){ cwCheckEnd(); return; }   // co-op M4.1
     if(cxCheckEnd()) return;
     const others=contracted();
     if(w.heroAlive){
@@ -13971,6 +13982,7 @@ function makeSim(){
     return {t:'end',k,day:w.day,hero:h?h.name:'',seals:w.seals||0,city:cityN(),team:p?pName(p):'',wish:f.endWish||f.wishText||'',ally:f.endAlly||''}; }
   function warOver(){
     const w=W(); w.ended=true; w.queue=[];
+    if(w.cw) cwReport();   // co-op M4.1
     if(S.dead) return;
     if(S.flags.war==='survived') S.flags.war=w.heroAlive?'survived':'lost';
     fxOnly(endFxOf());
@@ -16182,8 +16194,93 @@ function makeSim(){
   // READY: the master has summoned and met the servant. Time stops until every player in the room is ready
   function coopHold(){ const w=W(); if(!w||S.dead||w.coopHold) return; w.coopHold=1; S.coop.ready=1;
     if(H.coopReady) H.coopReady(coopEntry()); H.save(); H.change(); }
+  /* ---------- co-op M4.1: the shared Holy Grail War ----------
+     Every player keeps playing their own engine: their decisions, their battles, the raids on them. What is shared:
+     - the roster: the NPC pairs (built by the host's engine, the same objects for everyone) + the other human players (kept apart in w.cw.humans,
+       so no NPC logic ever picks a human as a target, ally or raider — human vs human battles are M4.2)
+     - the clock: day N starts only when the room opens it (every player reported the end of night N-1)
+     - the world: the NPC pairs' night among themselves (npcNight) is played once, by the host, and applied by everyone
+     - reports: at dawn each player sends their own state and what they changed on NPC pairs (their battles, raids); the host merges them at day start
+     Hooks (set by coop/bridge.js): coopHost() · coopGate(k,n) · coopWorldFor(n) · coopReports(n) · coopSend(t,n,payload) */
+  var CW_LOG=null;
+  // Other human pairs still in the war / already out (0 outside co-op): for the supervisor's counts
+  function cwAliveN(){ const w=S&&S.war; return w&&w.cw?w.cw.humans.filter(h=>h.alive).length:0; }
+  function cwOutN(){ const w=S&&S.war; return w&&w.cw?w.cw.humans.filter(h=>!h.alive).length:0; }
+  const CW_F=['hero','cls','hp','sm','alive','master','seals','stray','lone','loneD','mDied','usedRevive','halt','mHurt','noRegen','workshop','altar','drain','joinDay','out','revealed','strayAge','truceN'];
+  const cwHost=()=>!!(H.coopHost&&H.coopHost());
+  const cwPick=p=>{ const o={}; for(const k of CW_F) if(p[k]!==undefined) o[k]=p[k]; return o; };
+  const cwBase=()=>{ const o={}; for(const p of W().pairs) o[p.i]=JSON.stringify(cwPick(p)); return o; };
+  // Field merge when two sources changed the same pair: the newer local change wins, but death · lost master · used revive stick, damage takes the lower value
+  function cwMerge(k,a,b){ if(k==='alive'||k==='master') return !!a&&!!b; if(k==='mDied'||k==='usedRevive'||k==='revealed') return !!a||!!b; if(k==='hp'||k==='seals') return Math.min(+a||0,+b||0); return b; }
+  // What I changed on NPC pairs since the last world → pending (sent at dawn)
+  function cwCollect(){ const c=W().cw;
+    for(const p of W().pairs){ const was=c.base[p.i]?JSON.parse(c.base[p.i]):{}, now=cwPick(p);
+      for(const k of CW_F) if(JSON.stringify(now[k])!==JSON.stringify(was[k])) (c.pend[p.i]=c.pend[p.i]||{})[k]=now[k]; }
+    c.base=cwBase(); }
+  // Lay a world (or another player's report) over my pairs, keeping my own not-yet-reported changes on top
+  function cwLay(list,keepMine,merge){ const w=W(), c=w.cw;
+    for(const x of list||[]){ const p=w.pairs.find(q=>q.i===x.i); if(!p) continue;
+      for(const k of CW_F) if(k in x) p[k]=merge?cwMerge(k,p[k],x[k]):x[k];
+      const d=keepMine&&c.pend[x.i]; if(d) for(const k in d) p[k]=cwMerge(k,p[k],d[k]); } }
+  function cwHumans(list){ const c=W().cw; if(!Array.isArray(list)) return; for(const x of list){ const h=c.humans.find(y=>y.pid===x.pid); if(h) Object.assign(h,{alive:!!x.alive,hp:x.hp,dead:!!x.dead,out:!!x.out,done:!!x.done}); } }
+  function cwMe(){ const w=W(); return {alive:!!(w.heroAlive&&!S.dead), hp:Math.round(w.hp||0), dead:!!S.dead, out:!!w.out, done:!!(w.ended||S.dead), hero:S.hero, seals:w.seals}; }
+  function cwWait(k,n){ W().cw.wait={k,n}; }
+  function cwPoll(){ const w=W(), q=w.cw.wait; if(!H.coopGate||!H.coopGate(q.k,q.n)) return;
+    w.cw.wait=null;
+    if(q.k==='day') dayStart();
+    else if(q.k==='world') cwWorldIn(q.n);
+    else if(q.k==='final') cwFinalIn(q.n);
+    H.change(); }
+  function cwDayGate(){ const w=W(), c=w.cw, n=w.day+1;
+    if(c.open!==n){ if(!H.coopGate||!H.coopGate('day',n)){ cwWait('day',n); return true; } c.open=n; }
+    if(cwHost()) for(const r of (H.coopReports&&H.coopReports(n-1))||[]){ if(!r||!r.report) continue; cwLay(r.report.pairs?Object.entries(r.report.pairs).map(([i,v])=>({i:+i,...v})):[],false,true); cwHumans([{pid:r.pid,...r.report.me}]); }
+    return false; }
+  // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
+  function cwPublish(n,notices){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12)}); }
+  function cwWorldIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor(n); if(!x){ npcNight0(); return; }
+    cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase();
+    for(const t of x.notices||[]) log(t,'notice'); }
+  function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
+    const r={me,pairs:c.pend}; c.pend={}; c.sent=w.day; if(me.done) c.fin=1; if(H.coopSend) H.coopSend('report',w.day,r); }
+  // War end with humans: the last standing pair — me, an NPC pair or another human — wins
+  function cwCheckEnd(){ const w=W(), npcs=contracted(), hs=w.cw.humans.filter(h=>h.alive), n=npcs.length+hs.length+(w.heroAlive?1:0);
+    if(n>1&&!(w.final&&!w.heroAlive&&npcs.length+hs.length<=1)) return;
+    w.ended=true; w.queue=[];
+    if(w.heroAlive&&n===1) return finale(null);
+    if(npcs.length) return npcWin(npcs[0]);
+    if(hs.length){ log(`감독관의 통지: 성배전쟁 종료. ${hs[0].name}의 ${cn(H_BY[hs[0].hero])} 조가 마지막까지 남았다.`,'notice'); cwReport(); return warOver(); }
+    log('오늘 밤 승부가 나지 않으면 성배는 빈 채로 가라앉는다.','war'); cwReport(); warOver(); }
+  // Final night: the host fights out the NPC pairs; everyone applies it; a surviving human then meets the last NPC pair
+  function cwFinalNight(){ const w=W(); w.final=true; w.cw.finalGo=1;
+    if(!cwHost()){ cwWait('final',w.day); return; }
+    cwFinalFight(true); cwFinalStep(); }
+  function cwFinalFight(send){ const w=W(); CW_LOG=send?[]:null;
+    try { for(let g=0; g<20; g++){ const foes=contracted().filter(p=>!p.ally); if(foes.length<=1) break; const [a,b]=shuffle(foes); const {win,lose}=npcFight(a,b,true);
+      if(H_BY[lose.hero].sp==='revive'&&!lose.usedRevive){ lose.usedRevive=true; lose.hp=40; continue; }
+      lose.alive=false; lose.revealed=true; pairOut(lose,'최후의 밤에 쓰러졌다',win); log(`감독관의 통지: ${cn(lose)} 조 탈락. 최후의 밤에.`,'notice'); } }
+    finally { const L=CW_LOG; CW_LOG=null; if(send){ cwCollect(); w.cw.pend={}; if(H.coopSend) H.coopSend('final',w.day,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans,notices:(L||[]).slice(0,12)}); } } }
+  function cwFinalIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor('F'+n); if(!x){ cwFinalFight(false); cwFinalStep(); return; } cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); for(const t of x.notices||[]) log(t,'notice'); cwFinalStep(); }
+  function cwFinalStep(){ const w=W(); const foes=contracted().filter(p=>!p.ally);
+    if(w.heroAlive&&foes.length===1){ w.queue.push(()=>battle(foes[0],{final:true})); }
+    w.queue.push(()=>{ checkEnd(); if(!w.ended){ w.ended=true; log('오늘 밤 승부가 나지 않으면 성배는 빈 채로 가라앉는다.','war'); cwReport(); warOver(); } }); }
+  // The room's roster for this war: the host's NPC pairs minus classes held by players. Called on the host's engine at READY
+  function coopRoster(humanCls){ const w=W(); if(!w) return null; const tk=new Set(humanCls||[]);
+    return {npcs:JSON.parse(JSON.stringify(w.pairs.filter(p=>!tk.has(p.cls)))).map((p,k)=>({...p,i:k+1}))}; }
+  // Every engine: leave READY and start the shared war with the room's roster. humans: other players [{pid,name,cls,hero}]
+  function coopWarStart(o){ const w=W(); if(!w||!w.coopHold||!o||!Array.isArray(o.npcs)) return false;
+    w.coopHold=0; S.coop.ready=1; S.coop.war=1;
+    w.pairs=JSON.parse(JSON.stringify(o.npcs));
+    w.cw={humans:(o.humans||[]).map(h=>({pid:h.pid,name:String(h.name||''),cls:h.cls,hero:h.hero,alive:true,hp:100,dead:false,out:false,done:false})),base:{},pend:{},open:0,wait:null,sent:0};
+    w.cw.base=cwBase();
+    w.crisis=null; w.cupPure=true; w.ghostPend=null; w.altarDay=99;   // M4.1: special scenarios · the Grail site event come back in M4.3
+    log(`감독관의 통지: 이번 전쟁의 마스터는 ${w.pairs.length+w.cw.humans.length+1}명. 그중 ${w.cw.humans.length+1}명은 서로를 아는 사람들이다.`,'notice');
+    w.queue=[()=>dayStart()]; H.save(); H.change(); return true; }
+
   function coopView(){ const c=S.coop, ready=!!(S.war&&S.war.coopHold);
-    return {ready,summoned:!!S.hero,age:S.age,year:S.year,phase:S.phase,warAge:S.warAge,hero:S.hero||null,cls:S.hero?H_BY[S.hero].cls:null,taken:(c.taken||[]).slice(),entry:ready?coopEntry():null}; }
+    const w=S.war, cw=w&&w.cw;
+    return {ready,summoned:!!S.hero,age:S.age,year:S.year,phase:S.phase,warAge:S.warAge,hero:S.hero||null,cls:S.hero?H_BY[S.hero].cls:null,taken:(c.taken||[]).slice(),entry:ready?coopEntry():null,
+      war:cw?{day:w.day,tod:w.tod,wait:cw.wait,ended:!!w.ended,me:cwMe(),humans:cw.humans.map(h=>({...h})),npcs:w.pairs.map(p=>({i:p.i,cls:p.cls,alive:!!p.alive,master:!!p.master}))}:null}; }
 
   /* ---------- Save ---------- */
   // Save: leave a point to return to even while a choice is open
@@ -16195,6 +16292,7 @@ function makeSim(){
       const w=S.war;
       if(S.pending&&w.resumeAt&&!(w.queue&&w.queue.length)&&!w.battle) return JSON.parse(serial());
       if(S.coop&&w.coopHold) return JSON.parse(serial());   // co-op M3: the READY point is an exact save point
+      if(w.cw&&w.cw.wait&&w.cw.wait.k==='day'&&!(w.queue&&w.queue.length)&&!w.battle&&!S.pending) return JSON.parse(serial());   // co-op M4.1
       return LASTWAR?JSON.parse(LASTWAR):null;
     }
     // co-op M1: no random numbers are used while a decision is open, so the current RNG state is the state at the time the decision is chosen
@@ -16246,6 +16344,7 @@ function makeSim(){
     alName:id=>alName(id), logAll:()=>!S?[]:LOGALL_S===S&&LOGALL?LOGALL:(S.log||[]), logSeed:a=>{ if(S&&Array.isArray(a)){ LOGALL_S=S; LOGALL=a.slice(); } }, kView:p=>S&&S.war?kView(p):null, iView:p=>S&&S.war?iView(p):null, kTop:()=>S&&S.war?kTop():null, fameGr:id=>fameGr(id), fameTxt:id=>FAME_TXT[fameGr(id)], pickup:()=>({live:pickupLive(),end:PICKUP.end,ids:PICKUP.ids.slice()}), artsView:()=>S?artsView():null, relView:()=>S?relView():null, artInfo:id=>S?artInfo(id):null, artActs:id=>(ART_ACT[id]||[]).map(k=>MACT[k].n), famState:()=>{ const w=S&&W(); if(!w||!famName()) return null; return {n:famName(),back:w.famBack>w.day?w.famBack-w.day:0,used:w.famUsed===w.day,tail:!!w.famTail}; }, giftView:()=>S?giftView():null, setGhost, randName:sx=>genName(sx==='f'?'f':'m'), mInfo, NAMES, fullName, setName, oDesc, canTrain:()=>!!S&&!!(O().mage||S.flags.awakened),
     duelStart:c=>duelStart(c||{}), duelView:()=>S?duelView():null,
     coop:()=>S&&S.coop?coopView():null, hooks:()=>Object.assign({},H),   // co-op M3
+    coopRoster:c=>S&&S.coop?coopRoster(c):null, coopWarStart:o=>S&&S.coop?coopWarStart(o):false,   // co-op M4.1
     _: {advanceYear, die} };
 }
 const Sim = makeSim();
@@ -18261,8 +18360,9 @@ function render(){
       <div class="seals">${sealSvg(w.seals)}<p>령주 <b class="mono">${w.seals}</b>획 남음 · ${esc(Sim.seal().n)}<br>한 획마다 절대 명령 하나.</p></div>
       ${skBlock(h,null)}
       ${npBlock(h)}`;
-    const left=w.pairs.filter(p=>p.alive&&p.master).length+(w.heroAlive?1:0);
-    $('#pairsLeft').textContent=`남은 조 ${left}`; $('#pairsTitle').textContent=`같은 성배를 다투는 ${['','','','','','','','일곱','여덟','아홉','열'][w.pairs.length+1]||''} 조`;
+    const cwH=w.cw?w.cw.humans:[];   // co-op M4.1: the other players' pairs
+    const left=w.pairs.filter(p=>p.alive&&p.master).length+(w.heroAlive?1:0)+cwH.filter(h=>h.alive).length;
+    $('#pairsLeft').textContent=`남은 조 ${left}`; $('#pairsTitle').textContent=`같은 성배를 다투는 ${['','','','','','','','일곱','여덟','아홉','열'][w.pairs.length+1+cwH.length]||''} 조`;
     const rowsP=[`<button class="pair me ${w.heroAlive?'':'out'}" data-i="me"><span class="c">${Sim.CLS[h.cls].n}</span><span class="m">당신 · ${h.name}</span><span class="s">${w.heroAlive?'':'탈락'}</span></button>`];
     // Status board order: our pair → Saber · Lancer · Archer · Rider · Caster · Assassin · Berserker · Ruler · Avenger. Pairs whose class is unknown (???) go to the bottom so the order does not reveal their identity
     const CLS_ORD=['sword','lance','bow','rider','caster','shadow','berserk','judge','avenger','moon','ego'], ordOf=p=>Sim.cn(p)==='???'?99:CLS_ORD.indexOf(p.cls);
@@ -22194,7 +22294,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 })();
 
 // co-op M3: a co-op room life loads the room bridge (single-player never does)
-if(COOP){ window.__coopUI={showDecision:d=>showDecision(d)};
+if(COOP){ window.__coopUI={showDecision:d=>showDecision(d),choose:i=>choose(i),syncCtrl:()=>syncCtrl()};   // M4.1: war time limit · host speed
   for(const f of ['coop/lobby-core.js','coop/life-core.js','coop/bridge.js']){ const sc=document.createElement('script'); sc.src=f; sc.async=false; document.body.appendChild(sc); } }
 })();
 </script>

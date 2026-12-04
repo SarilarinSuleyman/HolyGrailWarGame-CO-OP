@@ -1,0 +1,121 @@
+// co-op M4.1: several real engines play one shared Holy Grail War through a fake room (the same rules as src/coop/room.js).
+//   node dev/coop/m4/war.js [public/index.html] [rooms] [players]
+// Per room: every engine lives to READY with unique classes · the host builds the roster · every engine starts the war ·
+// the room opens day N only when every player still in the war reported night N-1 · non-hosts wait for the host's NPC night.
+// Checks: nobody gets stuck (every engine leaves the war) · no class is held twice (humans + NPC pairs) ·
+// an NPC pair dead in a world stays dead in every engine that applied it · a pair killed in a report is dead in the host's next world ·
+// at most one Grail winner · the day clock never runs ahead of a player's engine.
+const path = require('path');
+const { load, recorder } = require('../simload');
+const file = process.argv[2] || path.join(__dirname, '../../../public/index.html');
+const ROOMS = +(process.argv[3] || 6), P = +(process.argv[4] || 3);
+const { makeSim } = load(file, { ghostP: 0, crisis: false });
+const fails = [], stat = { rooms: 0, days: [], ends: {}, worlds: 0, reports: 0, fallback: 0 };
+const fail = (r, m) => fails.push(`room ${r}: ${m}`);
+
+// The fake room: in-memory, synchronous
+function makeRoom(pids) {
+  const R = { day: 0, rep: {}, worlds: {}, done: new Set(), host: pids[0], pids, log: [], got: {} };
+  R.advance = () => {
+    for (let g = 0; g < 40 && R.day > 0; g++) {
+      const live = R.pids.filter(p => !R.done.has(p));
+      if (live.some(p => !(R.rep[R.day] && R.rep[R.day][p]))) return;
+      R.day++;
+    }
+  };
+  R.hooks = pid => ({
+    coopHost: () => pid === R.host,
+    coopGate: (k, n) => k === 'day' ? n <= R.day : k === 'world' ? (n in R.worlds) || R.done.has(R.host) : k === 'final' ? (('F' + n) in R.worlds) || R.done.has(R.host) : false,
+    coopWorldFor: n => { if (!R.worlds[n]) return null; (R.got[pid] = R.got[pid] || []).push(n); return JSON.parse(JSON.stringify(R.worlds[n])); },
+    coopReports: n => Object.entries(R.rep[n] || {}).filter(([p]) => p !== pid).map(([p, report]) => ({ pid: p, report: JSON.parse(JSON.stringify(report)) })),
+    coopSend: (t, n, x) => {
+      x = JSON.parse(JSON.stringify(x));
+      if (t === 'report') { stat.reports++; (R.rep[n] = R.rep[n] || {})[pid] = x; if (x.me && x.me.done) R.done.add(pid); R.log.push({ t, n, pid, x }); R.advance(); }
+      else if (t === 'world' || t === 'final') { if (pid !== R.host) fail(R.id, 'non-host sent ' + t); stat.worlds++; R.worlds[t === 'final' ? 'F' + n : n] = x; R.log.push({ t, n, pid, x }); }
+    },
+  });
+  return R;
+}
+
+function toReady(seed, taken) {
+  const sim = makeSim(), r = recorder();
+  sim.setHooks({ ...r.hooks, coopTaken: () => taken.slice(), coopReady() {} });
+  sim.newLife({ seed, len: 20, coop: true }); sim.start();
+  for (let g = 0; g < 3000000 && sim.S && !sim.S.dead; g++) {
+    const v = sim.coop(); if (v && v.ready) return { sim, r };
+    if (sim.S.pending) sim.resolve(sim.autoChoice(sim.S.pending), 'x'); else sim.tick(1);
+  }
+  return null;
+}
+
+function runRoom(ri) {
+  const pids = Array.from({ length: P }, (_, k) => 'p' + k);
+  const R = makeRoom(pids); R.id = ri;
+  const E = [], taken = [];
+  for (let k = 0; k < P; k++) {
+    const x = toReady(5000 + ri * 101 + k * 7, taken);
+    if (!x) return fail(ri, `player ${k} never reached READY`);
+    const v = x.sim.coop(); taken.push(v.cls);
+    E.push({ pid: pids[k], sim: x.sim, r: x.r, cls: v.cls, hero: v.hero, name: x.sim.S.name, maxDay: 0 });
+  }
+  if (new Set(taken).size !== taken.length) fail(ri, 'class held twice by players: ' + taken);
+  // Host's roster minus every human class (the host's own class is not among its NPC pairs anyway)
+  const roster = E[0].sim.coopRoster(taken);
+  const npcCls = roster.npcs.map(p => p.cls);
+  for (const c of npcCls) if (taken.includes(c)) fail(ri, 'NPC pair holds a player class ' + c);
+  if (new Set(npcCls).size !== npcCls.length) fail(ri, 'NPC classes repeat');
+  for (const e of E) {
+    e.sim.setHooks({ ...e.r.hooks, ...R.hooks(e.pid) });
+    const ok = e.sim.coopWarStart({ npcs: roster.npcs, humans: E.filter(o => o !== e).map(o => ({ pid: o.pid, name: o.name, cls: o.cls, hero: o.hero })) });
+    if (!ok) return fail(ri, 'coopWarStart refused for ' + e.pid);
+  }
+  R.day = 1;
+  // Round robin: each engine takes a few steps, decisions are auto-picked (the 15 s timer)
+  const inWar = e => e.sim.S && !e.sim.S.dead && e.sim.S.phase === 'war' && !(e.sim.S.war && e.sim.S.war.ended);
+  let g = 0;
+  for (; g < 400000 && E.some(inWar); g++) {
+    const e = E[g % P]; if (!inWar(e)) continue;
+    for (let s = 0; s < 4 && inWar(e); s++) {
+      const S = e.sim.S;
+      if (S.pending) e.sim.resolve(e.sim.autoChoice(S.pending), 'x'); else e.sim.tick(1);
+      const d = e.sim.S.war && e.sim.S.war.day;
+      if (d > e.maxDay) { e.maxDay = d; if (d > R.day) fail(ri, `${e.pid} on day ${d} but the room opened only ${R.day}`); }
+    }
+  }
+  const stuck = E.filter(inWar);
+  if (stuck.length) {
+    for (const e of stuck) { const v = e.sim.coop(); fail(ri, `${e.pid} stuck: day ${v && v.war && v.war.day} tod ${v && v.war && v.war.tod} wait ${JSON.stringify(v && v.war && v.war.wait)} room day ${R.day} done ${[...R.done]}`); }
+    return;
+  }
+  // Every engine that left the war told the room
+  for (const e of E) if (!R.done.has(e.pid)) fail(ri, `${e.pid} left the war without a final report`);
+  if (R.done.has(R.host) && E.some(e => e.pid !== R.host && e.maxDay > E[0].maxDay)) stat.fallback++;
+  // Deaths stick: a pair dead in world n is dead in every later world; a pair a player killed (report n) is dead in world n+1
+  const worlds = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b);
+  const dead = new Set();
+  for (const n of worlds) {
+    const W = R.worlds[n];
+    for (const i of dead) { const p = W.pairs.find(q => q.i === i); if (p && p.alive) fail(ri, `pair ${i} dead earlier but alive in world ${n}`); }
+    for (const p of W.pairs) if (!p.alive) dead.add(p.i);
+    for (const [pid, rep] of Object.entries(R.rep[n - 1] || {})) {
+      if (pid === R.host) continue;
+      for (const [i, d] of Object.entries(rep.pairs || {})) if (d.alive === false) { const p = W.pairs.find(q => q.i === +i); if (p && p.alive) fail(ri, `pair ${i} killed by ${pid} on night ${n - 1} is alive in world ${n}`); }
+    }
+  }
+  // Each non-host engine: a pair dead in the last world it applied is dead there too
+  for (const e of E) { const got = e.pid === R.host ? [] : (R.got[e.pid] || []), last = got.length ? R.worlds[got[got.length - 1]] : null;
+    if (last) for (const p of last.pairs) if (!p.alive) { const q = e.sim.S.war.pairs.find(x => x.i === p.i); if (q && q.alive) fail(ri, `${e.pid}: pair ${p.i} alive but dead in the host world`); } }
+  // At most one winner (a human who won the Grail)
+  const win = E.filter(e => ['victor', 'won', 'wish'].includes(e.sim.S.flags && e.sim.S.flags.war));
+  if (win.length > 1) fail(ri, 'two Grail winners: ' + win.map(e => e.pid));
+  for (const e of E) { const k = e.sim.S.dead ? 'dead' : (e.sim.S.flags && e.sim.S.flags.war) || '?'; stat.ends[k] = (stat.ends[k] || 0) + 1; }
+  stat.days.push(Math.max(...E.map(e => e.maxDay)));
+  stat.rooms++;
+}
+
+for (let ri = 0; ri < ROOMS; ri++) {
+  try { runRoom(ri); } catch (e) { fail(ri, 'threw ' + String(e && e.stack || e).split('\n').slice(0, 4).join(' / ')); }
+}
+console.log(`co-op war: rooms ${stat.rooms}/${ROOMS} × ${P} players · last day ${stat.days.join(',')} · worlds ${stat.worlds} · reports ${stat.reports} · ends ${JSON.stringify(stat.ends)}`);
+if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
+console.log('PASS');

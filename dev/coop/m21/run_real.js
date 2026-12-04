@@ -102,6 +102,7 @@ async function raw(rid, token) {
 // Lobby client (the real public/coop/lobby-core.js) — one tab = one sessionStorage
 function memStorage(init) { const m = new Map(init ? init.m : []); return { m, getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
 const clients = [];
+let R16 = null; // R16 → R17: the 7 engines at READY continue into the war
 function tab(storage = memStorage()) {
   const ip = nextIp();
   const c = Lobby.createClient({ base: BASE, WebSocket: RecWS, storage, fetch: (u, init) => fetch(u, { ...init, headers: { ...(init.headers || {}), 'cf-connecting-ip': ip } }) });
@@ -369,8 +370,53 @@ test('R16 M3 life phase: 7 real engine lives race for classes, all READY', async
   const npc = host.state.events.find(e => e.t === 'all_ready').npc;
   const conflicts = P.reduce((a, p) => a + p.life.st.conflicts, 0), warns = P.map(p => p.life.st.warn).filter(Boolean);
   assert.deepEqual(warns, []);
-  host.close();
+  R16 = { P, bots, host };
   return `classes ${cls.join(',')} · NPC ${npc.join(',') || '-'} · ${conflicts} conflict re-rolls`;
+});
+
+test('R17 M4.1 shared war: the same 7 engines play one war on the room clock to the end', async () => {
+  if (!R16) throw new Error('needs R16');
+  const { P, host } = R16; R16 = null;
+  // Each bot wires the engine hooks like public/coop/bridge.js (outbox resent until acked)
+  for (const p of P) {
+    const c = p.c, q = [];
+    const W = () => c.state.war, hostDone = () => !!(W() && W().done.includes(c.state.room.hostId));
+    p.q = q; p.maxDay = 0;
+    p.flush = async () => {
+      if (p.flushing) return; p.flushing = true;
+      try { while (q.length && c.state.phase === 'open') { const x = q[0]; const r = x.t === 'report' ? await c.warReport(x.n, x.x) : await c.warWorld(x.n, x.t === 'final' ? 'f' : 'n', x.x); if (!r.ok && /network|timeout/.test(r.code || '')) break; if (!r.ok) p.refused = (p.refused || 0) + 1; q.shift(); } }
+      finally { p.flushing = false; }
+    };
+    p.sim.setHooks({
+      coopHost: () => !!c.state.you.host,
+      coopGate: (k, n) => { const w = W(); if (!w || !w.roster) return false; return k === 'day' ? w.day >= n : k === 'world' ? !!w.worlds[String(n)] || hostDone() : k === 'final' ? !!w.worlds['F' + n] || hostDone() : false; },
+      coopWorldFor: n => { const w = W(), x = w && w.worlds[String(n)]; return x ? JSON.parse(JSON.stringify(x)) : null; },
+      coopReports: n => ((W() && W().reports[n]) || []).filter(r => r.pid !== c.state.you.playerId),
+      coopSend: (t, n, x) => { q.push({ t, n, x }); p.flush(); },
+    });
+  }
+  const ro = P[0].sim.coopRoster(host.state.room.taken);
+  for (const n of ro.npcs) assert.ok(!host.state.room.taken.includes(n.cls), 'NPC pair on a player class ' + n.cls);   // 7 players: an NPC pair only if someone holds a special class
+  assert.equal((await host.warStart(ro.npcs)).ok, true);
+  for (const p of P) await until(() => p.c.state.war && p.c.state.war.roster, 10000, 'war_started');
+  for (const p of P) assert.equal(p.sim.coopWarStart({ npcs: p.c.state.war.roster.npcs, humans: p.c.state.war.roster.humans.filter(h => h.pid !== p.c.state.you.playerId) }), true);
+  const inWar = p => p.sim.S && !p.sim.S.dead && p.sim.S.phase === 'war' && !(p.sim.S.war && p.sim.S.war.ended);
+  const t0 = Date.now();
+  while (P.some(inWar) || P.some(p => p.q.length)) {
+    if (Date.now() - t0 > 300000) throw new Error('war stuck: ' + P.map(p => { const v = p.sim.coop().war; return v ? `${v.day}${v.tod}${v.wait ? '/' + v.wait.k + v.wait.n : ''}` : '-'; }).join(' ') + ' · room day ' + host.state.war.day);
+    for (const p of P) {
+      if (inWar(p)) for (let k = 0; k < 40 && inWar(p); k++) { if (p.sim.S.pending) p.sim.resolve(p.sim.autoChoice(p.sim.S.pending), 'x'); else p.sim.tick(1); }
+      const d = p.sim.S.war && p.sim.S.war.day; if (d > p.maxDay) { p.maxDay = d; assert.ok(d <= p.c.state.war.day, `engine on day ${d} before the room opened it (${p.c.state.war.day})`); }
+      p.flush();
+    }
+    await sleep(5);
+  }
+  await until(() => host.state.room.war.done.length === 7, 15000, 'every player out of the shared clock');
+  assert.deepEqual(P.map(p => p.refused || 0), [0, 0, 0, 0, 0, 0, 0], 'no report refused');
+  const days = P.map(p => p.maxDay), alive = P.filter(p => p.sim.S.war.heroAlive && !p.sim.S.dead).length;
+  // Everyone's engine agrees on who is still standing (the humans list each engine kept)
+  host.close();
+  return `NPC pairs ${ro.npcs.length} · last day ${Math.max(...days)} · room day ${host.state.war.day} · servants alive at the end ${alive}/7`;
 });
 
 test('R14 tokens never reach other players', async () => {

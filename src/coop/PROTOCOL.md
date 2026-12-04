@@ -1,4 +1,4 @@
-# co-op room protocol — version 1 (M2, life phase M3)
+# co-op room protocol — version 1 (M2, life phase M3, shared war M4.1)
 
 The M2 protocol covers rooms only. It handles creating and joining rooms, seats, connection status, reconnecting, leaving and closing.
 Gameplay is not included yet: no event decisions, simulation pausing, decision queues, battles or state sync. Those come in M3/M4.
@@ -169,10 +169,28 @@ New error codes: `not_started`, `wrong_phase`, `already_started`, `bad_entry`, `
 
 The engine picks the servant inside one synchronous decision, so the page cannot ask the server in the middle of it. Instead, before applying a decision that could summon (age ≥ invitation age, no servant yet), the page replays it on a throwaway engine loaded from the current save point (dry run) with the current list of taken classes. If the dry run summons, the page sends `class_claim` and waits (a "summoning…" overlay). On `ok` it applies the real decision with the same taken list, which gives the same servant. On `class_taken` it repeats the dry run with the new list, and the engine picks another servant. If the server cannot be reached the decision is put off and shown again. Tests: `dev/coop/m3/life.js` (dry run = real; races with stale lists) and `dev/coop/m21/run_real.js` R16 (7 real lives on workerd).
 
-## Ready for M4 (not implemented)
+## Shared war (M4.1)
+
+Every player keeps playing their own engine (their decisions, their battles, the raids on them). The room is the clock and the post office; the host's page computes the shared world.
+
+| message | fields | who | effect |
+|---|---|---|---|
+| `war_start` | `npcs:a` | host, at `war_ready` | the NPC pairs of this war (the host engine's pairs minus every player class; `i` unique, `cls` not held by a player, valid `hero`). The server adds `humans` (`pid`, character `name` from the READY entry, `cls`, `hero`), moves to phase `war`, day 1, and sends everyone `war_started {day, cfg, roster:{npcs, humans}}` |
+| `war_report` | `day:n`, `report:o` | everyone | dawn report of night `day` (`1 … open day`): `{me:{alive,hp,dead,out,done,hero,seals}, pairs:{i:{changed fields}}}`. A second report of the same night is merged on top (a player who died after dawn). `me.done` = this player left the shared clock (dead · war over) → `war_out {playerId}` to everyone |
+| `war_world` | `day:n`, `kind:'n'\|'f'`, `world:o` | host | the NPC pairs' night (`n`) or final night (`f`): `{pairs, humans, notices}` → relayed as `war_world {key:'<day>'\|'F<day>', world}` to the others |
+| `war_cfg` | `speed:n`, `timer:n` | host | time speed (0.25–8) and decision time limit (5–120 s) → `war_cfg {cfg}` to everyone |
+| `war_sync` | — | everyone | `war_state {day, cfg, done, roster, worlds, reports (host only)}`; the client sends it by itself after a (re)connect in phase `war` |
+
+The clock: day N+1 opens when every player still in the room and not `done` has reported night N → `war_day {day}` to everyone; the host's copy also carries `reports {night: [{pid, report}]}` for the nights just closed, which the host engine merges into the NPC pairs before it plays the next night. Leaving or being kicked also moves the clock. The room view gets `war {day, done, cfg}`.
+
+Limits: war messages may be up to 16 KB (others stay at 4 KB). Storage: the roster in `war:roster`, reports in `war:r:<day>`, worlds in `war:w:<key>`; only the last 3 days are kept.
+
+Engine side (`public/index.html`, all behind `S.war.cw`, set only by `Sim.coopWarStart`): other humans are kept apart in `w.cw.humans`, so no NPC logic ever picks a human (human vs human battles are M4.2). Non-hosts wait for the host's world before their night goes on; when the host has left the war (`done`) a player plays the NPC night alone so nobody is stuck (host migration is M6). The special scenarios (Black Grail, Beast, King's Game), the Grail-site event and ghosts are off in a co-op war until M4.3.
+
+## Later (not implemented)
 
 - **Host authority.** `hostId` is fixed for the life of the room, and every message is tied to a server-verified `playerId` and seat. A future host-authoritative simulation can route inputs by `playerId` and run on the host client or in this DO.
-- **Event decisions.** The planned design pauses the shared simulation for everyone during a personal event, shows other players only a waiting indicator, and runs an ordered queue of shared and simultaneous decisions. This would be new message types (`t`) on the same envelope: `v`, `seq`, `id`/`re`.
+- **M4.2+.** Live human-vs-human battles (both players choose, with the time limit), the special scenarios in co-op (M4.3), the shared epilogue (M5) and host migration (M6) are new message types (`t`) on the same envelope: `v`, `seq`, `id`/`re`.
 - **Versioning.** Clients and server share the version through `v`. A future version must either accept `v:1` or answer `bad_version`.
 
 ## Security notes and known limitations

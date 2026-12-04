@@ -3,6 +3,10 @@
 // - connects to the room with the tab's session (lobby-core) · starts the life with the room's seed
 // - claims the servant class on the server before a summon is applied (life-core) · reports age and READY
 // - draws a small room panel (players · ages · READY) and the waiting / summoning banners
+// M4.1 — the shared war:
+// - the host's page builds the roster (Sim.coopRoster) and sends war_start; every page then starts the war (Sim.coopWarStart)
+// - engine hooks: coopHost · coopGate (the room's clock / worlds) · coopWorldFor · coopReports · coopSend (outbox, resent until the server acks)
+// - war decisions have a time limit set by the host (auto-pick when it runs out); the host's time speed applies to everyone
 (function () {
   'use strict';
   const COOP = window.COOP_ROOM;
@@ -14,19 +18,25 @@
       room: '협동 방', lobby: '대기실', notStarted: '방장이 아직 「삶 시작」을 누르지 않았습니다. 대기실에서 기다려 주세요.',
       age: a => a + '세', ready: '준비 완료', summoned: '소환함', living: '살아가는 중', off: '연결 끊김',
       waitAll: (a, b) => `준비 완료 ${a}/${b} · 다른 마스터들이 성배전쟁에 초대되기를 기다리는 중`,
-      allReady: '모든 마스터가 준비되었습니다. 성배전쟁(공동 진행)은 다음 단계(M4)에서 열립니다.',
+      allReady: '모든 마스터가 준비되었습니다. 곧 성배전쟁이 시작됩니다…',
       youReady: '당신은 준비되었습니다. 시간이 멈췄습니다 — 다른 마스터를 기다립니다.',
       summoning: '소환진이 빛난다… 다른 마스터들과 클래스를 맞추는 중', claimFail: '방 서버에 닿지 않아 소환을 미뤘습니다. 다시 선택해 주세요.',
       clash: '경고: 다른 마스터와 클래스가 겹쳤습니다(오프라인 중 소환).', ended: '방과의 연결이 끝났습니다', conn: '방에 연결 중…', npc: n => 'NPC 조: ' + n,
+      day: n => `제${n}일`, alive: '생존', down: '서번트 잃음', dead: '사망', out: '전쟁 종료', npcLeft: n => `NPC 조 ${n}`,
+      waitDay: n => `제${n}일 — 다른 마스터들의 밤이 끝나기를 기다리는 중`, waitWorld: '방장의 세계가 밤을 지나는 중…', waitFinal: '최후의 밤 — 방장의 세계를 기다리는 중…',
+      timer: s => `⏱ ${s}초 뒤 자동 선택`, cfg: '결정 시간', speedHost: '시간 속도는 방장이 정합니다', pending: n => `전송 대기 ${n}`,
     },
     en: {
       room: 'Co-op room', lobby: 'Lobby', notStarted: 'The host has not pressed “Start lives” yet. Please wait in the lobby.',
       age: a => 'age ' + a, ready: 'READY', summoned: 'summoned', living: 'living', off: 'offline',
       waitAll: (a, b) => `READY ${a}/${b} · waiting for the other masters to be invited to the Holy Grail War`,
-      allReady: 'Every master is ready. The shared Holy Grail War opens in the next milestone (M4).',
+      allReady: 'Every master is ready. The Holy Grail War is about to begin…',
       youReady: 'You are READY. Time has stopped — waiting for the other masters.',
       summoning: 'The circle glows… agreeing classes with the other masters', claimFail: 'Could not reach the room server, so the summon was put off. Please choose again.',
       clash: 'Warning: your class clashes with another master (summoned while offline).', ended: 'Disconnected from the room', conn: 'Connecting to the room…', npc: n => 'NPC pairs: ' + n,
+      day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
+      waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
+      timer: s => `⏱ auto-pick in ${s}s`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
     },
   }[lang];
   const CLS_N = Sim.CLS || {};
@@ -40,7 +50,41 @@
     ready: e => client.ready(e),
     onBusy: b => { summon.hidden = !b; },
   });
-  Sim.setHooks(life.hooks);
+
+  // ---- M4.1 war: outbox (reports · worlds) kept in this tab until the server acks, so a dropped connection or a refresh loses nothing
+  const QKEY = 'cupnight.coop.warq.' + (COOP.key || '');
+  let outbox = []; try { outbox = JSON.parse(sessionStorage.getItem(QKEY) || '[]') || []; } catch (e) {}
+  const saveQ = () => { try { sessionStorage.setItem(QKEY, JSON.stringify(outbox)); } catch (e) {} };
+  let flushing = false;
+  async function flush() {
+    if (flushing || client.state.phase !== 'open' || !outbox.length) return;
+    flushing = true;
+    try {
+      while (outbox.length && client.state.phase === 'open') {
+        const q = outbox[0];
+        const r = q.t === 'report' ? await client.warReport(q.n, q.x) : await client.warWorld(q.n, q.t === 'final' ? 'f' : 'n', q.x);
+        if (!r.ok && (r.code === 'network' || r.code === 'timeout' || r.code === 'rate_limited')) break;   // try again later
+        outbox.shift(); saveQ();   // sent (or refused for good: wrong phase · bad field — retrying would not help)
+      }
+    } finally { flushing = false; }
+  }
+  const W = () => client.state.war;
+  const hostDone = () => { const w = W(), r = client.state.room; return !!(w && r && w.done.includes(r.hostId)); };
+  const myPid = () => client.state.you && client.state.you.playerId;
+  const warHooks = {
+    coopHost: () => !!(client.state.you && client.state.you.host),
+    coopGate: (k, n) => {
+      const w = W(); if (!w || !w.roster) return false;
+      if (k === 'day') return w.day >= n;
+      if (k === 'world') return !!w.worlds[String(n)] || hostDone();
+      if (k === 'final') return !!w.worlds['F' + n] || hostDone();
+      return false;
+    },
+    coopWorldFor: n => { const w = W(), x = w && w.worlds[String(n)]; return x ? JSON.parse(JSON.stringify(x)) : null; },
+    coopReports: n => { const w = W(); return ((w && w.reports[n]) || []).filter(r => r && r.pid !== myPid()).map(r => JSON.parse(JSON.stringify(r))); },
+    coopSend: (t, n, x) => { if (t !== 'report' && t !== 'world' && t !== 'final') return; outbox.push({ t, n, x }); saveQ(); flush(); },
+  };
+  Sim.setHooks(Object.assign({}, life.hooks, warHooks));
   // Every decision of the page goes through the wrapped resolve. Without a possible summon it is applied synchronously, exactly as before
   Sim.resolve = (i, txt) => {
     life.resolve(i, txt).then(ok => {
@@ -50,7 +94,7 @@
     });
   };
   window.CoopBridge = {
-    client, life,
+    client, life, outbox: () => outbox.slice(),
     lifeOpt: () => { const y = client.state.you; return y && typeof y.seed === 'number' ? { seed: y.seed } : {}; },
   };
 
@@ -66,11 +110,15 @@
   #coopPanel li.me{color:#e3c98d}
   #coopPanel li .s{color:#9c94a9;white-space:nowrap}
   #coopPanel li .s.r{color:#86ab92}
+  #coopPanel li .s.x{color:#c98a8a}
   #coopPanel .msg{padding:6px 10px;border-top:1px solid #2e2a3b;color:#d9c9a6}
-  #coopPanel.min ul,#coopPanel.min .msg{display:none}
+  #coopPanel .cfg{display:flex;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid #2e2a3b;color:#9c94a9}
+  #coopPanel .cfg select{background:#221d2c;color:#e8e1d2;border:1px solid #3a3346;border-radius:6px;font:inherit;padding:1px 4px}
+  #coopPanel.min ul,#coopPanel.min .msg,#coopPanel.min .cfg{display:none}
   #coopSummon{position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;background:rgba(10,8,14,.6);color:#e3c98d;font:15px/1.5 system-ui,sans-serif;text-align:center;padding:20px}
   #coopSummon span{background:rgba(20,17,27,.95);border:1px solid #6b5126;border-radius:10px;padding:16px 20px;max-width:420px}
   #coopReady{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:8900;background:rgba(29,36,32,.95);border:1px solid #35503e;color:#bfe0c9;border-radius:8px;padding:8px 14px;font:13px/1.45 system-ui,sans-serif;max-width:calc(100vw - 20px);text-align:center}
+  #coopTimer{position:fixed;right:12px;top:12px;z-index:9600;background:rgba(43,30,20,.95);border:1px solid #6b5126;color:#f0d9a8;border-radius:8px;padding:6px 12px;font:13px/1.4 system-ui,sans-serif}
   [hidden]{display:none!important}`;
   document.head.appendChild(css);
   const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
@@ -79,42 +127,110 @@
   back.href = 'coop'; back.onclick = e => e.stopPropagation();
   head.append(title, back); head.onclick = () => panel.classList.toggle('min');
   const list = el('ul'), msg = el('div', 'msg');
-  panel.append(head, list, msg);
+  // Host only, during the war: decision time limit
+  const cfg = el('div', 'cfg'), sel = el('select');
+  for (const s of [10, 15, 30, 60]) { const o = el('option', null, s + 's'); o.value = s; sel.appendChild(o); }
+  sel.onchange = () => { const w = W(); client.warCfg((w && w.cfg && w.cfg.speed) || 1, +sel.value); };
+  cfg.append(el('span', null, T.cfg), sel);
+  panel.append(head, list, msg, cfg);
   const summon = el('div'); summon.id = 'coopSummon'; summon.hidden = true; summon.appendChild(el('span', null, T.summoning));
   const banner = el('div'); banner.id = 'coopReady'; banner.hidden = true;
-  document.body.append(panel, summon, banner);
+  const timerEl = el('div'); timerEl.id = 'coopTimer'; timerEl.hidden = true;
+  document.body.append(panel, summon, banner, timerEl);
   let flashT = null, flashMsg = null;
   function flash(t) { flashMsg = t; clearTimeout(flashT); flashT = setTimeout(() => { flashMsg = null; draw(); }, 6000); draw(); }
 
   function draw() {
-    const st = client.state, room = st.room, me = client.me();
+    const st = client.state, room = st.room;
     title.textContent = T.room + (st.session ? ' · ' + st.session.code : '');
     list.textContent = '';
-    const v = Sim.coop ? Sim.coop() : null;
+    const v = Sim.coop ? Sim.coop() : null, wv = v && v.war;
     if (room) {
       for (const p of room.players) {
         const L = p.life || {}, li = el('li', st.you && p.playerId === st.you.playerId ? 'me' : '');
         li.appendChild(el('span', null, p.name + (p.host ? ' ★' : '')));
-        const s = p.status !== 'connected' ? T.off : L.ready ? T.ready + (L.cls ? ' · ' + clsName(L.cls) : '') : L.cls ? T.summoned : room.phase ? T.living + ' · ' + T.age(L.age || 0) : '';
-        li.appendChild(el('span', 's' + (L.ready ? ' r' : ''), s));
+        let s, c = 's' + (L.ready ? ' r' : '');
+        if (wv) {   // war: what my engine knows about each master
+          const h = st.you && p.playerId === st.you.playerId ? wv.me : wv.humans.find(x => x.pid === p.playerId);
+          s = clsName(L.cls) + ' · ' + (!h ? '' : h.dead ? T.dead : h.done ? T.out : h.alive ? T.alive : T.down);
+          if (h && (h.dead || !h.alive)) c = 's x';
+          if (p.status !== 'connected') s += ' · ' + T.off;
+        } else s = p.status !== 'connected' ? T.off : L.ready ? T.ready + (L.cls ? ' · ' + clsName(L.cls) : '') : L.cls ? T.summoned : room.phase ? T.living + ' · ' + T.age(L.age || 0) : '';
+        li.appendChild(el('span', c, s));
         list.appendChild(li);
       }
+      if (wv) { const li = el('li'); li.append(el('span', null, T.npcLeft(wv.npcs.filter(x => x.alive).length + '/' + wv.npcs.length)), el('span', 's', T.day(wv.day))); list.appendChild(li); }
     }
     let m = '';
     if (st.phase === 'ended') m = T.ended;
     else if (!room) m = T.conn;
     else if (!room.phase) m = T.notStarted;
+    else if (wv && wv.wait) m = wv.wait.k === 'day' ? T.waitDay(wv.wait.n) : wv.wait.k === 'final' ? T.waitFinal : T.waitWorld;
     else if (room.phase === 'war_ready') m = T.allReady;
-    else { const n = room.players.filter(p => p.life && p.life.ready).length; if (v && v.ready) m = T.waitAll(n, room.players.length); }
+    else if (room.phase === 'life') { const n = room.players.filter(p => p.life && p.life.ready).length; if (v && v.ready) m = T.waitAll(n, room.players.length); }
+    if (outbox.length > 1) m = (m ? m + ' · ' : '') + T.pending(outbox.length);
     if (life.st.warn === 'class_clash') m = T.clash + (m ? ' ' + m : '');
     if (flashMsg) m = flashMsg;
     msg.textContent = m; msg.hidden = !m;
+    const w = W();
+    cfg.hidden = !(wv && st.you && st.you.host);
+    if (w && w.cfg && document.activeElement !== sel) sel.value = String(w.cfg.timer);
     // Banner while READY (time stopped)
-    banner.hidden = !(v && v.ready);
+    banner.hidden = !(v && v.ready && !wv);
     banner.textContent = room && room.phase === 'war_ready' ? T.allReady : T.youReady;
     // Do not start a life before the host started the lives (the room's seed is needed)
     const sb = document.getElementById('startBtn');
     if (sb) sb.disabled = !(room && room.phase === 'life' && st.you && typeof st.you.seed === 'number');
+  }
+
+  // ---- M4.1: start the shared war
+  let startSent = false;
+  function warStep() {
+    const st = client.state, room = st.room, v = Sim.coop ? Sim.coop() : null;
+    if (!room || !v || !st.you) return;
+    // Host: build the roster from this engine once everyone is READY
+    if (room.phase === 'war_ready' && st.you.host && v.ready && !v.war && !startSent && st.phase === 'open') {
+      const ro = Sim.coopRoster(room.taken || []);
+      if (ro) { startSent = true; client.warStart(ro.npcs).then(r => { if (!r.ok && r.code !== 'already_started') startSent = false; }); }
+    }
+    // Everyone: the roster arrived and this engine is still READY → start the war
+    const w = W();
+    if (w && w.roster && v.ready && !v.war) {
+      const me = st.you.playerId;
+      if (Sim.coopWarStart({ npcs: w.roster.npcs, humans: w.roster.humans.filter(h => h.pid !== me) })) draw();
+    }
+  }
+
+  // ---- M4.1: the host's speed for everyone · decision time limit with auto-pick
+  const inWar = () => { const v = Sim.coop ? Sim.coop() : null; return !!(v && v.war && !v.war.ended && Sim.S && Sim.S.phase === 'war'); };
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest && e.target.closest('.ctrl [data-sp]');
+    if (!b || !inWar()) return;
+    const st = client.state, w = W();
+    if (st.you && st.you.host) client.warCfg(+b.dataset.sp, (w && w.cfg && w.cfg.timer) || 15);
+    else flash(T.speedHost);
+  }, true);
+  let tDec = null, tAt = 0, hidAt = 0, lastFrame = performance.now();
+  (function frame() { lastFrame = performance.now(); requestAnimationFrame(frame); })();
+  function warClock() {
+    const w = W();
+    // A hidden or covered tab gets no animation frames (the page's loop stops): keep this engine going during the war
+    // so the others are not held up (timers still run, ~1/s). Some browsers starve frames without setting document.hidden
+    if ((document.hidden || performance.now() - lastFrame > 1000) && inWar()) {
+      const now = performance.now(), dt = hidAt ? Math.min(2, (now - hidAt) / 1000) : 0.25; hidAt = now;
+      try { for (let t = dt; t > 0.001; t -= 0.25) Sim.tick(Math.min(0.25, t)); } catch (e) {}
+    } else hidAt = 0;
+    if (inWar() && w && w.cfg && Sim.S.speed !== w.cfg.speed) { Sim.S.speed = w.cfg.speed; try { window.__coopUI.syncCtrl(); } catch (e) {} }
+    const d = inWar() && Sim.S.pending;
+    if (!d || life.st.busy) { tDec = null; timerEl.hidden = true; return; }
+    const lim = ((w && w.cfg && w.cfg.timer) || 15) * 1000, now = Date.now();
+    if (d !== tDec) { tDec = d; tAt = now; }
+    const left = Math.ceil((lim - (now - tAt)) / 1000);
+    timerEl.hidden = false; timerEl.textContent = T.timer(Math.max(0, left));
+    if (now - tAt >= lim) {
+      tDec = null;
+      try { window.__coopUI.choose(Sim.autoChoice(d)); } catch (e) { try { Sim.resolve(Sim.autoChoice(d), ''); } catch (e2) {} }
+    }
   }
 
   client.subscribe(st => {
@@ -123,8 +239,11 @@
       life.server(me.life || null);
       life.setTaken(room.players.filter(p => p.playerId !== me.playerId).map(p => p.life && p.life.cls).filter(Boolean));
     }
+    if (st.phase === 'open') flush();
+    warStep();
     draw();
   });
-  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); draw(); }, 1000);
+  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); flush(); draw(); }, 1000);
+  setInterval(warClock, 250);
   if (!client.resume()) draw();
 })();

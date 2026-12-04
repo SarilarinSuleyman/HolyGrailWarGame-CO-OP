@@ -136,3 +136,26 @@ Co-op pages do not load the original game's visit counter (GoatCounter); single-
 
  One tab = one player; the session lives in that tab
 (closing the tab loses the seat — the host can then kick it so the others are not stuck). Two players can share one browser in two tabs.
+
+## M4.1 — shared Holy Grail War backbone (`coop/m4.1-shared-war`)
+When everyone is READY the host's page sends the roster and every page starts the same war. Protocol: `src/coop/PROTOCOL.md` → "Shared war (M4.1)".
+
+- **Engine** (`<script id="sim">`, all behind `S.war.cw`; single-player never sets it — `run_all` is identical):
+  `Sim.coopRoster(playerClasses)` (host: its NPC pairs minus player classes) · `Sim.coopWarStart({npcs, humans})` (leave READY, start day 1) ·
+  day barrier in `dayStart` (`H.coopGate('day', n)`) · `npcNight` played only by the host and published (`H.coopSend('world')`), the others apply it ·
+  dawn report of what this player changed on NPC pairs + their own state (`H.coopSend('report')`, also on death / war end) · the host merges the reports at day start ·
+  war end counts other humans (the last standing wins; two humans left → the Grail stays empty until M4.2) · final night: the host fights out the NPC pairs, everyone applies it.
+- **Server**: `war_start` · `war_report` (the clock) · `war_world` · `war_cfg` · `war_sync`.
+- **Bridge**: engine hooks, an outbox in the tab (resent until the server acks), war start, panel (day · each master's state · NPC pairs left · waiting reason),
+  decision time limit set by the host (10/15/30/60 s, auto-pick), the host's time speed for everyone.
+
+Tests:
+
+| command | what |
+|---|---|
+| `node dev/coop/m4/war.js [html] [rooms] [players]` | several real engines through a fake room: no one stuck · days never run ahead of the room · deaths stick · a kill in a report is in the host's next world |
+| `node dev/coop/m4/server.js` (`--selftest`) | room server war phase, 11 tests (9 mutants) |
+| `node dev/coop/m21/run_real.js` | + R17: the 7 READY engines of R16 play one war to the end on wrangler dev |
+| `node dev/coop/run_all.js --selftest` | + 3 co-op war mutants (day gate · host merge · final report) |
+
+Not yet (M4.2+): human vs human battles, the special scenarios / Grail-site event / ghosts in co-op, a shared epilogue, host migration.

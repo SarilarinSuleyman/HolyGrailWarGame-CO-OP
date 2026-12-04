@@ -41,6 +41,7 @@ function suite(file, fx) {
     ['dt chunking independence', () => node('dt.js', [file])],
     ['co-op M3 engine (life phase)', () => node('m3/engine.js', [file, QUICK ? '24' : '60'])],
     ['co-op M3 life-core (dry run, class races)', () => node('m3/life.js', [file, QUICK ? '12' : '30'])],
+    ['co-op M4.1 shared war (engines on one room clock)', () => node('m4/war.js', [file, QUICK ? '6' : '10', '3'])],
     ...(QUICK ? [] : [
       ['dev/sim.js smoke (30 lives)', () => simSmoke(file, 30)],
       ['dev/sim.js smoke beast (15)', () => simSmoke(file, 15, { crisis: 'beast3R' })],
@@ -76,8 +77,12 @@ const MUTANTS = [
   // co-op M3 (single-player suites must stay green: these only break the co-op path)
   ['co-op class gate removed', 'cok=x=>!ctk||!ctk.includes(x.cls)', 'cok=x=>true', ['m3engine', 'm3life']],
   ['co-op death before the war', 'if(S.coop&&!S.hero){ S.st.health=Math.max(1,S.st.health); return; }', '', ['m3engine']],
+  // co-op M4.1
+  ['co-op day gate removed', 'if(w.cw&&cwDayGate()) return;', '', ['m4war']],
+  ['co-op host ignores reports', 'if(cwHost()) for(const r of (H.coopReports', 'if(false) for(const r of (H.coopReports', ['m4war']],
+  ['co-op death leaves no final report', 'if(S.coop&&S.war&&S.war.cw) cwReport();', '', ['m4war']],
 ];
-const GATE = { golden: 0, golden_prod: 1, saves: 2, iso: 3, resume: 4, resume_kinds: 5, dt: 6, m3engine: 7, m3life: 8 };
+const GATE = { golden: 0, golden_prod: 1, saves: 2, iso: 3, resume: 4, resume_kinds: 5, dt: 6, m3engine: 7, m3life: 8, m4war: 9 };
 
 function main() {
   console.log(`engine: ${path.relative(ROOT, html) || html}\ntemp:   ${TMP}`);
