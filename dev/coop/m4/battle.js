@@ -183,6 +183,7 @@ test('04 lockstep: the server result equals a page replaying setup + stamped com
   const sm = replay(b, cmds), pid = s => (s === 'a' ? b.a : s === 'b' ? b.b : null);
   assert.equal(e.res.win, pid(sm.winner), 'same winner');
   assert.deepEqual(e.res.sides[b.a], sm.sides.a); assert.deepEqual(e.res.sides[b.b], sm.sides.b);
+  assert.ok([b.a, b.b].every(p => Number.isInteger(e.res.sides[p].trust)), 'C5: the result carries the trust of each servant (the war keeps it)');
   const r = x.ps[0].c.of('war_put').find(m => m.slot === 'r:1.1');
   assert.ok(r && r.pid === '_' && r.val.win === e.res.win, 'the result is on the board');
   await cmd(x.host, '1.1', { k: 'order', unit: mine + ':0', order: 'attack' });

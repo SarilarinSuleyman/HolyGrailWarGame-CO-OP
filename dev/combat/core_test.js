@@ -164,5 +164,46 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
   ok(sm.sides.a.team === 'x' && sm.sides.b.team === 'b', 'summary carries the team of each side');
 }
 
+{ // C5 smarter servants: lore prey first · trust follows the quality of orders · a trusted servant on 'auto' guards itself · trust in the summary
+  let prey = 0;
+  for (let s = 1; s <= 10; s++) {
+    const st = C.create({ seed: s, sides: [side('a', false, 'karna'), side('b', false, 'medusa'), side('c', false, 'arjuna')] });
+    st.units.find(u => u.uid === 'b:0').x = st.units.find(u => u.uid === 'a:0').x + 6;   // the other foe is closer
+    run(st, { ticks: 120 });
+    const h = st.log.filter(e => e.e === 'hit' && e.unit === 'a:0' && e.tgt && e.tgt.endsWith(':0'));
+    if (h.length && h[0].tgt === 'c:0') prey++;
+  }
+  ok(prey >= 8, 'Karna goes for Arjuna first (' + prey + '/10)');
+  // a good call: 'defend' while the enemy Noble Phantasm is charging at the servant
+  let guard = 0, coward = 0;
+  for (let s = 1; s <= 20; s++) {
+    const st = duel(s, 'artoria', 'cuchulainn', { bHuman: true, ma: { range: 'near' } });
+    const b = st.units.find(u => u.uid === 'b:0'); b.sm = 100; b.npCd = 0;
+    C.push(st, { side: 'b', k: 'np', unit: 'b:0', tgt: 'a:0' });
+    for (let i = 0; i < 40 && !(b.act && b.act.k === 'np'); i++) C.step(st);
+    C.push(st, { side: 'a', k: 'react', choice: 'defend' }); run(st, { ticks: 3 });   // the window freezes orders: the reaction is the call
+    if (st.log.some(e => e.e === 'trust' && e.why === 'react' && e.v > 0)) guard++;
+    // a bad call: retreat from a fight that is being won
+    const w = duel(s, 'artoria', 'cuchulainn', { ma: { range: 'near' } }); const f = w.units.find(u => u.uid === 'b:0'); f.hp = f.hpMax * 0.3;
+    const a = w.units.find(u => u.uid === 'a:0'), t0 = a.trust;
+    C.push(w, { side: 'a', k: 'order', unit: 'a:0', order: 'retreat' }); run(w, { ticks: 3 });
+    if (a.trust < t0 && w.log.some(e => e.e === 'trust' && e.why === 'coward')) coward++;
+  }
+  ok(guard >= 18, 'guarding against a coming Noble Phantasm raises trust (' + guard + '/20)');
+  ok(coward === 20, 'fleeing a winning fight lowers trust (' + coward + '/20)');
+  // a flood of orders costs trust
+  { const st = duel(3, 'emiya', 'medusa', { ma: { range: 'near' } }); for (let i = 0; i < 8; i++) { C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: i % 2 ? 'close' : 'keep' }); C.step(st); }
+    run(st, { ticks: 3 }); ok(st.log.some(e => e.e === 'trust' && e.why === 'flood'), 'a flood of orders costs trust'); }
+  // initiative: a trusted servant left on 'auto' guards itself against an enemy Noble Phantasm; a distrustful one does not
+  const init = trust => { let k = 0; for (let s = 1; s <= 30; s++) { const st = duel(s, 'artoria', 'cuchulainn', { sa: { trust } });
+    run(st, { ticks: 1500 }); if (st.log.some(e => e.e === 'initiative')) k++; } return k; };
+  const hi = init(90), lo = init(20);
+  ok(hi > 0 && lo === 0, 'a trusted servant on auto acts on its own initiative (' + hi + ' vs ' + lo + ')');
+  // NPC servants use skills by the situation: under an enemy NP they guard more often than at random
+  ok(typeof C.summary(duel(1, 'emiya', 'medusa')).sides.a.trust === 'number', 'the summary carries the servant\'s trust');
+  const A = JSON.stringify(run(duel(77, 'karna', 'arjuna', { human: false })).log), B = JSON.stringify(run(duel(77, 'karna', 'arjuna', { human: false })).log);
+  ok(A === B, 'the smarter servants stay deterministic');
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);

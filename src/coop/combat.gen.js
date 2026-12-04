@@ -536,7 +536,8 @@ const G = {};
   function push(st, cmd) {
     if (!cmd || st.over) return false;
     const side = sideOf(st, cmd.side), m = side && masterOf(st, side.id); if (!side || side.out) return false;
-    if (cmd.k === 'react') { if (!st.win || !st.win.sides.includes(side.id)) return false; if (!['defend', 'dodge', 'counter', 'seal'].includes(cmd.choice)) return false; st.win.choice[side.id] = cmd.choice; emit(st, { e: 'react', side: side.id, choice: cmd.choice }); return true; }
+    if (cmd.k === 'react') { if (!st.win || !st.win.sides.includes(side.id)) return false; if (!['defend', 'dodge', 'counter', 'seal'].includes(cmd.choice)) return false; st.win.choice[side.id] = cmd.choice;
+      { const u = servantsOf(st, side.id).find(x => live(x) && st.win.targets.includes(x.uid)); if (u && (cmd.choice === 'defend' || (cmd.choice === 'dodge' && u.P.agi >= 4))) { u.trust = clamp(u.trust + 1, 0, 100); emit(st, { e: 'trust', unit: u.uid, v: 1, why: 'react' }); } } emit(st, { e: 'react', side: side.id, choice: cmd.choice }); return true; }
     if (cmd.k === 'ai') { side.human = !cmd.on; emit(st, { e: 'ai', side: side.id, on: !!cmd.on }); return true; }   // the servant fights on its own judgement (the master left)
     if (st.win) return false;   // the battle is frozen while a reaction window is open
     const instant = ['seal', 'spell', 'range', 'transfer', 'pump'].includes(cmd.k);
@@ -568,6 +569,22 @@ const G = {};
     if (r < p + 0.12) return 'grudge';
     u.refusedAt = st.t; return 'no';
   }
+  // C5: a servant judges its master's orders. A good call (guarding against a coming NP, pulling back when badly hurt, the NP on a bound
+  // or exposed foe) raises trust; a bad one (fleeing a winning fight, a dishonourable order, a flood of orders) lowers it. Trust feeds obedience
+  function judge(st, u, c, kind, tg) {
+    const tr = u.traits || [], hpP = u.hp / u.hpMax, foe = tg && tg.type === 'sv' ? tg : foeServants(st, u)[0];
+    const recent = (u.orders = (u.orders || []).filter(t => st.t - t < 3)); recent.push(st.t);
+    let v = 0, why = '';
+    if (recent.length > 4) { v = -1; why = 'flood'; }
+    else if (kind === 'defend' && npThreat(st, u)) { v = 2; why = 'guard'; }
+    else if (kind === 'retreat' && hpP < 0.3) { v = 2; why = 'saved'; }
+    else if (kind === 'retreat' && hpP > 0.7 && foe && foe.hp / foe.hpMax < 0.5) { v = tr.includes('honor') ? -4 : -2; why = 'coward'; }
+    else if (kind === 'np' && foe && (hasB(foe, 'stun') || hasB(foe, 'expose'))) { v = 2; why = 'opening'; }
+    else if (kind === 'master' && (tr.includes('honor') || tr.includes('mercy'))) { v = -3; why = 'dishonour'; }
+    if (!v) return;
+    u.trust = clamp(u.trust + v, 0, 100);
+    emit(st, { e: 'trust', unit: u.uid, v, why });
+  }
   function apply(st, c) {
     const side = sideOf(st, c.side), m = masterOf(st, c.side);
     if (c.k === 'range') { if (m && m.alive && RANGE[c.range]) { m.range = c.range; emit(st, { e: 'range', side: c.side, range: c.range }); } return; }
@@ -583,6 +600,7 @@ const G = {};
     if (c.k === 'order' && !['attack', 'defend', 'close', 'keep', 'retreat', 'auto'].includes(c.order)) return;
     if (st.noEscape && c.k === 'order' && c.order === 'retreat') { emit(st, { e: 'reply', unit: u.uid, cmd: 'retreat', res: 'noesc', line: Lines.noEscape(u) }); return; }
     if (c.k === 'skill' && (!u.sk.includes(c.skill) || (u.cds[c.skill] || 0) > st.t)) return;
+    judge(st, u, c, kind, tg);
     const o = obeys(st, u, kind);
     emit(st, { e: 'reply', unit: u.uid, cmd: kind, res: o, line: Lines.say(u, kind, o, st) });
     if (o === 'no') return;
@@ -856,12 +874,46 @@ const G = {};
     const taunt = foes(st, u).find(x => x.type === 'sv' && hasB(x, 'taunt'));
     if (taunt) return taunt;
     const sv = foeServants(st, u).filter(x => !(x.stealth > 0) || hasB(u, 'acc'));
+    const prey = sv.find(x => (PREY[u.hero] || []).includes(x.hero)); if (prey) return prey;   // C5: a lore rival on the field
+    const tr = u.traits || [];
+    if (sv.length > 1 && tr.includes('ambition')) return sv.slice().sort((a, b) => a.hp / a.hpMax - b.hp / b.hpMax)[0];   // the weakest prey
+    if (sv.length > 1 && tr.includes('honor')) return sv.slice().sort((a, b) => b.hp - a.hp)[0];   // the strongest foe
+    if (sv.length > 1 && tr.includes('loyalty')) { const m = masterOf(st, u.side); if (m && m.alive) return sv.slice().sort((a, b) => dist(a, m) - dist(b, m))[0]; }   // whoever threatens the master
     if (CLS[u.cls] && CLS[u.cls].hunter && !sideOf(st, u.side).human) { const m = foes(st, u).find(x => x.type === 'ms'); if (m && rnd(st) < 0.5) return m; }   // an assassin goes for the master
     if (!sv.length) return foes(st, u).find(x => x.type === 'ms') || null;
     return sv.sort((a, b) => dist(a, u) - dist(b, u))[0];
   }
   function moveTo(st, u, x, spd) { const dx = x - u.x; if (Math.abs(dx) < 0.3) return; u.x = clamp(u.x + Math.sign(dx) * Math.min(Math.abs(dx), spd * TICK), 0, 100); }
   function speedOf(u) { return (6 + u.P.agi * 2.2) * (has(u, 'riding') ? 1.2 : 1) * (CLS[u.cls] && CLS[u.cls].fast ? 1.1 : 1); }
+  // ---- C5: smarter servants
+  // Lore rivals and prey: a servant that sees one of these on the field goes for it first (unless its master named a target)
+  const PREY = { gilgamesh: ['emiya', 'emiya_alter', 'enkidu', 'artoria'], lancelot: ['artoria'], mordred: ['artoria'], karna: ['arjuna'], arjuna: ['karna'],
+    achilles: ['hector'], hector: ['achilles'], emiya: ['gilgamesh'], emiya_alter: ['gilgamesh'], cuchulainn: ['emiya', 'scathach'], kojiro: ['artoria'],
+    gilles: ['jeanne'], scathach: ['cuchulainn'], siegfried: ['mordred'], ushiwaka: ['tamamo'] };
+  // Is an enemy Noble Phantasm about to hit u? (a foe charging one that targets u, or a wide one)
+  const npThreat = (st, u) => foes(st, u).find(x => x.act && x.act.k === 'np' && !['field', 'guard', 'heal', 'buff'].includes(x.np.t) && (x.act.tgt === u.uid || x.np.k !== 'unit'));
+  // Which skill fits this moment (null: none). Defence when an enemy NP comes · recovery when hurt · buffs before the own NP or in reach · debuffs on a close target
+  function smartSkill(st, u, t) {
+    const ready = u.sk.filter(id => (u.cds[id] || 0) <= st.t && u.sm >= KIT.SKILLS[id].sm), E = id => KIT.SKILLS[id].e, has1 = es => ready.find(id => es.includes(E(id)));
+    if (!ready.length) return null;
+    const hpP = u.hp / u.hpMax, d = t ? dist(u, t) : 99;
+    if (npThreat(st, u)) return has1(['eva', 'def', 'endure', 'shield', 'disengage', 'stealth', 'evaR', 'taunt']);
+    if (hpP < 0.4) { const h = has1(['heal', 'regen', 'endure', 'def', 'shield']); if (h) return h; if (hpP < 0.25) return has1(['disengage', 'stealth']); }
+    if (u.sm < 30) { const m = has1(['mana']); if (m) return m; }
+    if (u.npCd <= st.t && u.sm >= npCost(u) + 15) { const b = has1(['npUp', 'npFast', 'atk', 'all', 'crit']); if (b) return b; }
+    if (t && d <= u.reach + 2 && t.type === 'sv') { const x = has1(['stun', 'expose', 'weaken', 'weakenAtk', 'blind', 'charm', 'poison', 'dispel', 'atk', 'all', 'crit', 'brave', 'multi', 'spd', 'acc']); if (x) return x; }
+    if (t && d > u.reach + 6) return has1(['dash']);
+    return null;
+  }
+  // When to release the own NP: more likely against a bound or exposed target or with buffs up; less against an evasive or hidden one
+  function npMoment(st, u, t) {
+    let p = 0.01;
+    if (hasB(t, 'stun') || hasB(t, 'expose') || hasB(t, 'weaken')) p *= 4;
+    if (hasB(u, 'npUp') || hasB(u, 'atk') || hasB(u, 'all')) p *= 2;
+    if (hasB(t, 'eva') || t.stealth > 0) p *= 0.3;
+    if (st.win) p = 0;
+    return p;
+  }
   function think(st, u) {
     if (!live(u) || stunned(st, u)) return;
     if (u.act) { u.act.t -= TICK; if (u.act.t <= 0) { if (u.act.k === 'np') releaseNP(st, u); else if (u.act.k === 'atk') { const t = U(st, u.act.tgt); u.act = null; if (t && live(t) && dist(u, t) <= u.reach + 4) attackHit(st, u, t, {}); } } return; }
@@ -872,10 +924,18 @@ const G = {};
       if ((Math.abs(u.x - edge) < 2 && !near) || st.t - (u.retreatAt || 0) > 7 && !near) { u.gone = true; emit(st, { e: 'escape', unit: u.uid, how: 'run' }); }
       return;
     }
-    // NPC sides: their servants use skills and the Noble Phantasm by themselves
-    if (!side.human && rnd(st) < 0.012) { const ready = u.sk.filter(id => (u.cds[id] || 0) <= st.t && u.sm >= KIT.SKILLS[id].sm); if (ready.length) { useSkill(st, u, pickR(st, ready), null); return; } }
-    const t = targetFor(st, u); if (!t) return;
-    if (!side.human && u.npCd <= st.t && u.sm >= npCost(u) + 5 && t.hp > t.hpMax * 0.25 && rnd(st) < 0.01) { startNP(st, u, t, false); return; }
+    // NPC sides use skills and the Noble Phantasm by themselves, at the right moment (C5). A player's servant left on 'auto' with
+    // enough trust also guards itself on its own initiative (defensive and recovery skills only)
+    const t = targetFor(st, u);
+    const own = !side.human, initiative = side.human && o.k === 'auto' && u.trust >= 60 && !has(u, 'madEnh');
+    if ((own || initiative) && rnd(st) < (npThreat(st, u) ? 0.25 : own ? 0.03 : 0.015)) {
+      const id = smartSkill(st, u, t);
+      if (id && (own || ['eva', 'def', 'endure', 'shield', 'disengage', 'evaR', 'heal', 'regen'].includes(KIT.SKILLS[id].e))) { useSkill(st, u, id, null); if (initiative) emit(st, { e: 'initiative', unit: u.uid, skill: id }); return; }
+    }
+    if (!t) return;
+    if (own && u.npCd <= st.t && u.sm >= npCost(u) + 5 && t.hp > t.hpMax * 0.25 && rnd(st) < npMoment(st, u, t)) { startNP(st, u, t, false); return; }
+    // C5: an enemy wide NP is coming — an NPC servant on 'auto' steps away from its allies so one blast does not take them all
+    if (own && o.k === 'auto') { const th = npThreat(st, u); if (th && th.np.k === 'army') { const al = st.units.find(x => x !== u && x.team === u.team && x.type === 'sv' && live(x) && dist(x, u) < 8); if (al) { moveTo(st, u, u.x + (u.x >= al.x ? 1 : -1) * 10, speedOf(u)); return; } } }
     const d = dist(u, t);
     let want = o.k === 'close' ? 4 : o.k === 'keep' ? (u.ranged ? u.reach - 6 : 16) : o.k === 'defend' ? Math.min(d, u.reach) : u.ranged ? u.reach - 8 : u.reach - 1;
     if (o.k === 'defend') { const m = masterOf(st, u.side); if (m && m.alive && dist(u, m) > 12) { moveTo(st, u, m.x + side.dir * 6, spd); } }
@@ -985,7 +1045,7 @@ const G = {};
     const out = { winner: st.over ? st.over.winner : null, team: st.over ? st.over.team : null, t: st.t, timeout: !!(st.over && st.over.timeout), sides: {} };
     for (const sd of st.sides) {
       const m = masterOf(st, sd.id), u = servantsOf(st, sd.id)[0];
-      out.sides[sd.id] = { team: sd.team, hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0, alive: !!(u && u.alive), gone: !!(u && u.gone),
+      out.sides[sd.id] = { team: sd.team, trust: u ? Math.round(u.trust) : 0, hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0, alive: !!(u && u.alive), gone: !!(u && u.gone),
         mhp: m ? Math.max(0, Math.round(m.hp / m.hpMax * 100)) : 0, malive: !!(m && m.alive), seals: m ? m.seals : 0 };
     }
     return out;

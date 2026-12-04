@@ -42,7 +42,7 @@ function suite(file, fx) {
     ['co-op M3 engine (life phase)', () => node('m3/engine.js', [file, QUICK ? '24' : '60'])],
     ['co-op M3 life-core (dry run, class races)', () => node('m3/life.js', [file, QUICK ? '12' : '30'])],
     ['co-op M4.1 shared war (engines on one room clock)', () => node('m4/war.js', [file, QUICK ? '6' : '10', '3'])],
-    ['co-op M4.2 · C2 live battles (server battles on the night board, final bracket)', () => node('m4/pvp.js', [file, QUICK ? '4' : '8', '4'])],
+    ['co-op M4.2 · C2 live battles (server battles on the night board, final bracket)', () => node('m4/pvp.js', [file, QUICK ? '6' : '8', '4'])],
     ['combat core (dev/combat/core_test.js)', () => node('dev/combat/core_test.js', [])],
     ['combat server bundle up to date (src/coop/combat.gen.js)', () => node('dev/combat/build_server.js', ['--check'])],
     ['co-op C2 battle server (lockstep · results · restart)', () => node('m4/battle.js', [])],

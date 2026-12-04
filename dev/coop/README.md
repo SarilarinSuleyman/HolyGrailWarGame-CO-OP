@@ -226,5 +226,26 @@ Tests: `m4/battle.js` 02b (card → setup, clamping) · `m4/pvp.js` counts mage 
 Tests: `core_test.js` +4 (allies never hit each other · 2-vs-1 · a 4-side free-for-all ends · team in the summary) · `m4/battle.js` 02c
 (raid with an ally) and 02d (final battle, down card, no-fight win), 10 mutants · `m4/pvp.js` counts group battles and raids with allies.
 
+## C5 — smarter servants (`coop/c5-smart-servants`)
+- **Reading the enemy NP.** A servant sees an enemy Noble Phantasm charging at it (or a wide one) and answers with a defensive skill
+  (evasion, defence, Battle Continuation, a shield, disengage). An NPC servant on `auto` steps away from its allies when an army NP is
+  coming, so one blast does not take them all.
+- **Skills at the right moment** (NPC sides): defence under a coming NP · recovery when hurt · mana when dry · buffs right before the
+  own NP · debuffs on a close target · a dash to close a long gap. The own NP goes off more often on a bound or exposed target or with
+  buffs up, less against an evasive or hidden one.
+- **Targets by personality and lore** (when the master has not named a live target): a lore rival first (Karna ↔ Arjuna, Gilgamesh →
+  Emiya / Enkidu / Artoria, Lancelot and Mordred → Artoria, Achilles ↔ Hector, …) · ambition → the weakest foe · honour → the strongest
+  · loyalty → whoever is closest to the master.
+- **Initiative.** A player's servant left on `auto` with trust ≥ 60 guards itself on its own (defensive and recovery skills only); the
+  battle window shows it.
+- **Trust follows the orders.** Good calls raise it: the right reaction in a window (defend, or dodge with high agility), retreat when
+  badly hurt, the NP on a bound or exposed foe, a guard against a coming NP. Bad calls lower it: a flood of orders, fleeing a fight
+  that is being won (twice as much for an honourable servant), an order to strike the enemy master given to an honourable or merciful
+  servant. Trust feeds obedience; the battle result carries it and the war keeps it (`w.trust`).
+
+Tests: `core_test.js` +7 (lore prey · reaction raises trust · cowardly retreat lowers it · order flood · initiative only with trust
+· trust in the summary · determinism) · `m4/battle.js` 04 (the result carries trust) · `m4/pvp.js` checks the engine keeps the
+battle's trust. Quick mode runs 6 pvp rooms (smarter servants end more raids, so 4 rooms often had no final night).
+
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).

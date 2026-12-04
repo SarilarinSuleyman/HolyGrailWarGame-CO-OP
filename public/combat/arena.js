@@ -322,6 +322,9 @@
       case 'range': line(`You move to the ${esc(C.RANGE[e.range].n.toLowerCase())} position.`, 'dim', t); break;
       case 'transfer': line(`Mana supply: ${{ low: 'save', normal: 'normal', high: 'full' }[e.mode]}`, 'dim', t); break;
       case 'pump': line('You pour your mana in at once.', 'dim', t); break;
+      // C5: the servant judges its master's orders (own servant only) and acts on its own initiative
+      case 'trust': if (e.unit === MY0) line(`${N} ${e.v > 0 ? 'trusts you more' : 'trusts you less'} — ${{ flood: 'too many orders at once', guard: 'a timely guard', saved: 'you pulled it out in time', coward: 'it was told to flee a fight it was winning', opening: 'the Noble Phantasm found an opening', dishonour: 'a dishonourable order', react: 'the right call' }[e.why] || e.why}.`, e.v > 0 ? 'good' : 'bad', t); break;
+      case 'initiative': if (e.unit === MY0) line(`${N} acts on its own initiative.`, 'dim', t); break;
       case 'end': line(`<span class="np">— Battle over: ${(e.team != null ? e.team === myTeam() : e.winner === ME) ? 'victory' : e.winner ? 'defeat' : 'draw'} —</span>`, '', t); break;
     }
   }
