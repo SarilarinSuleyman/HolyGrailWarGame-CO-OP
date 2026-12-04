@@ -41,9 +41,9 @@ function makeRoom(pids) {
     const tm = (Object.values(S).find(v => v && typeof v === 'object' && v.team) || {}).team || {};
     const num = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
     const side = (p, id) => { const c = S[p] === 'auto' ? {} : S[p], auto = S[p] === 'auto';
-      const ml = {}; for (const [k, v] of Object.entries((c.magic && typeof c.magic === 'object') ? c.magic : {}).slice(0, 3)) if (Core.MAGIC[k]) ml[k] = num(v, 1, 4, 1);
+      const ml = {}; for (const [k, v] of Object.entries((c.magic && typeof c.magic === 'object') ? c.magic : {}).slice(0, TC.MAX_SPELLS)) if (TC.SPELLS[k]) ml[k] = num(v, 1, 4, 1);
       if (!auto) { stat.cards++; if (Object.keys(ml).length) stat.mages++; if (c.body) stat.fighters++; }
-      return { id, human: false, master: { name: p, seals: num(c.seals, 0, 3, auto ? 1 : 3), circuits: num(c.circ, 0, 100, 50), hpPct: num(c.mhp, 1, 100, 100), ...(auto ? {} : { magic: Object.keys(ml), magicLv: ml }), body: num(c.body, 0, 4, 0) },
+      return { id, human: false, master: { name: p, seals: num(c.seals, 0, 3, auto ? 1 : 3), circuits: num(c.circ, 0, 100, 50), hpPct: num(c.mhp, 1, 100, 100), ...(auto ? {} : { magic: Object.keys(ml), magicLv: ml, ...(c.pas ? { pas: c.pas } : {}) }), body: num(c.body, 0, 4, 0) },
         servants: [{ hero: R.heroes[p], hpPct: num(c.hp, 1, 100, auto ? 60 : 100), sm: num(c.sm, 0, 100, auto ? 50 : 80), trust: num(c.trust, 0, 100, 50), compat: num(c.fit, 0, 100, 50) }] }; };
     const ID = 'abcdefg', know = p => Object.fromEntries(live.filter(q => q !== p).map(q => [ID[pids.indexOf(q)], S[p] && typeof S[p] === 'object' && S[p].know && typeof S[p].know[q] === 'number' ? S[p].know[q] : 45]));
     if (live.some(p => S[p] !== 'auto' && !(S[p].know && typeof S[p].know === 'object'))) stat.noKnow++;

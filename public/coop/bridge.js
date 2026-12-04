@@ -312,7 +312,7 @@
         try {
           const cw = btFrame.contentWindow, close = () => { btShut[key] = 1; btBox.style.display = 'none'; btKey = null; };
           if (w.bts[key].mode === 'turn' && cw.TurnArena)   // C12: a turn battle — my choices and reactions go to the server
-            cw.TurnArena.live(w.bts[key], { side, names, pick: p => client.btPick(key, p), react: (c, id) => client.btReact(key, c, id), close });
+            cw.TurnArena.live(w.bts[key], { side, names, pick: p => client.btPick(key, p), cast: (k, t) => client.btCast(key, k, t), react: (c, id) => client.btReact(key, c, id), close });
           else cw.CombatArena.live(w.bts[key], { side, names, send: cmd => client.btCmd(key, cmd), close });
           btReady = true;
         } catch (e) {}

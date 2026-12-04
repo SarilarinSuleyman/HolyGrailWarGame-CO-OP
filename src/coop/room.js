@@ -37,7 +37,7 @@ export const TIMES = {
 const MSG_MAX = 4096, BODY_MAX = 1024, SOCK_MAX = 32;
 const WAR_MAX = 16384; // M4.1: war messages carry the roster · a world · a report (still bounded)
 const ACTS = new Set(['play', 'event', 'battle', 'npc', 'wait']);   // npc: a battle against an NPC pair   // the page activities a player can show
-const WAR_T = new Set(['war_start', 'war_report', 'war_world', 'war_cfg', 'war_sync', 'war_put', 'bt_cmd', 'bt_pick', 'bt_react']);
+const WAR_T = new Set(['war_start', 'war_report', 'war_world', 'war_cfg', 'war_sync', 'war_put', 'bt_cmd', 'bt_pick', 'bt_react', 'bt_cast']);
 const SLOT_RE = /^[A-Za-z0-9:._-]{1,40}$/, BOARD_MAX = 300, VAL_MAX = 2048; // M4.2 board: slot names · slots per night · one value
 const WAR_DAYS = 30, WAR_KEEP = 3; // highest day number accepted · days of worlds/reports kept in storage
 // C2 battles: one step of the core every BT_MS ms (env.COOP_BT_FAST speeds it up in tests) · a command acts BT_LEAD steps after it reached
@@ -165,7 +165,7 @@ const SHAPE = {
   war_put: { day: 'n', slot: 's', val: 'v', as: 's' }, // M4.2 (as: '' = my own slot · a player id = fill an absent player's slot with 'auto')
   bt_cmd: { key: 's', cmd: 'o' }, // C2: a command for my side of a running battle
   act: { a: 's' }, // what my page is doing now (shown next to my name): play · event · battle · wait
-  bt_pick: { key: 's', pick: 'o' }, bt_react: { key: 's', choice: 's', win: 'n' }, // C12: my choice for this turn · my answer in a reaction window
+  bt_pick: { key: 's', pick: 'o' }, bt_cast: { key: 's', spell: 's', tgt: 's' }, bt_react: { key: 's', choice: 's', win: 'n' }, // C12: my choice for this turn · my answer in a reaction window
   ...EPI_SHAPE, // co-op M5: epi_ready · epi_report · epi_choice · epi_cfg · epi_sync (src/coop/epi.js)
 };
 const TYPE_OK = { s: x => typeof x === 'string', n: x => typeof x === 'number' && Number.isFinite(x), o: x => !!x && typeof x === 'object' && !Array.isArray(x), a: x => Array.isArray(x), v: x => typeof x === 'string' || (!!x && typeof x === 'object' && !Array.isArray(x)) };
@@ -345,6 +345,7 @@ export class CoopRoom {
     if (m.t === 'bt_cmd') return this.btCmd(ws, a.pid, m);
     if (m.t === 'bt_pick') return this.btPick(ws, a.pid, m, false);
     if (m.t === 'bt_react') return this.btPick(ws, a.pid, m, true);
+    if (m.t === 'bt_cast') return this.btCast(ws, a.pid, m);
     if (m.t.startsWith('epi_')) return epiMessage(this, ws, a.pid, m); // co-op M5
   }
 
@@ -596,10 +597,11 @@ export class CoopRoom {
     const n = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
     const auto = card === 'auto', c = auto ? {} : card;
     // C3: the master's life — magecraft as { combat spell: level 1–4 } (at most 3), martial arts level, health
-    const ml = {}; if (TYPE_OK.o(c.magic)) for (const [k, v] of Object.entries(c.magic).slice(0, 3)) if (CombatCore.MAGIC[k]) ml[k] = n(v, 1, 4, 1);
+    const ml = {}; if (TYPE_OK.o(c.magic)) for (const [k, v] of Object.entries(c.magic).slice(0, CombatTurn.MAX_SPELLS)) if (Object.hasOwn(CombatTurn.SPELLS, k) || Object.hasOwn(CombatCore.MAGIC, k)) ml[k] = n(v, 1, 4, 1);
+    const pas = {}; if (!auto && TYPE_OK.o(c.pas)) for (const [k, v] of Object.entries(c.pas).slice(0, 8)) if (Object.hasOwn(CombatTurn.PASSIVE, k)) pas[k] = n(v, 1, 4, 1);   // arts that work by themselves
     const magic = auto ? undefined : Object.keys(ml);
     return { human: !auto, master: { name: STR(h.name, 24) || 'Master', seals: n(c.seals, 0, 3, auto ? 1 : 3), circuits: n(c.circ, 0, 100, 50), hpPct: n(c.mhp, 1, 100, 100),
-      ...(magic ? { magic, magicLv: ml } : {}), body: n(c.body, 0, 4, 0), ...(c.relic === 1 ? { relic: 1 } : {}),
+      ...(magic ? { magic, magicLv: ml } : {}), ...(Object.keys(pas).length ? { pas } : {}), body: n(c.body, 0, 4, 0), ...(c.relic === 1 ? { relic: 1 } : {}),
       ...(!auto && TYPE_OK.o(c.kill) && typeof c.kill.k === 'string' && Object.hasOwn(CombatTurn.KILL, c.kill.k) ? { kill: { k: c.kill.k, lv: n(c.kill.lv, 1, 3, 1) } } : {}) },   // a master art that reaches the enemy master   // C6: summoned with the servant's own relic (Avalon)
       servants: [{ hero: h.hero, hpPct: n(c.hp, 1, 100, auto ? 60 : 100), sm: n(c.sm, 0, 100, auto ? 50 : 80), trust: n(c.trust, 0, 100, 50), compat: n(c.fit, 0, 100, 50) }] };
   }
@@ -663,8 +665,10 @@ export class CoopRoom {
     if (!react) {
       if (st.phase !== 'choose' || !CombatTurn.waiting(st).includes(side)) return this.send(ws, { t: 'error', code: 'bad_phase', re: m.id });
       const p = m.pick, c = {};   // only plain fields reach the core; the core drops what this side may not do this turn
-      for (const f of ['cmd', 'tgt', 'at', 'skill']) if (typeof p[f] === 'string' && p[f].length <= 32) c[f] = p[f];
-      if (TYPE_OK.o(p.master) && ['spell', 'seal'].includes(p.master.k)) { const v = p.master.k === 'spell' ? p.master.spell : p.master.seal; if (typeof v === 'string' && v.length <= 32) c.master = { k: p.master.k, [p.master.k]: v }; }
+      for (const f of ['cmd', 'tgt', 'at', 'skill', 'alt']) if (typeof p[f] === 'string' && p[f].length <= 32) c[f] = p[f];
+      if (p.ab === 1 || p.ab === true) c.ab = 1;   // the class ability rides on the card
+      if (TYPE_OK.o(p.master) && p.master.k === 'kill') c.master = { k: 'kill' };   // a master art at the enemy master
+      else if (TYPE_OK.o(p.master) && ['spell', 'seal'].includes(p.master.k)) { const v = p.master.k === 'spell' ? p.master.spell : p.master.seal; if (typeof v === 'string' && v.length <= 32) c.master = { k: p.master.k, [p.master.k]: v }; }
       if (!CombatTurn.choose(st, side, c)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
       b.pend[side] = st.pick[side]; delete st.pick[side];   // kept aside until the turn resolves (the cached state stays as the inputs say)
     } else {
@@ -676,6 +680,25 @@ export class CoopRoom {
     this.send(ws, { t: 'ack', re: m.id });
     this.broadcast({ t: 'bt_chosen', key: b.key, side, now: this.now() });   // who has chosen — never what
     if (!this.btWaiting(b, st).length) await this.btCommit(b, st);
+  }
+  // A spell cast at once while the sides choose: the core checks it (mana · cooldown · one a turn), it goes into the record right away and
+  // every page plays it (bt_cast) — the choices of the turn are still hidden
+  async btCast(ws, pid, m) {
+    const W = this.warOf(ws, pid, m.id); if (!W) return;
+    const d = await this.wload(), b = d.bts[m.key];
+    const me = b ? (b.ps || [b.a, b.b]).indexOf(pid) : -1, side = BT_IDS[me];
+    if (!b || b.mode !== 'turn' || me < 0 || !b.setup.sides.some(s => s.id === side) || m.spell.length > 32 || m.tgt.length > 8) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+    const st = this.btTsim(b);
+    if (!st || st.over) return this.send(ws, { t: 'error', code: 'battle_over', re: m.id });
+    if (this.now() < b.t0) return this.send(ws, { t: 'error', code: 'too_early', re: m.id });
+    if (st.phase !== 'choose') return this.send(ws, { t: 'error', code: 'bad_phase', re: m.id });
+    const x = { spell: m.spell, tgt: m.tgt };
+    if (!CombatTurn.cast(st, side, x.spell, x.tgt)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+    const input = [st.t, 's', side, x];
+    b.inputs.push(input);
+    await this.state.storage.put('war:bt:' + b.key, b);
+    this.send(ws, { t: 'ack', re: m.id });
+    this.broadcast({ t: 'bt_cast', key: b.key, input, now: this.now() });
   }
   // Every choice is in (or the time ran out): the inputs of this step go into the record, the turn core resolves, everyone gets them
   async btCommit(b, st) {

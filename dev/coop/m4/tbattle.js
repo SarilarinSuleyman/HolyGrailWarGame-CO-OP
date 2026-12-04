@@ -61,7 +61,8 @@ async function duel(x, key = '1.1', ca = card(), cb = card()) {
   return x.host.c.of('bt_start').find(m => m.key === key);
 }
 const sideOf = (b, pid) => 'abcdefg'[b.ps.indexOf(pid)];
-const inputs = (p, key) => p.c.of('bt_turn').filter(m => m.key === key).flatMap(m => m.inputs);
+const inputs = (p, key) => p.c.msgs().filter(m => m && m.key === key && (m.t === 'bt_turn' || m.t === 'bt_cast')).flatMap(m => m.t === 'bt_cast' ? [m.input] : m.inputs);   // casts and turns, in arrival order
+const castM = (p, key, spell, tgt) => p.c.say({ v: 1, t: 'bt_cast', key, spell, tgt, id: 'bc' + ++rid });
 // What a page computes from what it received
 const pageState = (b, p) => TC.replay(b.setup, inputs(p, b.key));
 
@@ -233,6 +234,40 @@ test('05b a reaction window nobody answers closes at its deadline and the turn g
     }
   }
   assert.fail('no reaction window opened in eight battles');
+});
+
+test('08 magecraft cast at once (bt_cast): checked by the core, recorded and sent to everyone before the turn resolves; class ability and master art in bt_pick', async () => {
+  const x = await warOn(2);
+  const b = await duel(x, '1.1', card({ magic: { gandr: 2, curse: 1 }, kill: { k: 'gun', lv: 2 } }), card({ hero: 'medusa' }));
+  const me = sideOf(b, x.host.playerId), foe = sideOf(b, x.ps[0].playerId);
+  await castM(x.host, '1.1', 'gandr', foe);
+  assert.equal(reply(x.host, 'bc' + rid).code, 'too_early', 'not before the countdown ends');
+  await x.w.advance(3500);
+  await castM(x.host, '1.1', 'gandr', foe);
+  assert.equal(reply(x.host, 'bc' + rid).t, 'ack');
+  const cm = x.ps[1].c.of('bt_cast').pop();
+  assert.ok(cm && cm.input[1] === 's' && cm.input[2] === me && cm.input[3].spell === 'gandr', 'everyone gets the cast at once');
+  const st = pageState(b, x.ps[1]); assert.ok(st.phase === 'choose' && st.log.some(e => e.e === 'spell' && e.spell === 'gandr'), 'a page plays it before the turn resolves');
+  await castM(x.host, '1.1', 'curse', foe);
+  assert.equal(reply(x.host, 'bc' + rid).code, 'bad_field', 'one spell a turn');
+  await castM(x.ps[0], '1.1', 'gandr', me);
+  assert.equal(reply(x.ps[0], 'bc' + rid).code, 'bad_field', 'a spell this master does not know');
+  await castM(x.ps[1], '1.1', 'gandr', me);
+  assert.equal(reply(x.ps[1], 'bc' + rid).code, 'bad_field', 'a spectator cannot cast');
+  await pickM(x.host, '1.1', { cmd: 'quick', tgt: foe, ab: 1, master: { k: 'kill' } });
+  await pickM(x.ps[0], '1.1', { cmd: 'guard', tgt: me });
+  const tt = x.host.c.of('bt_turn').pop(), mine = tt.inputs.find(i => i[1] === 'c' && i[2] === me);
+  assert.ok(mine[3].master && mine[3].master.k === 'kill', 'the master art reaches the core');
+  const s2 = pageState(b, x.host), srv = pageState(b, x.ps[1]);
+  assert.ok(s2.log.some(e => e.e === 'kill') && s2.t === 2, 'the gun was fired in the turn');
+  assert.equal(JSON.stringify(TC.summary(s2)), JSON.stringify(TC.summary(srv)), 'two pages see the same battle');
+  const b2 = await duel(x, '1.2', card({ hero: 'medusa' }), card());
+  await x.w.advance(3500);
+  const me2 = sideOf(b2, x.host.playerId);
+  await pickM(x.host, '1.2', { cmd: 'buster', tgt: sideOf(b2, x.ps[0].playerId), ab: 1 });
+  await pickM(x.ps[0], '1.2', { cmd: 'guard', tgt: me2 });
+  const t2 = x.host.c.of('bt_turn').filter(m => m.key === '1.2').pop();
+  assert.ok(t2.inputs.find(i => i[1] === 'c' && i[2] === me2)[3].ab === 1, 'the class ability (Rider: Charge) reaches the core');
 });
 
 test('07 the real-time battles stay behind COOP_BT_MODE=rt; a turn battle refuses bt_cmd', async () => {

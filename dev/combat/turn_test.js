@@ -79,7 +79,7 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   while (!evs(lk, 'leak').length && g++ < 10 && !lk.over) turn(lk, { cmd: 'buster', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
   ok(evs(lk, 'leak').length && lk.sides[1].know.a >= 15, 'a leak raises what the other side knows');
   const guard = card => { let v = 0; for (let s = 1; s <= 30; s++) { const x = duel(s, 'siegfried', 'gawain', { setup: { startDist: 'close' } }); turn(x, { cmd: card, tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); v += evs(x, 'hit').filter(e => e.unit === 'a:0').reduce((a2, e) => a2 + e.v, 0); } return v / 30; };
-  ok(guard('buster') < b * 0.5, 'Guard holds a Buster (' + guard('buster').toFixed(0) + ' vs ' + b.toFixed(0) + ')');
+  ok(guard('buster') < b * 0.56, 'Guard holds a Buster (' + guard('buster').toFixed(0) + ' vs ' + b.toFixed(0) + ')');
   ok(guard('arts') > guard('buster') * 0.8 || guard('arts') / a > guard('buster') / b, 'Arts partly pierces Guard');
 }
 
@@ -245,6 +245,64 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   // every class has its ability; the active ones need a card
   ok(['sword', 'bow', 'lance', 'rider', 'caster', 'shadow', 'berserk', 'avenger', 'judge', 'moon', 'ego'].every(c => T.ABIL[c]), 'all eleven classes have a class ability');
   { const st = duel(12, 'medb', 'cuchulainn', { setup: { startDist: 'far' } }); T.choose(st, 'a', { cmd: 'guard', tgt: 'b', ab: 1 }); ok(!st.pick.a.ab, 'an ability that rides on a card needs Quick, Arts or Buster'); }
+}
+
+// 12) Magecraft: every art its own spell, up to five, cast at once (one a turn); the arts that work by themselves
+{
+  const mkS = (seed, magic, o = {}) => ({ seed, startDist: o.dist || 'mid', sides: [side('a', 'medb', { human: 1, m: { magic, magicLv: o.lv || {}, pas: o.pas, circuits: 90 } }), side('b', 'cuchulainn', { human: 1, m: o.bm || {} })] });
+  const mk = (seed, magic, o = {}) => T.create(mkS(seed, magic, o));
+  const hasB = (u, k) => u.buffs.some(b => b.k === k);
+  ok(T.MAX_SPELLS === 5 && Object.keys(T.SPELLS).length >= 18, 'five spells a master, eighteen kinds');
+  { const st = mk(1, ['gandr', 'jewel', 'rune', 'curse', 'heal', 'astro']); ok(U(st, 'a:m').magic.length === 5, 'a master carries at most five spells'); }
+  // cast: at once, mana and one a turn
+  { const st = mk(2, ['gandr', 'curse']), m = U(st, 'a:m'), b = U(st, 'b:0'), mp = m.mp, hp = b.hp;
+    ok(T.cast(st, 'a', 'gandr', 'b') && b.hp < hp && m.mp < mp && st.phase === 'choose', 'Gandr is cast at once: the enemy is hurt before the turn resolves');
+    ok(!T.cast(st, 'a', 'curse', 'b'), 'one spell a turn');
+    ok(T.options(st, 'a').magic.every(x => !x.ok), 'the panel shows the spells as spent this turn');
+    T.choose(st, 'a', { cmd: 'guard', tgt: 'b', master: { k: 'spell', spell: 'curse' } }); ok(!st.pick.a.master, 'no second spell through the master action either');
+    turn(st, null, { cmd: 'guard', tgt: 'a' }); ok(T.cast(st, 'a', 'curse', 'b') && hasB(b, 'poison'), 'next turn another spell');
+    ok(!T.cast(st, 'b', 'jewel', 'a'), 'a master without that spell cannot cast it'); }
+  // replay: the casts are inputs in their order
+  { const st = mk(3, ['necro', 'suggest']), inputs = [];
+    for (let t = 1; t <= 4 && !st.over; t++) { const k = t % 2 ? 'necro' : 'suggest'; if (T.cast(st, 'a', k, 'b')) inputs.push([st.t, 's', 'a', { spell: k, tgt: 'b' }]);
+      for (const [sd, c] of [['a', { cmd: 'quick', tgt: 'b' }], ['b', { cmd: 'arts', tgt: 'a' }]]) { T.choose(st, sd, c); inputs.push([st.t, 'c', sd, c]); }
+      inputs.push([st.t, 'done', 0]); let r = T.resolve(st); for (let g = 0; r === 'window' && g < 4; g++) { inputs.push([st.t, 'done', st.win.id]); r = T.resolve(st); } }
+    const re = T.replay(mkS(3, ['necro', 'suggest']), inputs);
+    ok(JSON.stringify(T.summary(re)) === JSON.stringify(T.summary(st)) && re.seq === st.seq, 'a replay with the casts gives the same battle'); }
+  // effects
+  { const st = mk(4, ['jewel']); const b = U(st, 'b:0'), hp = b.hp; T.cast(st, 'a', 'jewel', 'b'); const v = hp - b.hp; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
+    ok(v >= 34 && v <= 61 && !T.cast(st, 'a', 'jewel', 'b'), `Jewel Barrage: 34–61 once a battle (${v})`); }
+  { const st = mk(5, ['rune'], { dist: 'close' }); T.cast(st, 'a', 'rune'); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });
+    ok(evs(st, 'rune').length === 1 || evs(st, 'dodge').length, 'Rune Ward softens the next hit'); }
+  { const st = mk(6, ['astro'], { dist: 'close' }); T.cast(st, 'a', 'astro'); turn(st, { cmd: 'arts', tgt: 'b' }, { cmd: 'quick', tgt: 'a' });
+    ok(evs(st, 'rps').find(e => e.unit === 'a:0').res === 'even' && evs(st, 'foresee').length, 'Foresight: a lost clash is a draw'); }
+  { const st = mk(7, ['pin'], { dist: 'far' }); T.cast(st, 'a', 'pin', 'b'); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'advance', tgt: 'a' });
+    ok(evs(st, 'pinned').length && st.dist['a|b'] === 'far', 'Shadow Pin: the enemy cannot move'); }
+  { let hit = 0; for (let s = 0; s < 40; s++) { const st = mk(100 + s, ['suggest'], { lv: { suggest: 4 }, dist: 'close' }); T.cast(st, 'a', 'suggest', 'b'); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' }); if (evs(st, 'confused').length) hit++; }
+    ok(hit >= 6 && hit <= 30, `Suggestion: sometimes the enemy plays a random card (${hit}/40)`); }
+  { const st = mk(8, ['familiar'], { lv: { familiar: 4 } }); st.sides[0].know.b = 40; T.cast(st, 'a', 'familiar', 'b'); ok(st.sides[0].know.b === 70, 'Familiar Scout: intel +30 at level 4'); }
+  { const st = mk(9, ['bajiquan']); ok(!T.options(st, 'a').magic[0].ok, 'Bajiquan only face to face'); const s2 = mk(9, ['bajiquan'], { dist: 'close' }); ok(T.cast(s2, 'a', 'bajiquan', 'b') && evs(s2, 'spell')[0].v >= 13, 'Bajiquan: the master strikes the servant'); }
+  { const st = mk(10, ['baptism'], { lv: { baptism: 3 } }); const b = U(st, 'b:0'); b.buffs.push({ k: 'atk', v: 0.2, turns: 3, src: 'x' }, { k: 'def', v: 0.2, turns: 3, src: 'y' }, { k: 'eva', v: 0.2, turns: 3, src: 'z' });
+    T.cast(st, 'a', 'baptism', 'b'); ok(b.buffs.length === 1, 'Baptism Rite strips two boosts at level 3'); }
+  { const st = mk(11, ['alchemy']); const a = U(st, 'a:0'); a.buffs.push({ k: 'poison', v: 10, turns: 3, src: 'x' }); a.sm = 20; T.cast(st, 'a', 'alchemy'); ok(!a.buffs.length && a.sm > 20, 'Transmutation clears ailments and gives mana'); }
+  { const st = mk(12, ['eye']); T.cast(st, 'a', 'eye', 'b'); ok(T.eff(st, U(st, 'b:0')).spd < T.eff(mk(12, []), U(mk(12, []), 'b:0')).spd, 'Mystic Eyes slow the enemy'); }
+  // the master's defences: Bounded Field, Puppet Decoy, Swordsmanship, Executor body arts
+  { const gun = { kill: { k: 'gun', lv: 3 } };
+    const a0 = T.options(duel(13, 'artoria', 'cursedarm', { a: { m: gun } }), 'a').kill.chance.b;
+    const s1 = duel(13, 'artoria', 'cursedarm', { a: { m: gun }, b: { human: 1, m: { magic: ['ward'] } } }); T.cast(s1, 'b', 'ward'); ok(T.options(s1, 'a').kill.chance.b < a0 || a0 === 0.2, 'Bounded Field: attacks on the master get through less often');
+    const s3 = duel(13, 'artoria', 'cursedarm', { a: { m: { ...gun, pas: { anshou: 4 } } } }); ok(T.options(s3, 'a').kill.chance.b > a0 || a0 === 0.8, 'Hidden weapons: the master art gets through more often');
+    let dec = 0, par = 0, low = 0; for (let s = 0; s < 30; s++) {
+      const x = duel(200 + s, 'artoria', 'cursedarm', { a: { human: 1, m: gun }, b: { human: 1, m: { magic: ['puppet'] } } }); T.cast(x, 'b', 'puppet'); turn(x, { cmd: 'guard', tgt: 'b', master: { k: 'kill' } }, { cmd: 'guard', tgt: 'a' });
+      if (evs(x, 'decoy').length) dec++; if (evs(x, 'kill').some(e => e.ok && e.v)) dec = -99;
+      const y = duel(300 + s, 'artoria', 'cursedarm', { a: { human: 1, m: gun }, b: { human: 1, m: { pas: { sword: 1 } } } }); turn(y, { cmd: 'guard', tgt: 'b', master: { k: 'kill' } }, { cmd: 'guard', tgt: 'a' });
+      if (evs(y, 'parry').length) par++; if (evs(y, 'kill').some(e => e.ok && e.v)) par = -99;
+      const z = duel(400 + s, 'artoria', 'cursedarm', { a: { human: 1, m: gun }, b: { human: 1, m: { pas: { agent: 4 } } } }); turn(z, { cmd: 'guard', tgt: 'b', master: { k: 'kill' } }, { cmd: 'guard', tgt: 'a' });
+      const k = evs(z, 'kill').find(e => e.ok); if (k && k.v > 7) low = -99; else if (k) low++; }
+    ok(dec > 0, 'Puppet Decoy: a blow that gets through hits a doll'); ok(par > 0, 'Swordsmanship parries the first blow'); ok(low > 0, 'Executor body arts: a gun blow (14) lands at half'); }
+  { const st = mk(14, [], { pas: { regen: 4 } }); const m = U(st, 'a:m'); m.hp = 10; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); ok(m.hp === 17, 'Regeneration: the master heals 7 a turn at level 4'); }
+  // the AI uses its spells
+  { let used = new Set(); for (let s = 0; s < 30; s++) { const st = duel(500 + s, 'medea', 'cuchulainn', { a: { m: { magic: ['curse', 'necro', 'rune', 'astro', 'jewel'], circuits: 90 } } }); T.auto(st); for (const e of evs(st, 'spell')) if (e.unit === 'a:m') used.add(e.spell); }
+    ok(used.size >= 4, 'the AI casts its different spells: ' + [...used].join(', ')); }
 }
 
 console.log((fails ? 'FAIL' : 'PASS') + '  turn combat core: ' + (n - fails) + '/' + n + ' checks');

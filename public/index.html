@@ -16386,14 +16386,17 @@ function makeSim(){
   // every master of the roster fights in one battle, each on their own.
   // C3: the master's life goes into the battle — magecraft branches → the battle's spells (best level of each, at most 3), martial arts,
   // magic circuits (grade + mana), health, trust and compatibility
-  const ART_CB={enhance:'reinforce',heal:'heal',baptism:'heal',element:'gandr',jewel:'gandr',rune:'gandr',curse:'gandr',blackkey:'gandr',mind:'bindM',puppet:'bindM',necro:'bindM',charm:'bindM',barrier:'ward',alchemy:'ward',astro:'ward'};
+  // co-op turn battles: every art learned in life is its own battle spell (public/combat/turn.js SPELLS) — the master carries the 5 strongest —
+  // or works by itself (PASSIVE); martial arts still add to the master's health
+  const ART_SP={element:'gandr',jewel:'jewel',rune:'rune',enhance:'reinforce',barrier:'ward',heal:'heal',mind:'suggest',curse:'curse',alchemy:'alchemy',familiar:'familiar',necro:'necro',puppet:'puppet',astro:'astro',baptism:'baptism',blackkey:'pin',charm:'charm',latent:'eye',bajiquan:'bajiquan'};
+  const ART_PAS={agent:'agent',anshou:'anshou',sword:'sword',regen:'regen',exorcism:'exorcism'};
   const NPC_KILL={executor:'blackkey',killer:'gun',exorcist:'exorcism'};   // co-op: NPC masters whose trade reaches the enemy master (Church executor · mage hunter · exorcist heir)
-  function pvpMaster(){ const A=arts(), mg={}; let body=0;
-    for(const [k,a] of Object.entries(A)){ const lv=Math.min(4,a.lv|0); if(lv<1) continue; const c=ART_CB[k]; if(c) mg[c]=Math.max(mg[c]||0,lv); else if(ARTS[k]&&ARTS[k].br==='martial') body=Math.max(body,lv); }
-    const magic=Object.fromEntries(Object.entries(mg).sort((a,b)=>b[1]-a[1]).slice(0,3));
+  function pvpMaster(){ const A=arts(), mg={}, pas={}; let body=0;
+    for(const [k,a] of Object.entries(A)){ const lv=Math.min(4,a.lv|0); if(lv<1) continue; const c=ART_SP[k]; if(c) mg[c]=Math.max(mg[c]||0,lv); if(ART_PAS[k]) pas[ART_PAS[k]]=lv; if(ARTS[k]&&ARTS[k].br==='martial') body=Math.max(body,lv); }
+    const magic=Object.fromEntries(Object.entries(mg).sort((a,b)=>b[1]-a[1]).slice(0,5));
     // co-op: a master art that reaches the enemy master in the turn combat (Black Keys · gunfight · exorcism): the strongest one learned
     const kill=[['blackkey','blackkey'],['gunfight','gun'],['exorcism','exorcism']].map(([a,k])=>({k,lv:Math.min(3,(A[a]&&A[a].lv)|0)})).filter(x=>x.lv>0).sort((a,b)=>b.lv-a.lv)[0];
-    return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body,...(kill?{kill}:{})}; }
+    return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body,...(kill?{kill}:{}),...(Object.keys(pas).length?{pas}:{})}; }
   function pvpCard(v){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1,with:v.ps.slice().sort()};
     // C12: what I know about each other master's servant (its class is seen unless it is an extra class; more after a battle)
     const know={}; for(const p of v.ps){ if(p===cwMePid()) continue; const o=cwH(p), oh=o&&H_BY[o.hero]; know[p]=Math.max((w.cw.kn||{})[p]|0,oh&&!(CLS[oh.cls]&&CLS[oh.cls].sp)?45:0); }
@@ -16453,19 +16456,20 @@ function makeSim(){
      combat core by itself (H.coopNpcBattle) with the NPC side on its own AI. The engine waits (cw.wait 'npcbt'); the result comes back through
      Sim.coopNpcResult and goes into the original battle end (defeatNpc · myHeroDown · endBattle), so every rule after a battle stays the same.
      If the window cannot run it ({error}), the original battle is fought instead. Single-player never comes here. */
-  const NPC_MG=[['gandr','reinforce','heal'],['gandr','ward','heal'],['bindM','gandr','reinforce'],['reinforce','heal','ward']];
+  const NPC_MG=[['gandr','reinforce','heal','ward'],['curse','suggest','heal','ward'],['jewel','gandr','reinforce','rune'],['necro','charm','familiar','reinforce'],['astro','gandr','heal','alchemy'],['rune','puppet','curse','reinforce']];   // co-op: an NPC master's spells (its trade below adds its own)
   function npcRT(e,ctx){ const w=W(), h=hero();
     if(!S.coop||!H.coopNpcBattle||!w.cw||CXW()||!h||!w.heroAlive||e.cx||e.bx||e.bxNun||!e.master||e.ally||ctx.remote||ctx.hostage||!H_BY[e.hero]) return false;
     const m=pvpMaster(), seed=(R()*2147483647)|0, lv=Math.max(1,Math.min(3,Math.round((e.pw||50)/35)));   // C12: NPC magecraft level 1–3 (by its power)
     const env=ctx.defend||ctx.ambushed?{terrain:'hideout',...(h.cls==='caster'?{workshop:'a'}:{})}:ctx.attack&&e.cls==='caster'?{terrain:'hideout',workshop:'b'}:{terrain:['street','park','forest','river'][(seed>>>0)%4]};
-    const mg=NPC_MG[(e.i|0)%NPC_MG.length].slice(0,(e.pw||50)>=80?3:2);   // C12: two spells; a master of real power, three
+    const mg=[...new Set([...(e.aid==='executor'?['pin']:e.aid==='exorcist'?['baptism']:[]),...NPC_MG[(e.i|0)%NPC_MG.length].slice(0,(e.pw||50)>=80?4:3)])].slice(0,5);   // three spells; a master of real power, four (+ its trade's)
+    const npas=e.aid==='executor'?{agent:2}:e.aid==='killer'?{anshou:2}:e.aid==='exorcist'?{exorcism:2}:null;
     // C12: what each side knows about the other servant (turn combat: class ≥45 opens a reaction window, true name ≥80 lets it answer with a Noble Phantasm)
     const clsSeen=x=>!(CLS[x.cls]&&CLS[x.cls].sp), kFoe=e.revealed?100:Math.round(clsSeen(e)||e.clsKnown?Math.max(45,Math.min(79,e.intel||0)):Math.min(44,e.intel||0));
     const kMe=Math.round(Math.max(kOf(e,'S'),clsSeen(h)?45:0));
     const setup={seed,env,noEscape:!!ctx.final,...(ctx.attack||ctx.defend||ctx.ambushed?{maxTurns:(typeof CombatTurn!=="undefined"&&CombatTurn.RAID_TURNS)||15}:{}),sides:[   // a raid (mine or theirs): 15 turns
-      {id:'a',human:true,know:{b:kFoe},master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(m.kill?{kill:m.kill}:{}),...(S.relic&&S.relic===h.id?{relic:1}:{})},
+      {id:'a',human:true,know:{b:kFoe},master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(m.pas?{pas:m.pas}:{}),...(m.kill?{kill:m.kill}:{}),...(S.relic&&S.relic===h.id?{relic:1}:{})},
         servants:[{hero:h.id,hpPct:Math.max(1,Math.round(w.hp)),sm:Math.round(w.sm),trust:Math.round(w.trust),compat:Math.round(w.fit==null?50:w.fit)}]},
-      {id:'b',human:false,know:{a:kMe},master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0,...(NPC_KILL[e.aid]?{kill:{k:NPC_KILL[e.aid],lv:2}}:{})},
+      {id:'b',human:false,know:{a:kMe},master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0,...(NPC_KILL[e.aid]?{kill:{k:NPC_KILL[e.aid],lv:2}}:{}),...(npas?{pas:npas}:{})},
         servants:[{hero:e.hero,hpPct:Math.max(1,Math.round(e.hp)),sm:80,trust:60,compat:55}]}]};
     w.npcN=(w.npcN|0)+1; const key=`n${w.day}.${e.i}.${w.npcN}`;
     w.npcBt={key,setup,names:{a:'You',b:cwT(e.mname)},kMe}; w.npcRes=null; w.cw.wait={k:'npcbt',key};

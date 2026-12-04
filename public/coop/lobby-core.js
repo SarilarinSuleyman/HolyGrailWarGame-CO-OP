@@ -166,6 +166,7 @@
         case 'bt_end': { const b = W().bts[m.key]; if (b) b.end = m.res; break; }
         // ---- C12 turn battles: the inputs of each resolved step (in order) · who has chosen this turn (never what)
         case 'bt_turn': { const b = W().bts[m.key]; if (b && Array.isArray(m.inputs)) { const ins = b.inputs || (b.inputs = []); if (!ins.length || JSON.stringify(ins.slice(-m.inputs.length)) !== JSON.stringify(m.inputs)) ins.push(...m.inputs); b.dl = m.dl; b.chosen = []; b.off = m.now - now(); } break; }
+        case 'bt_cast': { const b = W().bts[m.key]; if (b && Array.isArray(m.input)) { const ins = b.inputs || (b.inputs = []), j = JSON.stringify(m.input); if (!ins.some(x => JSON.stringify(x) === j)) ins.push(m.input); b.off = m.now - now(); } break; }   // a spell cast at once
         case 'bt_chosen': { const b = W().bts[m.key]; if (b) { b.chosen = b.chosen || []; if (!b.chosen.includes(m.side)) b.chosen.push(m.side); } break; }
         // ---- co-op M5 shared post-war life
         case 'epi_started': { const e = EP(); e.year = Math.max(e.year, m.year); e.meets[m.year] = m.meets || []; if (m.cfg) e.cfg = m.cfg; break; }
@@ -254,6 +255,7 @@
       warCfg: (speed, timer) => !!send('war_cfg', { speed, timer }),
       btCmd: (key, cmd) => !!send('bt_cmd', { key, cmd }), // C2: a command for my side (the side is set by the server)
       btPick: (key, pick) => !!send('bt_pick', { key, pick }), // C12: my choice for this turn
+      btCast: (key, spell, tgt) => !!send('bt_cast', { key, spell, tgt: tgt || '' }), // a spell cast at once
       btReact: (key, choice, win) => !!send('bt_react', { key, choice, win }), // C12: my answer in a reaction window
       warSync: () => !!send('war_sync'),
       act: a => !!send('act', { a }), // what my page is doing now: play · event · battle · wait (the room shows it next to my name)

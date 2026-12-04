@@ -36,7 +36,8 @@
     grid($('gridA'), $('qA').value, S.a, id => { S.a = id; drawSetup(); });
     grid($('gridB'), $('qB').value, S.b, id => { S.b = id; drawSetup(); });
     $('circ').value = S.circ; $('circV').textContent = S.circ; $('trust').value = S.trust; $('trustV').textContent = S.trust;
-    chips($('magic'), Object.entries(C.MAGIC).map(([k, m]) => [k, m.n, m.info]), S.magic, k => { S.magic = S.magic.includes(k) ? S.magic.filter(x => x !== k) : S.magic.length < 3 ? [...S.magic, k] : S.magic; drawSetup(); }, true);
+    const SP = window.CombatTurn ? window.CombatTurn.SPELLS : C.MAGIC, maxSp = window.CombatTurn ? window.CombatTurn.MAX_SPELLS : 3;   // the turn battles: every art's spell, up to 5
+    chips($('magic'), Object.entries(SP).filter(([k]) => k !== 'bindM' || !window.CombatTurn).map(([k, m]) => [k, m.n, m.info]), S.magic, k => { S.magic = S.magic.includes(k) ? S.magic.filter(x => x !== k) : S.magic.length < maxSp ? [...S.magic, k] : S.magic; drawSetup(); }, true);
     chips($('range0'), Object.entries(C.RANGE).map(([k, r]) => [k, r.n, rangeInfo(k)]), S.range, k => { S.range = k; drawSetup(); });
     chips($('tod'), [['night', 'Night'], ['day', 'Day']], S.day ? 'day' : 'night', k => { S.day = k === 'day'; drawSetup(); });
     chips($('winSec'), [['5', '5 s'], ['8', '8 s'], ['12', '12 s']], String(S.win), k => { S.win = +k; drawSetup(); });

@@ -8,7 +8,7 @@
 //                                          and replays the inputs the server resolved (the same turn core, so the same battle).
 (function () {
   'use strict';
-  const T = window.CombatTurn, H = T.HER.HEROES, CLSN = T.HER.CLS, SK = T.KIT.SKILLS, MAGIC = T.CORE.MAGIC, NPK = T.KIT.K;
+  const T = window.CombatTurn, H = T.HER.HEROES, CLSN = T.HER.CLS, SK = T.KIT.SKILLS, SPELLS = T.SPELLS, NPK = T.KIT.K;
   const AR = (window.CombatArena && window.CombatArena.kit) || {};
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -35,12 +35,10 @@
     seal: ['Command Seal: evade', 'One Command Seal pulls your servant out of its path (Anti-World: only partly)'],
     np: ['Answer with your Noble Phantasm', 'The two collide: scale (Anti-World > Fortress > Army > Unit) and current strength decide. Lore rivals meet as equals'],
   };
-  // magecraft and buffs as they work in turns (the core tables describe the real-time combat)
-  const SPELL = { reinforce: 'Your servant: attack and defence up for 3 turns', heal: 'Heals your servant', gandr: 'A cursed bullet at the enemy servant: a little damage, its defence down for 2 turns',
-    bindM: 'May bind the enemy servant for one turn (Magic Resistance resists)', ward: 'A barrier around you · your servant\'s defence up for 2 turns' };
   const BUFFN = { momentum: ['Momentum', 'up'], atk: ['ATK↑', 'up'], def: ['DEF↑', 'up'], eva: ['Evasion↑', 'up'], evaR: ['Arrow guard', 'up'], crit: ['Crit↑', 'up'], spd: ['Speed↑', 'up'], acc: ['Accuracy↑', 'up'], all: ['All stats↑', 'up'],
     npUp: ['NP↑', 'up'], npFast: ['NP charge↑', 'up'], regen: ['Regen', 'up'], shield: ['Shield', 'up'], endure: ['Guts', 'up'],
-    weaken: ['DEF↓', 'dn'], weakenAtk: ['ATK↓', 'dn'], blind: ['Sight↓', 'dn'], expose: ['Exposed', 'dn'], poison: ['Poison', 'dn'], stun: ['Bound', 'dn'], noheal: ['No healing', 'dn'] };
+    weaken: ['DEF↓', 'dn'], weakenAtk: ['ATK↓', 'dn'], blind: ['Sight↓', 'dn'], expose: ['Exposed', 'dn'], poison: ['Poison', 'dn'], stun: ['Bound', 'dn'], noheal: ['No healing', 'dn'],
+    rune: ['Rune Ward', 'up'], foresee: ['Foresight', 'up'], confuse: ['Suggested', 'dn'], pin: ['Pinned', 'dn'], agiDown: ['AGI↓', 'dn'] };
   const DISTN = { close: 'Close', mid: 'Mid range', far: 'Far' };
   const POS = { close: [41, 59], mid: [27, 73], far: [12, 88] };
 
@@ -127,7 +125,7 @@
     if (wait0 > 0 || (wait0 > -400 && MODE.wasWaiting)) { MODE.wasWaiting = wait0 > 0; draw(); }
   }
   function live(rec, opts) {
-    open(rec.setup, { live: 1, side: opts.side || 'a', names: opts.names, pickFn: opts.pick, reactFn: opts.react, close: opts.close, rec, ap: 0, wasWaiting: 1 });
+    open(rec.setup, { live: 1, side: opts.side || 'a', names: opts.names, pickFn: opts.pick, castFn: opts.cast, reactFn: opts.react, close: opts.close, rec, ap: 0, wasWaiting: 1 });
     pump();
   }
   function feed(rec) { if (!MODE || !MODE.live) return; MODE.rec = rec; pump(); draw(); }
@@ -139,6 +137,15 @@
         const ins = MODE.rec.inputs || []; if (MODE.ap >= ins.length) break;
         const x = ins[MODE.ap++];
         if (x[1] === 'c') { T.choose(st, x[2], x[3]); continue; }
+        if (x[1] === 's') {   // a spell cast at once (mine or theirs): it shows right away
+          if (st.phase !== 'choose' || !x[3]) continue;
+          const quiet = ins.slice(MODE.ap).some(y => y[1] === 'done');
+          if (x[2] === ME) MODE.castSent = 0;
+          playing = true; disp = snapshot(); draw();
+          if (T.cast(st, x[2], x[3].spell, x[3].tgt)) await play(st.ev, quiet);
+          playing = false; disp = null; skip = false; draw();
+          continue;
+        }
         if (x[1] === 'r') { if (st.win && st.win.id === x[4]) T.react(st, x[2], x[3]); continue; }
         if (x[1] !== 'done') continue;
         const quiet = ins.slice(MODE.ap).some(y => y[1] === 'done');   // more steps already waiting: catch up without the show
@@ -161,6 +168,14 @@
     $('tTimer').firstElementChild.style.width = (left / (MODE.limit * 1000) * 100) + '%';
     $('tTime').textContent = Math.ceil(left / 1000) + ' s';
     if (!left) { stop(); if (st.win) winAuto(); else go(true); }
+  }
+  // a spell: cast at once, before the turn ends (PvP: through the server, which sends it back to every page)
+  async function castNow(k) {
+    if (playing || st.over || st.phase !== 'choose') return;
+    if (MODE.live) { if (MODE.castSent === st.t) return; MODE.castSent = st.t; try { MODE.castFn(k, FOE); } catch (e) {} draw(); return; }
+    playing = true; disp = snapshot(); draw();
+    if (T.cast(st, ME, k, FOE)) await play(st.ev);
+    playing = false; disp = null; skip = false; draw();
   }
   // the turn: send the choice, resolve, play it
   async function go(timeout) {
@@ -195,7 +210,7 @@
   const D = uid => disp && disp.u[uid];
 
   // ---------------- playing the events ----------------
-  const DELAY = { chosen: 900, hit: 650, rps: 700, ability: 600, kill: 800, qclash: 900, miss: 450, dodge: 500, np_start: 1100, np: 2500, clash: 2600, np_hit: 800, move: 550, skill: 550, spell: 550, seal: 700,
+  const DELAY = { chosen: 900, hit: 650, rps: 700, ability: 600, kill: 800, qclash: 900, miss: 450, dodge: 500, np_start: 1100, np: 2500, clash: 2600, np_hit: 800, move: 550, skill: 550, spell: 650, seal: 700, decoy: 600, parry: 600, pinned: 500, rune: 500, foresee: 500, confused: 600,
     down: 800, master_down: 800, revive: 800, endure: 600, leak: 700, reveal: 700, escape: 700, escape_fail: 500, react_res: 500, deathblow: 900, cover: 450, poison: 350, bound: 400, resist: 400 };
   async function play(evs, quiet) {
     for (const e of evs) {
@@ -209,7 +224,8 @@
     if (!disp) return;
     const t = D(e.tgt), u = D(e.unit);
     if ((e.e === 'hit' || e.e === 'np_hit') && t) t.hp -= e.v || 0;
-    if (e.e === 'spell' && e.v && t) { if (e.spell === 'heal') t.hp = Math.min(U(e.tgt).hpMax, t.hp + e.v); else t.hp -= e.v; }
+    if (e.e === 'spell' && e.v && t && !['alchemy'].includes(e.spell)) { if (e.spell === 'heal') t.hp = Math.min(U(e.tgt).hpMax, t.hp + e.v); else t.hp -= e.v; }
+    if (e.e === 'spell' && e.heal) { const o = D(U(e.unit).side + ':0'); if (o) o.hp = Math.min(U(U(e.unit).side + ':0').hpMax, o.hp + e.heal); }   // Life Drain
     if (e.e === 'poison' && u) u.hp -= e.v;
     if (e.e === 'kill' && e.v) { const x = D(e.ok ? e.tgt : e.cover); if (x) x.hp -= e.v; }
     if (e.e === 'ability' && e.k === 'avenger' && e.v && t) t.hp -= e.v;
@@ -221,7 +237,7 @@
     if ((e.e === 'np' || (e.e === 'clash')) && u) u.gauge = 0;
     if (e.e === 'clash' && D(e.by)) D(e.by).gauge = 0;
     if (e.e === 'move' && e.tgt) { const a = U(e.unit).side, b = U(e.tgt).side; disp.dist[a < b ? a + '|' + b : b + '|' + a] = e.dist; }
-    if (e.e === 'leak' && e.side === ME) disp.know[U(e.unit).side] = e.now;
+    if ((e.e === 'leak') && e.side === ME) disp.know[U(e.unit).side] = e.now;
     if (e.e === 'reveal' && e.side === ME) disp.know[U(e.unit).side] = 100;
   }
   function sprite(uid, a) { const s = SPR[uid]; if (s) s.play(a); }
@@ -241,7 +257,11 @@
     else if (e.e === 'react_res' && e.choice === 'block') sprite(e.unit, 'guard');
     else if (e.e === 'down' || e.e === 'fade' || e.e === 'deathblow') sprite(e.unit, 'down');
     else if (e.e === 'revive') sprite(e.unit, 'idle_force');
-    else if (e.e === 'spell' && e.v) floater(e.tgt, (e.spell === 'heal' ? '+' : '') + e.v, e.spell === 'heal' ? 'heal' : '');
+    else if (e.e === 'spell') { if (e.v && e.spell !== 'alchemy') floater(e.tgt, (e.spell === 'heal' ? '+' : '') + e.v, e.spell === 'heal' ? 'heal' : ''); else floater(e.tgt, e.ok ? e.n : 'resisted', e.ok ? 'heal' : 'miss'); }
+    else if (e.e === 'decoy') floater(e.unit, 'a doll', 'miss');
+    else if (e.e === 'parry') floater(e.unit, 'parried', 'miss');
+    else if (e.e === 'pinned') floater(e.unit, 'pinned', 'miss');
+    else if (e.e === 'rune' || e.e === 'foresee') floater(e.unit, e.e === 'rune' ? 'Rune Ward' : 'Foresight', 'heal');
     else if (e.e === 'poison') floater(e.unit, e.v, '');
     else if (e.e === 'skill') floater(e.unit, e.n, 'heal');
     if (e.e === 'np' || e.e === 'clash' || e.e === 'turn') document.querySelectorAll('#tLane .tok.charging').forEach(x => x.classList.remove('charging'));
@@ -283,17 +303,18 @@
       <div class="grp" id="tTgtG"><h3>TARGET</h3><div class="bts" id="tTgt"></div></div>
       <div class="grp"><h3>SERVANT SKILL <span class="dim">— optional, one</span></h3><div class="bts" id="tSkills">${u.sk.map(k => btn('data-s', k, SK[k].n, '', '')).join('') || '<span class="dim">No skills</span>'}</div><div class="hint" id="tSkInfo"></div></div>
       <div class="grp" id="tAbG"><h3>CLASS ABILITY <span class="dim" id="tAbSt"></span></h3><div class="bts" id="tAb"></div><div class="hint" id="tAbInfo"></div></div>
+      <div class="grp"><h3>MAGECRAFT <span class="dim">— cast at once, one a turn</span></h3><div class="bts" id="tSpells">${m.magic.map(k => btn('data-sp', k, SPELLS[k].n, `mana ${SPELLS[k].mp}`, SPELLS[k].info)).join('') || '<span class="dim">No magecraft learned</span>'}</div><div class="hint" id="tSpInfo"></div></div>
       <div class="grp"><h3>MASTER ACTION <span class="dim">— optional, one</span> <span class="seals" id="tSeals"></span></h3><div class="bts" id="tMaster">
-        ${m.magic.map(k => btn('data-m', 'spell:' + k, MAGIC[k].n, `mana ${MAGIC[k].mp}`, SPELL[k] || MAGIC[k].info)).join('')}
         ${m.kill ? btn('data-m', 'kill:' + m.kill.k, T.KILL[m.kill.k].n, '', T.KILL[m.kill.k].info, 'kill') : ''}
         ${Object.entries(T.SEALS).map(([k, s]) => btn('data-m', 'seal:' + k, s.n, 'Command Seal', s.info, 'seal')).join('')}</div></div>
       <div class="tsum" id="tSum"></div>
       <div class="row" style="justify-content:flex-end"><button class="go tgo" id="tGo">End the turn</button></div>`;
     $('tCards').onclick = $('tMoves').onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.disabled) return; pick.cmd = pick.cmd === b.dataset.c ? undefined : b.dataset.c; draw(); };
     $('tSkills').onclick = e => { const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; pick.skill = pick.skill === b.dataset.s ? undefined : b.dataset.s; draw(); };
+    $('tSpells').onclick = e => { const b = e.target.closest('[data-sp]'); if (!b || b.disabled) return; castNow(b.dataset.sp); };
     $('tMaster').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return;
       const [k, v] = b.dataset.m.split(':'), same = pick.master && (k === 'kill' ? pick.master.k === 'kill' : (pick.master.spell || pick.master.seal) === v);
-      pick.master = same ? undefined : k === 'spell' ? { k, spell: v } : k === 'kill' ? { k } : { k, seal: v };
+      pick.master = same ? undefined : k === 'kill' ? { k } : { k, seal: v };
       if (pick.cmd === 'np' && !npReady()) pick.cmd = undefined;
       draw(); };
     $('tTgt').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const [s] = b.dataset.t.split(':'); FOE = s; pick.tgt = s; draw(); };
@@ -331,13 +352,20 @@
           + (A.k === 'ego' && pick.ab ? ['quick', 'arts', 'buster'].filter(c => c !== pick.cmd).map(c => `<button class="btn" data-alt="${c}" aria-pressed="${pick.alt === c}" ${lock ? 'disabled' : ''}>2nd: ${esc(CMD[c][0])}</button>`).join('') : '')
           : `<span class="dim">${esc(A.n)} — ${A.ok ? 'ready' : esc(A.why)}</span>`;
         $('tAbInfo').textContent = A.info + (A.act && pick.ab && !T.BEATS[pick.cmd] ? ' — choose Quick, Arts or Buster to go with it.' : '') + (A.k === 'shadow' && pc != null ? ` (your agility and luck against theirs: ${pc}%)` : ''); } }
-    document.querySelectorAll('#tMaster [data-m]').forEach(b => { const [k, v] = b.dataset.m.split(':'), x = (k === 'spell' ? o.magic : k === 'kill' ? [o.kill || {}].map(y => ({ ...y, k: v })) : o.seals).find(y => y.k === v) || {};
+    // magecraft: cast at once (the level makes it stronger; once-a-battle spells and face-to-face ones say so)
+    { const cp = !!MODE.live && MODE.castSent === st.t;
+      document.querySelectorAll('#tSpells [data-sp]').forEach(b => { const x = o.magic.find(y => y.k === b.dataset.sp) || {}, S = SPELLS[b.dataset.sp];
+        b.disabled = lock || cp || !x.ok;
+        b.innerHTML = `${esc(S.n)}<small>${x.ok ? `mana ${x.mp} · lv ${x.lv}` : esc(cp ? 'casting…' : x.why || 'You are down')}</small>`;
+        b.onmouseenter = b.onfocus = () => { $('tSpInfo').textContent = `${S.n} (level ${x.lv || 1}): ${S.info}`; }; });
+      const pas = Object.entries(m.pas || {}).map(([k, lv]) => `${T.PASSIVE[k].n} ${lv}: ${T.PASSIVE[k].info}`);
+      if (!$('tSpInfo').textContent) $('tSpInfo').textContent = pas.length ? 'Always on — ' + pas.join(' · ') : 'Point at a spell to read it.'; }
+    document.querySelectorAll('#tMaster [data-m]').forEach(b => { const [k, v] = b.dataset.m.split(':'), x = (k === 'kill' ? [o.kill || {}].map(y => ({ ...y, k: v })) : o.seals).find(y => y.k === v) || {};
       b.disabled = lock || !x.ok; b.setAttribute('aria-pressed', !!pick.master && (k === 'kill' ? pick.master.k === 'kill' : (pick.master.spell || pick.master.seal) === v));
-      if (k === 'spell') b.querySelector('small').textContent = x.ok ? `mana ${x.mp}` : (x.why || 'You are down');
       if (k === 'kill') b.querySelector('small').textContent = x.ok ? `${Math.round(((x.chance || {})[FOE] || 0) * 100)}% to get through` : (x.why || 'You are down'); });
     $('tSeals').innerHTML = [0, 1, 2].map(i => `<i class="${i < m.seals ? '' : 'used'}"></i>`).join('');
     const parts = [pick.cmd ? CMD[pick.cmd][0] + (pick.ab && o.ab && T.BEATS[pick.cmd] ? ' + ' + o.ab.n + (pick.alt ? ' (or ' + CMD[pick.alt][0] + ')' : '') : '') : null,
-      pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.spell ? MAGIC[pick.master.spell].n : pick.master.k === 'kill' ? (o.kill ? o.kill.n : '') : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
+      pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.k === 'kill' ? (o.kill ? o.kill.n : '') : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
     const foeIn = MODE.live && MODE.rec && (MODE.rec.chosen || []).some(x => x !== ME);
     $('tSum').innerHTML = playing ? '<span class="dim">The turn is playing out…</span>' : early ? '<span class="dim">The battle is about to begin…</span>'
       : sent ? `<b>Your choice is in.</b> <span class="dim">${foeIn ? 'The other side has chosen too — resolving…' : 'Waiting for the other master…'}</span>`
@@ -450,7 +478,13 @@
       case 'bound': line(`${esc(n)} is bound and cannot act.`, 'dim'); break;
       case 'seal': line(e.seal === 'evade' ? `<span class="np">Command Seal — ${esc(n)} is pulled out of the way through space.</span> <span class="dim">Seals left: ${e.left}</span>`
         : `<span class="np">Command Seal 「${esc(e.n)}」 → ${esc(n)}</span> <span class="dim">Seals left: ${e.left}</span>`); break;
-      case 'spell': line(`${mine(e.unit) ? 'Your' : esc(cap(foeMs(U(e.unit).side))) + '’s'} ${esc(e.n)}${e.tgt && e.tgt !== e.unit ? ' → ' + esc(N(e.tgt)) : ''}${e.v ? ' (' + e.v + ')' : ''}${e.ok ? '' : ' — <span class="bad">resisted</span>'}`, 'dim'); break;
+      case 'spell': line(`${mine(e.unit) ? 'Your' : esc(cap(foeMs(U(e.unit).side))) + '’s'} ${esc(e.n)}${e.tgt && e.tgt !== e.unit ? ' → ' + esc(N(e.tgt)) : ''}${e.v ? ' (' + (e.spell === 'alchemy' ? 'mana +' : '') + e.v + ')' : ''}${e.gone && e.gone.length ? ' — strips ' + e.gone.map(k => (BUFFN[k] || [k])[0]).join(', ') : ''}${e.ok ? '' : ' — <span class="bad">resisted</span>'}`, 'dim'); break;
+      case 'decoy': line(`<span class="${mine(e.unit) ? 'good' : 'bad'}">The attack on ${esc(N(e.unit))} strikes a doll — Puppet Decoy.</span>`); break;
+      case 'parry': line(`<span class="${mine(e.unit) ? 'good' : 'bad'}">${esc(NC(e.unit))} ${e.unit === ms(ME).uid ? 'parry' : 'parries'} the blow — Swordsmanship.</span>`); break;
+      case 'pinned': line(`${esc(n)} cannot move — its shadow is pinned by Black Keys.`, tone(e.unit) === 'good' ? 'bad' : 'good'); break;
+      case 'rune': line(`A rune flares — the blow on ${esc(N(e.unit))} is softened.`, 'dim'); break;
+      case 'foresee': line(`Foresight — ${esc(n)} saw the clash coming: a draw.`, 'dim'); break;
+      case 'confused': line(`${esc(n)} hesitates under a Suggestion and plays ${esc(CMD[e.card][0])} instead.`, 'dim'); break;
       case 'skill': line(`${esc(n)} uses 「${esc(e.n)}」${e.tgt && e.tgt !== e.unit ? ' → ' + esc(t) : ''}`, 'dim'); break;
       case 'resist': line(`${esc(n)} resists 「${esc(e.what)}」.`, 'dim'); break;
       case 'move': line(`${esc(n)} ${e.how === 'advance' ? 'closes in' : 'falls back'} — <b>${esc(DISTN[e.dist].toLowerCase())}</b>.`, 'dim'); break;
@@ -467,7 +501,9 @@
       case 'cover': line(`${esc(n)} notices the attack on its master and steps in.${e.p != null ? ` <span class="dim">(${Math.round(e.p * 100)}% chance to get through)</span>` : ''}`, 'dim'); break;
       case 'dodge': line(`${esc(n)} dodges${e.np ? ' the Noble Phantasm' : ''}.`, tone(e.unit)); break;
       case 'leak': { const u = U(e.unit);
-        if (e.side === ME) line(`<span class="good">That blow showed you something — intel on ${esc(svName(u))} ${e.now}%.</span>${e.cls ? ` You recognise its class: <b>${esc(CLSN[u.cls])}</b>.` : ''}${e.name ? ` You know who it is: <b>${esc(u.name)}</b>.` : ''}`);
+        if (e.side === ME && e.by === 'familiar') line(`<span class="good">Your familiar watches it — intel on ${esc(svName(u))} ${e.now}%.</span>${e.cls ? ` You recognise its class: <b>${esc(CLSN[u.cls])}</b>.` : ''}${e.name ? ` You know who it is: <b>${esc(u.name)}</b>.` : ''}`);
+        else if (e.by === 'familiar') { if (u.side === ME) line('<span class="bad">A familiar is watching your servant.</span>'); }
+        else if (e.side === ME) line(`<span class="good">That blow showed you something — intel on ${esc(svName(u))} ${e.now}%.</span>${e.cls ? ` You recognise its class: <b>${esc(CLSN[u.cls])}</b>.` : ''}${e.name ? ` You know who it is: <b>${esc(u.name)}</b>.` : ''}`);
         else if (u.side === ME) line(`<span class="bad">That blow showed too much — the enemy learns more about ${esc(u.name)}.</span>`); break; }
       case 'reveal': { const u = U(e.unit); if (e.side === ME) line(`<span class="np">True name revealed — ${esc(u.name)}.</span>`); else if (u.side === ME) line(`<span class="bad">The enemy now knows who ${esc(u.name)} is.</span>`); break; }
       case 'np_fail': line(`${esc(n)}’s gauge is not full — it hesitates.`, 'dim'); break;
@@ -489,7 +525,7 @@
       case 'master_down': line(`<span class="bad">${esc(n)} ${e.unit === ms(ME).uid ? 'fall' : 'falls'}. The mana supply is cut.</span>`); break;
       case 'fade': line(`<span class="bad">Out of mana — ${esc(n)} comes apart.</span>`); break;
       case 'sacrifice': line(`<span class="np">${esc(n)} gives everything.</span>`); break;
-      case 'end': { const won = e.team != null ? e.team === myTeam() : e.winner === ME; line(`<span class="np">— Battle over: ${e.timeout ? 'no winner, twelve turns passed' : won ? 'victory' : e.winner || e.team != null ? 'defeat' : 'no winner'} —</span>`); break; }
+      case 'end': { const won = e.team != null ? e.team === myTeam() : e.winner === ME; line(`<span class="np">— Battle over: ${e.timeout ? 'no winner, ${st.maxTurns} turns passed' : won ? 'victory' : e.winner || e.team != null ? 'defeat' : 'no winner'} —</span>`); break; }
     }
   }
 

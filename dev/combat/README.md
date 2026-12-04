@@ -154,3 +154,12 @@ node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server'
   played) · Saber Riposte and Ruler Judgment (a lost clash becomes a draw; Ruler also halves the first Noble Phantasm against it)
   · Lancer Hold the line (strikes first at an enemy that advances or retreats) · Avenger Revenge (returns 30% of a hit) · Moon
   Cancer Moon drain (steals 15% gauge) · Berserker Frenzy (wins drawn clashes, cannot guard or step back).
+- **Magecraft** (`SPELLS` · `PASSIVE` in `public/combat/turn.js`; `ART_SP` · `ART_PAS` in `public/index.html`): every art learned in
+  life is its own battle spell — Element → Gandr · Jewel → Jewel Barrage (once) · Rune → Rune Ward · Enhancement → Reinforcement ·
+  Barrier → Bounded Field (also makes attacks on the master less likely) · Healing · Mind → Suggestion (random card) · Curse ·
+  Alchemy → Transmutation · Familiar → Familiar Scout (intel) · Necromancy → Life Drain · Puppet → Puppet Decoy · Astrology →
+  Foresight · Baptism → Baptism Rite · Black Keys → Shadow Pin · Charm eye → Charm Gaze · Latent eye → Mystic Eyes (once) ·
+  Bajiquan (once, face to face). A master carries the 5 strongest. A spell is **cast at once** while choosing (`CombatTurn.cast`,
+  the room's `bt_cast`), one a turn, apart from the master action (Command Seal or master art). Arts that work by themselves:
+  Executor body arts (master takes less), Hidden weapons (master art gets through more), Swordsmanship (parries the first blow),
+  Regeneration (master heals), Exorcism (more against an Avenger).

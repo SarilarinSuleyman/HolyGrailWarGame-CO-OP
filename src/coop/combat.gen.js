@@ -398,7 +398,7 @@ const G = {};
   // BAL-END
   // C12: the same idea for the turn core (dev/combat/turn_balance.js --tune): a servant's HP and attack in turn battles
   // TBAL-BEGIN
-  const TBAL = { achilles: 0.925, alexander: 1.164, altera: 0.866, amakusa: 0.968, andersen: 1.294, angra: 0.988, arash: 1.197, arjuna: 0.959, artoria: 0.865, asclepius: 0.925, asterios: 1.115, astolfo: 1.078, atalanta: 1.220, avicebron: 1.078, baobhan: 0.822, barghest: 0.930, bb: 0.874, bedivere: 0.914, beowulf: 1.127, boudica: 1.133, brynhild: 1.064, caenis: 0.862, charlemagne: 0.905, chiron: 0.763, circe: 1.025, constantine: 1.230, cuchulainn: 1.061, cursedarm: 1.051, dantes: 1.006, darius: 1.053, davinci: 1.061, diarmuid: 1.035, drake: 1.164, elizabeth: 1.401, emiya: 1.258, emiya_alter: 1.436, enkidu: 1.178, ereshkigal: 1.090, fionn: 1.021, frankenstein: 1.600, gawain: 0.914, georgios: 1.130, gilgamesh: 1.021, gilles: 1.077, habetrot: 1.092, hector: 1.057, heracles: 0.659, hessian: 0.824, hijikata: 1.250, hippolyta: 0.888, holmes: 1.059, hundred: 0.946, huyan: 1.036, ibaraki: 1.245, ivan: 1.094, jack: 0.991, jalter: 0.755, jingke: 1.030, kagekiyo: 1.179, kagetora: 1.135, kama: 1.136, karna: 0.878, kinghassan: 1.112, kojiro: 0.938, kriemhild: 1.122, lancelot: 0.903, lanling: 0.981, leonidas: 1.419, lilith: 1.116, lishuwen: 0.992, lubu: 1.010, medb: 1.304, medea: 0.906, medusa: 0.950, meltryllis: 1.020, melusine: 1.077, mordred: 0.878, mozart: 0.984, muramasa: 1.171, musashi: 1.021, nameless: 1.051, napoleon: 1.037, nero: 1.077, nitocris: 0.869, nobunaga: 1.118, odysseus: 1.286, okita: 0.945, orion: 1.072, ozymandias: 1.091, paracelsus: 0.917, passionlip: 1.016, penthesilea: 1.094, percival: 1.010, prelati: 1.041, ptolemaios: 1.042, qinliangyu: 1.131, qinshihuang: 0.923, quetzalcoatl: 0.885, quixote: 1.068, raikou: 1.134, rama: 0.785, richard: 0.763, robin: 1.221, romulus: 0.948, salieri: 0.846, sanson: 1.168, sanzang: 0.898, scathach: 0.865, semiramis: 1.291, serenity: 0.889, shakespeare: 1.110, sheba: 1.174, shingen: 1.081, shuten: 0.938, siegfried: 0.923, sigurd: 0.834, solomon: 1.361, spartacus: 1.226, superorion: 1.041, suzuka: 0.972, tamamo: 0.937, tamamocat: 0.960, teach: 1.301, tesla: 1.252, tomoe: 1.083, tristan: 0.946, ushiwaka: 1.042, vlad: 1.528, yuyoku: 1.460 };
+  const TBAL = { achilles: 0.913, alexander: 1.153, altera: 0.901, amakusa: 0.919, andersen: 1.265, angra: 0.983, arash: 1.291, arjuna: 0.892, artoria: 0.862, asclepius: 0.925, asterios: 1.132, astolfo: 1.101, atalanta: 1.238, avicebron: 1.155, baobhan: 0.810, barghest: 0.968, bb: 0.863, bedivere: 0.911, beowulf: 1.117, boudica: 1.135, brynhild: 0.978, caenis: 0.906, caligula: 0.949, charlemagne: 0.902, chiron: 0.749, circe: 1.065, constantine: 1.306, cuchulainn: 1.098, cursedarm: 1.026, dantes: 0.942, darius: 1.127, diarmuid: 1.015, drake: 1.195, elizabeth: 1.506, emiya: 1.271, emiya_alter: 1.450, enkidu: 1.214, ereshkigal: 1.101, fionn: 1.011, frankenstein: 1.600, gawain: 0.897, georgios: 1.125, gilgamesh: 1.032, gilles: 1.089, habetrot: 1.067, hector: 1.146, heracles: 0.689, hessian: 0.768, hijikata: 1.352, hippolyta: 0.853, holmes: 1.009, hundred: 0.990, huyan: 1.046, ibaraki: 1.251, ishtar: 0.946, ivan: 1.089, jack: 1.035, jalter: 0.755, jeanne: 0.959, jingke: 0.972, kagekiyo: 1.174, kagetora: 1.110, kama: 1.130, karna: 0.906, kinghassan: 1.193, kintoki: 0.968, kojiro: 0.930, kriemhild: 1.112, lancelot: 0.966, lanling: 0.953, leonidas: 1.388, lilith: 1.112, lishuwen: 0.974, lubu: 1.067, medb: 1.274, medea: 0.898, medusa: 0.970, meltryllis: 0.985, melusine: 1.104, merlin: 1.046, mordred: 0.914, muramasa: 1.213, musashi: 1.083, napoleon: 1.047, nero: 1.037, nitocris: 0.882, nobunaga: 1.096, odysseus: 1.330, okita: 0.936, orion: 1.161, ozymandias: 1.056, paracelsus: 0.959, passionlip: 1.011, penthesilea: 1.078, prelati: 1.032, ptolemaios: 1.084, qinliangyu: 1.160, qinshihuang: 0.915, quetzalcoatl: 0.899, quixote: 1.143, raikou: 1.070, rama: 0.778, richard: 0.771, robin: 1.192, romulus: 0.988, salieri: 0.826, sanson: 1.133, sanzang: 0.911, scathach: 0.897, semiramis: 1.267, serenity: 0.962, shakespeare: 1.145, sheba: 1.182, shingen: 1.092, shuten: 0.888, siegfried: 0.971, sigurd: 0.885, solomon: 1.411, spartacus: 1.251, superorion: 1.021, suzuka: 1.047, tamamo: 0.956, tamamocat: 0.973, teach: 1.321, tesla: 1.222, tomoe: 1.117, tristan: 0.946, ushiwaka: 0.962, vlad: 1.453, yuyoku: 1.311 };
   // TBAL-END
   return { SKILLS, PASSIVES, K, BAL, TBAL };
 });
@@ -1174,7 +1174,7 @@ const G = {};
   const HER = NODE ? require('./heroes.js') : root.CombatHeroes;
   const KIT = NODE ? require('./kits.js') : root.CombatKits;
   const CORE = NODE ? require('./core.js') : root.CombatCore;   // shared tables: ranks, classes, magecraft, NP scales, terrain
-  const { RV, CLS, MAGIC, NP_KIND, TERRAIN } = CORE;
+  const { RV, CLS, NP_KIND, TERRAIN } = CORE;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const RANGES = ['close', 'mid', 'far'];
   const MAX_TURNS = 12, RAID_TURNS = 15;   // a raid on another master's hideout lasts longer than a chance meeting
@@ -1209,6 +1209,41 @@ const G = {};
     gun: { n: 'Fire the gun', cd: 2, uses: 2, info: "A mage-killer's gun at the enemy master · twice a battle", agi: 3.4, hit: 8 },
     exorcism: { n: "Exorcist's blade", cd: 3, info: "An exorcist's talisman blade at the enemy master", agi: 3, hit: 6 },
   };
+  // The master's magecraft in turns: every art learned in life is its own spell (index.html ART_SP), at most MAX_SPELLS of them.
+  // A spell is cast at once while the side chooses (cast), one a turn; the AI casts it as its master action. tg: foe (the enemy servant) ·
+  // own (my servant) · me (the master). once: one use a battle. close: only face to face. Levels 1–4 make it stronger
+  const MAX_SPELLS = 5;
+  const SPELLS = {
+    gandr: { n: 'Gandr', mp: 10, cd: 2, tg: 'foe', info: 'A cursed bullet: 10–19 damage to the enemy servant, its defence down for 2 turns' },
+    jewel: { n: 'Jewel Barrage', mp: 8, cd: 0, once: 1, tg: 'foe', info: 'Once a battle: the stored jewels burst on the enemy servant for 34–61 damage' },
+    rune: { n: 'Rune Ward', mp: 12, cd: 3, tg: 'own', info: 'The next hit on your servant (within 3 turns) loses 40–70% of its damage' },
+    reinforce: { n: 'Reinforcement', mp: 14, cd: 3, tg: 'own', info: 'Your servant: attack +15–24% and defence +10–13% for 3 turns' },
+    ward: { n: 'Bounded Field', mp: 14, cd: 3, tg: 'me', info: 'You: a 28–52 shield; attacks on you get through 10–25 points less often for 2 turns' },
+    heal: { n: 'Healing', mp: 18, cd: 3, tg: 'own', info: 'Heals your servant for 32–56' },
+    suggest: { n: 'Suggestion', mp: 16, cd: 3, tg: 'foe', info: '25–49%: the enemy servant plays a random card this turn (Magic Resistance resists)' },
+    curse: { n: 'Curse', mp: 14, cd: 3, tg: 'foe', info: 'The enemy servant loses 6–12 HP at the end of each turn, for 3 turns' },
+    alchemy: { n: 'Transmutation', mp: 12, cd: 3, tg: 'own', info: "Clears your servant's ailments and gives it 12–24 mana" },
+    familiar: { n: 'Familiar Scout', mp: 8, cd: 3, tg: 'foe', info: 'Your familiar watches the enemy servant: intel +15–30' },
+    necro: { n: 'Life Drain', mp: 18, cd: 3, tg: 'foe', info: 'Takes 9–18 HP from the enemy servant and gives it to yours' },
+    puppet: { n: 'Puppet Decoy', mp: 14, cd: 4, tg: 'me', info: 'The next attack on you strikes a doll instead' },
+    astro: { n: 'Foresight', mp: 12, cd: 3, tg: 'own', info: 'This turn, a clash your servant loses is a draw instead' },
+    baptism: { n: 'Baptism Rite', mp: 14, cd: 3, tg: 'foe', info: 'Strips 1–2 boosts from the enemy servant; burns an Avenger for 12–24' },
+    pin: { n: 'Shadow Pin', mp: 8, cd: 3, tg: 'foe', info: 'Black Keys pin its shadow: the enemy servant cannot advance, retreat or escape this turn' },
+    charm: { n: 'Charm Gaze', mp: 16, cd: 3, tg: 'foe', info: '25–46%: the enemy servant cannot act this turn (Magic Resistance resists)' },
+    bindM: { n: 'Binding Spell', mp: 22, cd: 4, tg: 'foe', info: '25–46%: the enemy servant cannot act this turn (Magic Resistance resists)' },
+    eye: { n: 'Mystic Eyes', mp: 10, cd: 0, once: 1, tg: 'foe', info: "Once a battle: the enemy servant's agility drops a rank for 2 turns" },
+    bajiquan: { n: 'Bajiquan', mp: 0, cd: 0, once: 1, close: 1, tg: 'foe', info: 'Once a battle, face to face: you strike the enemy servant yourself for 13–28' },
+  };
+  // Arts that work by themselves (levels 1–4)
+  const PASSIVE = {
+    agent: { n: 'Executor body arts', info: 'Damage you take is 25–50% lower' },
+    anshou: { n: 'Hidden weapons', info: 'Your attacks on the enemy master get through 5–15 points more often' },
+    sword: { n: 'Swordsmanship', info: 'The first blow that would reach you is parried' },
+    regen: { n: 'Regeneration', info: 'You heal 4–7 HP at the end of each turn' },
+    exorcism: { n: 'Exorcism', info: 'Your servant deals 10% more to an Avenger' },
+  };
+  const BOOSTS = ['atk', 'def', 'eva', 'evaR', 'all', 'shield', 'npUp', 'crit', 'spd', 'regen', 'acc', 'npFast'];
+  const AILMENTS = ['weaken', 'weakenAtk', 'poison', 'noheal', 'blind', 'stun', 'confuse', 'pin', 'agiDown', 'expose'];
   // Servant skills that notice an attack on the master
   const SENSE = ['instinct', 'eyeTrue', 'eyeFalse', 'clairvoyance', 'revelation'];
   const SCALE = { unit: 1, army: 1.15, fort: 1.3, world: 1.5 };
@@ -1250,9 +1285,10 @@ const G = {};
       const team = sd.team || sd.id, m = sd.master || {}, circ = clamp(m.circuits == null ? 50 : m.circuits, 0, 100), body = clamp(m.body | 0, 0, 4);
       const side = { id: sd.id, team, human: !!sd.human, relic: !!(sd.relic || m.relic), know: { ...(sd.know || {}) }, breach: 0, leaks: 0 };
       st.sides.push(side);
-      const lv = m.magicLv || {}, magic = (m.magic || []).filter(k => MAGIC[k]).slice(0, 3);
+      const lv = m.magicLv || {}, magic = [...new Set(m.magic || [])].filter(k => SPELLS[k]).slice(0, MAX_SPELLS);
+      const pas = Object.fromEntries(Object.entries(m.pas && typeof m.pas === 'object' ? m.pas : {}).filter(([k]) => PASSIVE[k]).map(([k, v]) => [k, clamp(v | 0 || 1, 1, 4)]));
       const mu = { uid: sd.id + ':m', side: sd.id, team, type: 'ms', name: m.name || 'Master', hpMax: 60 + circ * 0.4 + body * 10, mpMax: 60 + circ * 0.8, mpReg: 6 + circ / 10,
-        magic, lv: Object.fromEntries(magic.map(k => [k, clamp(lv[k] | 0 || 1, 1, 4)])), seals: clamp(m.seals == null ? 3 : m.seals, 0, 3), cds: {}, shield: 0, alive: true,
+        magic, lv: Object.fromEntries(magic.map(k => [k, clamp(lv[k] | 0 || 1, 1, 4)])), seals: clamp(m.seals == null ? 3 : m.seals, 0, 3), cds: {}, shield: 0, alive: true, pas, used: {}, castT: 0, decoy: 0, veil: null, parry: pas.sword ? 1 : 0,
         kill: m.kill && KILL[m.kill.k] ? { k: m.kill.k, lv: clamp(m.kill.lv | 0 || 1, 1, 3), used: 0 } : null };
       mu.hpMax = Math.round(mu.hpMax); mu.hp = m.hpPct != null ? clamp(Math.round(mu.hpMax * m.hpPct / 100), 1, mu.hpMax) : mu.hpMax; mu.mp = Math.round(mu.mpMax);
       st.units.push(mu);
@@ -1299,12 +1335,13 @@ const G = {};
     let def = bsum(u, 'def') + bsum(u, 'all') * 0.6 - bsum(u, 'weaken') - bsum(u, 'expose');
     if (inWs) def += 0.15;
     if (u.cls === 'judge') def += 0.1;   // a Ruler's authority
-    const spd = u.P.agi + (bsum(u, 'spd') + bsum(u, 'all') * 0.5) * 3 - (u.cls === 'berserk' ? 0.3 : 0) + (u.cls === 'rider' ? 1 : 0);   // Riding
+    const spd = agiOf(u) + (bsum(u, 'spd') + bsum(u, 'all') * 0.5) * 3 - (u.cls === 'berserk' ? 0.3 : 0) + (u.cls === 'rider' ? 1 : 0);   // Riding
     // class traits in turns: an Assassin is hard to pin down (Presence Concealment), a Rider on its mount a little
     const eva = bsum(u, 'eva') - bsum(u, 'blind') + (u.cls === 'shadow' ? 0.12 : u.cls === 'rider' ? 0.06 : 0);
     return { atk: Math.max(0.2, atk) * lowSm * u.bal, def: clamp(def, -0.6, 0.85), spd, eva, crit: bsum(u, 'crit'), low: lowSm };
   }
 
+  const agiOf = u => u.P.agi - bsum(u, 'agiDown');   // Mystic Eyes slow it
   // ---- Class abilities · attacks on a master
   const isCard = c => !!CARD[c];
   const abReady = (st, u) => !!ABIL[u.cls] && st.t >= (u.ab || 0);
@@ -1312,15 +1349,17 @@ const G = {};
   // How likely an attack on side d's master gets through: the attacker's agility against the guarding servant's (10 points a rank),
   // luck moves it a little (5 points a rank); a servant that senses danger (Instinct · Mind's Eye · Clairvoyance · Revelation),
   // an Archer's eyes and a Ruler's insight notice more. Always 20–80 %; with no servant able to step in, 80 %
-  function reachMaster(st, agi, luck, d) {
+  function reachMaster(st, agi, luck, d, bonus = 0) {
     const x = servantOf(st, d), m = masterOf(st, d); if (!live(m)) return 0;
-    if (!live(x) || hasB(x, 'stun')) return 0.8;
-    let p = 0.5 + (agi - x.P.agi) * 0.1 + (luck - x.P.luck) * 0.05;
+    const veil = m.veil && m.veil.t >= st.t ? m.veil.v : 0;   // Bounded Field
+    if (!live(x) || hasB(x, 'stun')) return Math.round(clamp(0.8 - veil, 0.2, 0.8) * 100) / 100;
+    let p = 0.5 + (agi - agiOf(x)) * 0.1 + (luck - x.P.luck) * 0.05 + bonus - veil;
     if (x.sk.some(k => SENSE.includes(k))) p -= 0.1;
     if (x.cls === 'bow' || x.cls === 'judge') p -= 0.1;
     return Math.round(clamp(p, 0.2, 0.8) * 100) / 100;
   }
   const killAgi = k => KILL[k.k].agi + (k.lv - 1) * 0.5;
+  const anshou = m => m.pas && m.pas.anshou ? 0.05 + (m.pas.anshou - 1) / 30 : 0;   // Hidden weapons: 5–15 points
   const spellCost = (u, M) => Math.round(M.mp * (u && u.cls === 'caster' ? 0.7 : 1));   // Caster: Territory Creation makes magecraft cheaper
 
   // ---- Choosing
@@ -1349,10 +1388,12 @@ const G = {};
     for (const id2 of u.sk) { const S = KIT.SKILLS[id2], cd = (u.cds[id2] || 0) - st.t;
       out.skills.push({ k: id2, n: S.n, info: S.info, sm: S.sm, ok: cd <= 0 && u.sm >= S.sm && !stun, why: cd > 0 ? `Ready in ${cd} turn${cd > 1 ? 's' : ''}` : u.sm < S.sm ? `Servant mana ${Math.floor(u.sm)} / ${S.sm}` : stun ? 'Bound' : '' }); }
     if (live(m)) {
-      for (const k of m.magic) { const M = MAGIC[k], cd = (m.cds[k] || 0) - st.t, cost = spellCost(u, M);
-        out.magic.push({ k, n: M.n, info: M.info, mp: cost, lv: m.lv[k], ok: cd <= 0 && m.mp >= cost, why: cd > 0 ? `Ready in ${cd} turn${cd > 1 ? 's' : ''}` : m.mp < cost ? `Mana ${Math.floor(m.mp)} / ${cost}` : '' }); }
+      for (const k of m.magic) { const M = SPELLS[k], cd = (m.cds[k] || 0) - st.t, cost = spellCost(u, M);
+        const why = m.castT === st.t ? 'One spell a turn' : M.once && m.used[k] ? 'Used in this battle' : cd > 0 ? `Ready in ${cd} turn${cd > 1 ? 's' : ''}` : m.mp < cost ? `Mana ${Math.floor(m.mp)} / ${cost}`
+          : M.tg === 'foe' && !out.targets.length ? 'No enemy servant' : M.close && !out.targets.some(t => distOf(st, id, t) === 'close') ? 'Only face to face' : '';
+        out.magic.push({ k, n: M.n, info: M.info, mp: cost, lv: m.lv[k], tg: M.tg, ok: !why, why }); }
       if (m.kill) { const K = KILL[m.kill.k], cd = (m.cds.kill || 0) - st.t, out2 = K.uses && m.kill.used >= K.uses;
-        const chance = Object.fromEntries(out.targets.filter(t => live(masterOf(st, t))).map(t => [t, reachMaster(st, killAgi(m.kill), 3, t)]));
+        const chance = Object.fromEntries(out.targets.filter(t => live(masterOf(st, t))).map(t => [t, reachMaster(st, killAgi(m.kill), 3, t, anshou(m))]));
         out.kill = { k: m.kill.k, n: K.n, info: K.info, lv: m.kill.lv, chance, ok: !out2 && cd <= 0 && Object.keys(chance).length > 0,
           why: out2 ? 'Used up in this battle' : cd > 0 ? `Ready in ${cd} turn${cd > 1 ? 's' : ''}` : Object.keys(chance).length ? '' : 'No master within reach' }; }
       for (const k of Object.keys(SEALS)) { const no = k === 'escape' && st.noEscape; out.seals.push({ k, n: SEALS[k].n, info: SEALS[k].info, ok: m.seals > 0 && !no, why: no ? 'There is no retreat from this battle' : m.seals > 0 ? '' : 'No Command Seals left' }); }
@@ -1423,16 +1464,32 @@ const G = {};
     if (s) out.skill = s;
     // the master
     if (live(m)) {
-      const sp = o.magic.filter(x => x.ok).map(x => x.k);
-      if (hpP < 0.45 && sp.includes('heal')) out.master = { k: 'spell', spell: 'heal' };
+      const sp = aiSpell(st, id, o, out, t, d, hpP);
+      if (sp === 'heal' || sp === 'necro' && hpP < 0.45) out.master = { k: 'spell', spell: sp };
       else if (o.kill && o.kill.ok && (o.kill.chance[tgt] || 0) >= 0.3 && rnd(st) < 0.6) out.master = { k: 'kill' };
-      else if (out.cmd === 'np' && sp.includes('reinforce')) out.master = { k: 'spell', spell: 'reinforce' };
-      else if (t && t.gauge >= 100 && sp.includes('bindM') && rnd(st) < 0.5) out.master = { k: 'spell', spell: 'bindM' };
-      else if (sp.includes('gandr') && rnd(st) < 0.5) out.master = { k: 'spell', spell: 'gandr' };
-      else if (sp.includes('reinforce') && rnd(st) < 0.4) out.master = { k: 'spell', spell: 'reinforce' };
+      else if (sp) out.master = { k: 'spell', spell: sp };
       else if (m.seals > 1 && hpP < 0.25 && rnd(st) < 0.4) out.master = { k: 'seal', seal: 'endure' };
     }
     return out;
+  }
+  // which spell fits the moment (null: none); the master casts at most one a turn
+  function aiSpell(st, id, o, out, t, d, hpP) {
+    const sp = o.magic.filter(x => x.ok).map(x => x.k), has = k => sp.includes(k), r = () => rnd(st);
+    if (!sp.length) return null;
+    if (hpP < 0.45 && has('heal')) return 'heal';
+    if (hpP < 0.45 && has('necro')) return 'necro';
+    if (t && t.gauge >= 100 && has('rune')) return 'rune';
+    if (t && t.gauge >= 100 && (has('charm') || has('bindM')) && r() < 0.5) return has('charm') ? 'charm' : 'bindM';
+    if (out.cmd === 'np' && has('reinforce')) return 'reinforce';
+    if (has('bajiquan')) return 'bajiquan';
+    if (has('jewel') && t && t.hp / t.hpMax < 0.5) return 'jewel';
+    if (has('alchemy') && servantOf(st, id).buffs.some(b => AILMENTS.includes(b.k))) return 'alchemy';
+    if (has('baptism') && t && (t.cls === 'avenger' || t.buffs.filter(b => BOOSTS.includes(b.k)).length >= 2)) return 'baptism';
+    if (has('familiar') && t && (sideOf(st, id).know[t.side] || 0) < KNOW.name && r() < 0.5) return 'familiar';
+    if (has('pin') && t && !servantOf(st, id).ranged !== !t.ranged && r() < 0.4) return 'pin';
+    const pool = ['curse', 'gandr', 'suggest', 'astro', 'reinforce', 'eye', 'ward', 'puppet', 'necro'].filter(has);
+    if (pool.length && r() < 0.55) return pool[Math.floor(r() * pool.length)];
+    return null;
   }
   function aiTarget(st, id) {
     const fs = foeSides(st, id); if (!fs.length) return null;
@@ -1510,22 +1567,55 @@ const G = {};
     if (a.k === 'kill') {   // a master art at the enemy master (Black Keys · the gun · the exorcist's blade)
       const k = m.kill, K = k && KILL[k.k], d = P.tgt, tm = d && masterOf(st, d), x = d && servantOf(st, d); if (!K || !live(tm)) return;
       m.cds.kill = st.t + K.cd; k.used++;
-      const p = reachMaster(st, killAgi(k), 3, d), ok = rnd(st) < p;
+      const p = reachMaster(st, killAgi(k), 3, d, anshou(m)), ok = rnd(st) < p;
+      if (ok && tm.decoy) { tm.decoy = 0; emit(st, { e: 'kill', unit: m.uid, k: k.k, n: K.n, tgt: tm.uid, ok: 0, p, v: 0 }); emit(st, { e: 'decoy', unit: tm.uid, by: m.uid }); return; }   // Puppet Decoy
       const ev = { e: 'kill', unit: m.uid, k: k.k, n: K.n, tgt: tm.uid, ok: ok ? 1 : 0, p, v: 0, ...(!ok && live(x) ? { cover: x.uid } : {}) }; emit(st, ev);
       if (ok) ev.v = hurt(st, m, tm, K.hit + k.lv * 2, { raw: 1 });
       else if (live(x)) ev.v = hurt(st, null, x, 8 + k.lv * 4, { raw: 1 });   // its servant saw it coming and took the blow
       return;
     }
-    const M = MAGIC[a.spell], lv = m.lv[a.spell] || 1, cost = spellCost(u, M); if (!M || m.mp < cost) return;
-    // magecraft supports the servant; it does not decide the battle (C12 balance: a level adds a little, cooldowns of 2–4 turns)
-    m.mp -= cost; m.cds[a.spell] = st.t + clamp(Math.round(M.cd / 5), 2, 4);
-    const k = 0.85 + lv * 0.1;
-    if (a.spell === 'heal') { const v = Math.round(24 + lv * 8); u.hp = Math.min(u.hpMax, u.hp + v); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: u.uid, v, ok: 1 }); return; }
-    if (a.spell === 'reinforce') { buff(st, u, 'atk', 0.14 * k, 3, 'reinf'); buff(st, u, 'def', 0.1 * k, 3, 'reinfD'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: u.uid, ok: 1 }); return; }
-    if (a.spell === 'ward') { m.shield = Math.max(m.shield, Math.round(20 + lv * 8)); buff(st, u, 'def', 0.08 * k, 2, 'ward'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: m.uid, ok: 1 }); return; }
-    if (!live(t)) return;
-    if (a.spell === 'gandr') { const v = Math.round(6 + lv * 3); hurt(st, null, t, v, { raw: 1 }); buff(st, t, 'weaken', 0.08 * k, 2, 'gandr'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: t.uid, v, ok: 1 }); return; }
-    if (a.spell === 'bindM') { const p = clamp(0.25 + lv * 0.07 - t.mr * 0.06, 0.05, 0.55), ok = rnd(st) < p; if (ok) buff(st, t, 'stun', 1, 1, 'bind'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: t.uid, ok: ok ? 1 : 0 }); return; }
+    spell(st, id, a.spell, P.tgt);
+  }
+  // A spell takes effect at once (cast) or as the master's action of the AI. Returns false if it could not be cast
+  function spell(st, id, k, tgtSide) {
+    const m = masterOf(st, id), u = servantOf(st, id), M = SPELLS[k]; if (!M || !live(m) || !live(u)) return false;
+    const o = options(st, id), x = o.magic.find(y => y.k === k); if (!x || !x.ok) return false;
+    if (M.tg === 'foe') { const ts = M.close ? o.targets.filter(t2 => distOf(st, id, t2) === 'close') : o.targets; if (!ts.includes(tgtSide)) tgtSide = ts.includes(aiTarget(st, id)) ? aiTarget(st, id) : ts[0]; }
+    const t = M.tg === 'foe' ? servantOf(st, tgtSide) : null; if (M.tg === 'foe' && !live(t)) return false;
+    const lv = m.lv[k] || 1, cost = spellCost(u, M), f = 0.85 + lv * 0.1;
+    m.mp -= cost; m.castT = st.t; if (M.cd) m.cds[k] = st.t + M.cd; if (M.once) m.used[k] = 1;
+    const ev = { e: 'spell', unit: m.uid, spell: k, n: M.n, tgt: (t || (M.tg === 'me' ? m : u)).uid, ok: 1 }; emit(st, ev);
+    const chance = p => { const ok = rnd(st) < p; ev.ok = ok ? 1 : 0; ev.p = Math.round(p * 100) / 100; return ok; };
+    switch (k) {
+      case 'heal': ev.v = Math.round(24 + lv * 8); u.hp = Math.min(u.hpMax, u.hp + ev.v); break;
+      case 'reinforce': buff(st, u, 'atk', 0.14 * f, 3, 'reinf'); buff(st, u, 'def', 0.1 * f, 3, 'reinfD'); break;
+      case 'ward': m.shield = Math.max(m.shield, Math.round(20 + lv * 8)); m.veil = { t: st.t + 1, v: 0.05 + lv * 0.05 }; buff(st, u, 'def', 0.08 * f, 2, 'ward'); break;
+      case 'rune': buff(st, u, 'rune', 0.3 + lv * 0.1, 3, 'rune'); break;
+      case 'astro': buff(st, u, 'foresee', 1, 1, 'astro'); break;
+      case 'alchemy': { const n = u.buffs.filter(b => AILMENTS.includes(b.k)).length; u.buffs = u.buffs.filter(b => !AILMENTS.includes(b.k)); ev.v = 8 + lv * 4; ev.n2 = n; u.sm = clamp(u.sm + ev.v, 0, 100); break; }
+      case 'puppet': m.decoy = 1; break;
+      case 'gandr': ev.v = hurt(st, null, t, 7 + lv * 3, { raw: 1 }); buff(st, t, 'weaken', 0.08 * f, 2, 'gandr'); break;
+      case 'jewel': ev.v = hurt(st, null, t, 25 + lv * 9, { raw: 1 }); break;
+      case 'bajiquan': ev.v = hurt(st, m, t, 8 + lv * 5, { raw: 1 }); break;
+      case 'necro': { ev.v = hurt(st, null, t, 6 + lv * 3, { raw: 1 }); if (!hasB(u, 'noheal')) u.hp = Math.min(u.hpMax, u.hp + ev.v); ev.heal = ev.v; break; }
+      case 'curse': buff(st, t, 'poison', 4 + lv * 2, 3, 'curse'); break;
+      case 'suggest': if (chance(clamp(0.17 + lv * 0.08 - t.mr * 0.05, 0.05, 0.55))) buff(st, t, 'confuse', 1, 1, 'suggest'); break;
+      case 'charm': case 'bindM': if (chance(clamp(0.18 + lv * 0.07 - t.mr * 0.06, 0.05, 0.55))) buff(st, t, 'stun', 1, 1, 'bind'); break;
+      case 'pin': buff(st, t, 'pin', 1, 1, 'pin'); break;
+      case 'eye': buff(st, t, 'agiDown', 1, 2, 'eye'); break;
+      case 'familiar': { const sd = sideOf(st, id), before = sd.know[t.side] || 0, now = clamp(before + 10 + lv * 5, 0, 100); sd.know[t.side] = now;
+        emit(st, { e: 'leak', unit: t.uid, side: id, v: now - before, now, by: 'familiar', cls: before < KNOW.cls && now >= KNOW.cls ? 1 : 0, name: before < KNOW.name && now >= KNOW.name ? 1 : 0 }); break; }
+      case 'baptism': { const n = lv >= 3 ? 2 : 1, gone = [];
+        for (let i = 0; i < n; i++) { const b = t.buffs.find(y => BOOSTS.includes(y.k)); if (!b) break; gone.push(b.k); t.buffs = t.buffs.filter(y => y !== b); }
+        ev.gone = gone; if (t.cls === 'avenger') ev.v = hurt(st, null, t, 8 + lv * 4, { raw: 1 }); break; }
+    }
+    return true;
+  }
+  // A side casts a spell at once, while it chooses (the room server records it as an input [turn, 's', side, { spell, tgt }])
+  function cast(st, id, k, tgtSide) {
+    if (st.over || st.phase !== 'choose' || !sideOf(st, id)) return false;
+    st.ev = [];
+    return spell(st, id, k, tgtSide);
   }
 
   // ---- A servant skill
@@ -1585,11 +1675,12 @@ const G = {};
   // Distance between two sides: -1 closer, +1 farther
   function shift(st, u, other, dir) { const k = dk(u.side, other), i = RANGES.indexOf(st.dist[k] || 'mid'), j = clamp(i + dir, 0, 2); st.dist[k] = RANGES[j]; return RANGES[j]; }
   function move(st, u, P, as) {
+    if (hasB(u, 'pin')) { emit(st, { e: 'pinned', unit: u.uid }); return; }   // Shadow Pin
     if (as && P.ab && ABIL[u.cls] && ABIL[u.cls].act) abUse(st, u);   // Charge · Parting shot
     const cmd = as || P.cmd;
     const tgts = foeSides(st, u.side).map(s => s.id);
     if (cmd === 'escape') {
-      const p = clamp(0.35 + (u.P.agi - 3) * 0.1 + u.P.luck * 0.04, 0.15, 0.85);
+      const p = clamp(0.35 + (agiOf(u) - 3) * 0.1 + u.P.luck * 0.04, 0.15, 0.85);
       if (rnd(st) < p) { u.gone = true; emit(st, { e: 'escape', unit: u.uid, how: 'run' }); checkOver(st); } else emit(st, { e: 'escape_fail', unit: u.uid });
       return;
     }
@@ -1611,11 +1702,13 @@ const G = {};
     for (const id of ids) { const p = P[id], tp = P[p.tgt]; let c = p.cmd;   // Split self: the better of its two cards against the target's
       if (p.alt && tp && isCard(tp.cmd) && rank[vs(p.alt, tp.cmd)] < rank[vs(c, tp.cmd)]) c = p.alt;
       card[id] = c; }
+    for (const id of ids) if (hasB(sv(id), 'confuse')) { const c = ['quick', 'arts', 'buster'][Math.floor(rnd(st) * 3)]; emit(st, { e: 'confused', unit: sv(id).uid, card: c, was: card[id] }); card[id] = c; }   // Suggestion
     for (const id of ids) { const p = P[id], u = sv(id), t = sv(p.tgt); let r = vs(card[id], card[p.tgt]);
       if (r === 'even' && t) { if (u.cls === 'berserk' && t.cls !== 'berserk') r = 'win'; else if (t.cls === 'berserk' && u.cls !== 'berserk') r = 'lose'; }   // Frenzy
       res[id] = r; }
     for (const id of ids) { const p = P[id], u = sv(id);   // Riposte (Saber) · Judgment (Ruler): its lost clash becomes a draw
-      if (res[id] === 'lose' && (u.cls === 'sword' || u.cls === 'judge') && abReady(st, u)) { res[id] = 'even'; if (res[p.tgt] === 'win' && P[p.tgt].tgt === id) res[p.tgt] = 'even'; abUse(st, u); } }
+      if (res[id] === 'lose' && (u.cls === 'sword' || u.cls === 'judge') && abReady(st, u)) { res[id] = 'even'; if (res[p.tgt] === 'win' && P[p.tgt].tgt === id) res[p.tgt] = 'even'; abUse(st, u); }
+      else if (res[id] === 'lose' && hasB(u, 'foresee')) { res[id] = 'even'; if (res[p.tgt] === 'win' && P[p.tgt].tgt === id) res[p.tgt] = 'even'; u.buffs = u.buffs.filter(b => b.k !== 'foresee'); emit(st, { e: 'foresee', unit: u.uid }); } }   // Foresight
     for (const id of ids) { const p = P[id], u = sv(id);
       if (p.ab && (u.cls === 'caster' || u.cls === 'ego')) abUse(st, u, u.cls === 'ego' ? { card: card[id] } : {});
       if (card[p.tgt]) emit(st, { e: 'rps', unit: u.uid, tgt: sv(p.tgt).uid, card: card[id], vs: card[p.tgt], res: res[id] }); }
@@ -1629,8 +1722,10 @@ const G = {};
       const m = masterOf(st, tgtSide); if (!live(m)) return strike(st, u, tgtSide, card, null, o);
       if (!reach(st, u, tgtSide)) { emit(st, { e: 'miss', unit: u.uid, tgt: m.uid, why: 'reach', card }); return; }
       abUse(st, u, { tgt: m.uid });
-      const p = reachMaster(st, u.P.agi, u.P.luck, tgtSide);
-      if (rnd(st) < p) { const ev = { e: 'hit', unit: u.uid, tgt: m.uid, card, v: 0, crit: 0, guard: 0, p }; emit(st, ev); ev.v = hurt(st, u, m, 5 + u.P.agi, {});
+      const p = reachMaster(st, agiOf(u), u.P.luck, tgtSide);
+      const through = rnd(st) < p;
+      if (through && m.decoy) { m.decoy = 0; emit(st, { e: 'decoy', unit: m.uid, by: u.uid }); return; }   // the blade finds a doll
+      if (through) { const ev = { e: 'hit', unit: u.uid, tgt: m.uid, card, v: 0, crit: 0, guard: 0, p }; emit(st, ev); ev.v = hurt(st, u, m, 5 + u.P.agi, {});
         u.gauge = clamp(u.gauge + NP_GAIN.hit, 0, 100); return; }
       if (live(tsv)) emit(st, { e: 'cover', unit: tsv.uid, for: m.uid, by: u.uid, p });
       return strike(st, u, tgtSide, card, null, o);
@@ -1654,6 +1749,7 @@ const G = {};
     if (u.ranged && dist === 'far') d *= 0.75;     // a shot from far away loses its bite
     if (u.cls === 'sword' && dist === 'close') d *= 1.05;
     if (tgt.cls === 'caster' && dist === 'close') d *= 1.1;   // a Caster caught up close
+    if (tgt.cls === 'avenger') { const mm = masterOf(st, u.side); if (mm && mm.pas.exorcism) d *= 1.1; }   // an exorcist's master
     const mo = bsum(u, 'momentum'); if (mo) { d *= 1 + mo; u.buffs = u.buffs.filter(b => b.k !== 'momentum'); }
     const crit = rnd(st) < clamp(C.crit + e.crit + u.P.luck * 0.01 + (u.cls === 'shadow' ? 0.1 : 0), 0, 0.6); if (crit) d *= 1.6;   // an Assassin finds the gap
     d *= 0.9 + rnd(st) * 0.2;
@@ -1681,6 +1777,9 @@ const G = {};
   function hurt(st, by, x, d, o) {
     if (!live(x)) return 0;
     if (x.type === 'sv' && !o.raw) d /= 1 + x.P.end * 0.05 + eff(st, x).def;
+    if (x.type === 'sv' && (!o.raw || o.np)) { const rb = x.buffs.find(b => b.k === 'rune'); if (rb && d > 0) { d *= 1 - rb.v; x.buffs = x.buffs.filter(b => b !== rb); emit(st, { e: 'rune', unit: x.uid }); } }   // Rune Ward
+    if (x.type === 'ms' && by && x.parry && d > 0) { x.parry = 0; emit(st, { e: 'parry', unit: x.uid, by: by.uid }); return 0; }   // Swordsmanship
+    if (x.type === 'ms' && x.pas && x.pas.agent) d *= 1 - (0.25 + (x.pas.agent - 1) / 12);   // Executor body arts
     if (x.type === 'sv' && o.np) { const knee = x.hpMax * NP_KNEE[0]; if (d > knee) d = knee + (d - knee) * NP_KNEE[1]; }   // a Noble Phantasm hurts, but one alone should not kill a healthy servant
     if (x.type === 'ms' && x.shield > 0) { const a = Math.min(x.shield, d); x.shield -= a; d -= a; }
     if (x.type === 'ms') d = Math.min(d, MASTER_CAP);   // one blow never takes much from a master
@@ -1797,7 +1896,7 @@ const G = {};
       if (re === 'block') d *= f.includes('sure') ? 0.65 : 0.5;
       else if (re === 'seal') { d *= np.k === 'world' ? 0.3 : 0; const m = masterOf(st, x.side); if (m && m.seals > 0 && !x.sealUsed) { m.seals--; x.sealUsed = st.t; emit(st, { e: 'seal', unit: x.uid, seal: 'evade', n: 'Evade', left: m.seals }); } }
       else if (re === 'dodge') { const wide = np.k === 'fort' || np.k === 'world' || np.t === 'aoe';
-        const p = f.includes('sure') ? clamp((x.P.luck - 2) * 0.1, 0, 0.4) : clamp(0.3 + (x.P.agi - u.P.agi) * 0.1 + eff(st, x).eva * 0.5, 0.05, 0.8);
+        const p = f.includes('sure') ? clamp((x.P.luck - 2) * 0.1, 0, 0.4) : clamp(0.3 + (agiOf(x) - agiOf(u)) * 0.1 + eff(st, x).eva * 0.5, 0.05, 0.8);
         if (rnd(st) < p) { d *= wide ? 0.4 : 0; emit(st, { e: 'dodge', unit: x.uid, np: 1 }); } }
       else if (dP && (dP.cmd === 'guard' || (dP.ab && x.cls === 'caster')) && !hasB(x, 'stun')) d *= GUARD.np;   // no window: the turn's Guard still helps
       if (d > 0) { const ev = { e: 'np_hit', unit: u.uid, tgt: x.uid, v: 0, re }; emit(st, ev); ev.v = hurt(st, u, x, d, { raw: 0, np: 1 }); }
@@ -1845,7 +1944,7 @@ const G = {};
         if (!live(m) && u.cls === 'bow' && u.orphan != null && st.t >= u.orphan + 2) u.sm = 0;   // Independent Action runs out
         if (!live(m) && u.sm <= 0) { u.alive = false; u.hp = 0; emit(st, { e: 'fade', unit: u.uid }); checkOver(st); continue; }
         for (const b of u.buffs) b.turns--; u.buffs = u.buffs.filter(b => b.turns > 0);
-      } else { u.mp = Math.min(u.mpMax, u.mp + u.mpReg); const sv = servantOf(st, u.side); if (live(sv) && sv.cls === 'caster') u.shield = Math.min(20, u.shield + 6); }   // Territory: a Caster wards its master
+      } else { u.mp = Math.min(u.mpMax, u.mp + u.mpReg); if (u.pas.regen) u.hp = Math.min(u.hpMax, u.hp + 3 + u.pas.regen); const sv = servantOf(st, u.side); if (live(sv) && sv.cls === 'caster') u.shield = Math.min(20, u.shield + 6); }   // Territory: a Caster wards its master
     }
     if (st.over) return;
     for (const s of st.sides) { const p = st.pick[s.id]; if (p && isCard(p.cmd)) st.last[s.id] = p.cmd; }   // what each side played (the AI reads it)
@@ -1895,7 +1994,7 @@ const G = {};
     const st = create(setup);
     for (let g = 0; g < 200 && !st.over; g++) {
       const forT = inputs.filter(x => x[0] === st.t);
-      if (st.phase === 'choose') { for (const x of forT) if (x[1] === 'c') choose(st, x[2], x[3]); }
+      if (st.phase === 'choose') { for (const x of forT) if (x[1] === 'c') choose(st, x[2], x[3]); else if (x[1] === 's' && x[3]) cast(st, x[2], x[3].spell, x[3].tgt); }
       if (st.phase === 'window') { for (const x of forT) if (x[1] === 'r' && x[4] === st.win.id) react(st, x[2], x[3]); }
       const done = inputs.some(x => x[0] === st.t && x[1] === 'done' && (st.phase !== 'window' || x[2] === st.win.id));
       if (!done) break;
@@ -1903,7 +2002,7 @@ const G = {};
     }
     return st;
   }
-  return { RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
+  return { MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
 });
 
 }).call(G);
