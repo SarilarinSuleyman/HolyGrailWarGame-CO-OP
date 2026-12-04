@@ -1,7 +1,9 @@
 # Combat redesign — the user's design (2026-12-04) + technical notes
 
-Status: **design captured, not started.** The user wrote this design during M4.2. When it gets built (instead of the simple
-M4.2 duel, or after all co-op milestones) is the user's decision — see "Open decisions" at the end.
+Status: **C1 — foundation built** (branch `coop/c1-combat-core`): a standalone test arena with the deterministic combat core,
+lore kits for all 135 servants, the command panel, master distance and the reaction window. See
+[`dev/combat/README.md`](../combat/README.md) for how to run it, how a battle unfolds and the next stages. It is not yet the
+battle of the co-op war (the M4.2 duel still is) — wiring it in is C2. The user decided: infrastructure first (M4.2), then combat.
 
 ## 1. The user's design
 

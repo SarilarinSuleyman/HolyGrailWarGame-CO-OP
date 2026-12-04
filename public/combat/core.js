@@ -1,0 +1,576 @@
+// Combat core (C1): the hybrid battle — servants fight on their own in real time, masters give commands, and dangerous moments
+// (an enemy Noble Phantasm) open a short reaction window that is the same for every player in that battle.
+// Pure and deterministic: no DOM, no clock, no Math.random. State in → commands in → next state. The same file can run in the
+// browser (single-player, the arena page) and later in the room server as the authority of a co-op battle.
+//
+//   const C = CombatCore;  const st = C.create(setup);  C.push(st, cmd);  C.step(st)  // one tick = 0.1 s of battle
+//   setup: { seed, day?, windowSec?, timeLimit?, sides: [{ id, human, master:{ name, circuits, magic, seals, range }, servants:[{ hero, trust, compat, hp?, sm? }] }] }
+//   cmd:   { side, k: 'order'|'skill'|'np'|'seal'|'spell'|'range'|'transfer'|'pump'|'react', unit?, order?, tgt?, skill?, seal?, spell?, range?, mode?, choice? }
+//   Every event of a tick is in st.ev (and appended to st.log): hit · miss · down · np_start · np · window · react · reply · skill · spell · seal · escape · end …
+(function (root, f) { const x = f(root); if (typeof module === 'object' && module.exports) module.exports = x; else root.CombatCore = x; })(this, function (root) {
+  'use strict';
+  const HER = (typeof module === 'object' && module.exports) ? require('./heroes.js') : root.CombatHeroes;
+  const KIT = (typeof module === 'object' && module.exports) ? require('./kits.js') : root.CombatKits;
+  const TICK = 0.1;
+  const RANK = { E: 1, D: 2, C: 3, B: 4, A: 5, EX: 6 };
+  // Rank → number (A = 5, A+ = 5.4, EX = 6, '?' = 4). 'E~A++' (Unlimited Blade Works) counts as its upper end
+  const RV = r => { if (typeof r === 'number') return r; r = String(r || ''); if (r.includes('~')) r = r.split('~').pop(); if (r === '-') return 0.5; if (r === '?') return 4;
+    const b = RANK[r.replace(/[+-]/g, '')] || 3; return b + (r.match(/\+/g) || []).length * 0.4 - (r.includes('-') ? 0.4 : 0); };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // ---- Classes: reach, speed, what they do when the master gives no order, class passives (the Holy Grail's class skills)
+  const CLS = {
+    sword:   { reach: 6,  ranged: 0, def: 'attack', pa: ['riding'], mr: 3 },
+    bow:     { reach: 42, ranged: 1, def: 'keep',   pa: ['independence'], mr: 2 },
+    lance:   { reach: 9,  ranged: 0, def: 'attack', pa: [], mr: 2, fast: 1 },
+    rider:   { reach: 7,  ranged: 0, def: 'attack', pa: ['riding'], mr: 2 },
+    caster:  { reach: 34, ranged: 1, def: 'keep',   pa: ['territory'], mr: 4, magic: 1 },
+    shadow:  { reach: 5,  ranged: 0, def: 'attack', pa: ['presence'], mr: 0, hunter: 1 },
+    berserk: { reach: 6,  ranged: 0, def: 'attack', pa: ['madEnh'], mr: 0 },
+    avenger: { reach: 6,  ranged: 0, def: 'attack', pa: ['avenger'], mr: 0 },
+    judge:   { reach: 6,  ranged: 0, def: 'attack', pa: [], mr: 6 },
+    moon:    { reach: 30, ranged: 1, def: 'keep',   pa: ['territory'], mr: 4, magic: 1 },
+    ego:     { reach: 6,  ranged: 0, def: 'attack', pa: [], mr: 3 },
+  };
+  // Master's distance from their servant: commands arrive later and are trusted less from far away; spells land better up close;
+  // but up close the enemy reaches the master more easily
+  const RANGE = {
+    near: { off: 7,  delay: 0.1, obey: 0.08,  spell: 0.2,   hitMe: 1.35, n: '근접' },
+    mid:  { off: 18, delay: 0.4, obey: 0,     spell: 0,     hitMe: 1.0,  n: '중간' },
+    far:  { off: 34, delay: 0.9, obey: -0.1,  spell: -0.25, hitMe: 0.55, n: '원거리' },
+  };
+  // Master magecraft in battle (the branches a master learned in life). mp = master mana · cd = seconds
+  const MAGIC = {
+    reinforce: { n: '강화 마술', mp: 14, cd: 12, tg: 'ally', info: '내 서번트의 근력·내구 ↑ (8초)' },
+    heal:      { n: '치유 마술', mp: 18, cd: 15, tg: 'ally', info: '내 서번트의 상처를 메운다' },
+    gandr:     { n: '간드', mp: 10, cd: 6, tg: 'enemy', info: '저주의 탄환. 서번트는 방어 ↓, 마스터는 직접 다친다' },
+    bindM:     { n: '속박 술식', mp: 22, cd: 20, tg: 'enemy', info: '적 서번트를 잠시 묶는다(대마력에 약하다)' },
+    ward:      { n: '결계', mp: 14, cd: 18, tg: 'self', info: '마스터 자신을 지키는 결계(피해 흡수)' },
+  };
+  // Command Seals: three absolute orders. A clear, short order is strongest; a long vague one ('obey') is resisted by Magic Resistance
+  const SEALS = {
+    power:  { n: '전력을 다하라', info: '모든 능력 ↑ · 서번트 마력 회복 (10초)' },
+    np:     { n: '보구를 해방하라', info: '마력 없이 곧바로 보구 충전 · 위력 ↑' },
+    escape: { n: '돌아와라', info: '공간을 넘어 마스터 곁으로. 전장에서 이탈한다' },
+    endure: { n: '버텨라', info: '15초 동안 치명상을 한 번 버티고 받는 피해 ↓' },
+    obey:   { n: '내 명령에 따르라', info: '30초 동안 모든 명령을 듣는다(대마력이 높으면 약해진다)' },
+  };
+  // NP numbers by type: base damage + per rank · charge seconds by kind · mana cost
+  const NP_KIND = { unit: { m: 1.25, ch: 1.6, sm: 0 }, army: { m: 1.0, ch: 2.4, sm: 10 }, fort: { m: 1.15, ch: 3.0, sm: 20 }, world: { m: 1.4, ch: 3.4, sm: 30 } };
+  const WINDOW = 5;
+
+  // ---- RNG in the state (serialisable): mulberry32
+  function rnd(st) { let a = st.rs = (st.rs + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  const pickR = (st, a) => a[Math.floor(rnd(st) * a.length)];
+
+  // ---- Setup
+  function heroOf(id) { const h = HER.HEROES[id]; if (!h) throw new Error('unknown hero ' + id); return h; }
+  function kitOf(id) { return KIT.K[id] || { np: ['beam', 'B', 'army'], sk: ['manaBurst', 'instinct', 'battleCont'], mr: 2 }; }
+  function params(h) { const s = h.s.map(x => (x === '?' ? 'B' : x)); return { str: RV(s[0]), agi: RV(s[1]), end: RV(s[2]), mana: RV(s[3]), luck: RV(s[4]) }; }
+  function create(setup) {
+    const st = { v: 1, t: 0, tick: 0, rs: (setup.seed | 0) || 1, day: !!setup.day, windowSec: setup.windowSec || WINDOW, limit: setup.timeLimit || 240,
+      sides: [], units: [], inbox: [], win: null, over: null, ev: [], log: [], seq: 0, field: [] };
+    const n = setup.sides.length;
+    setup.sides.forEach((sd, i) => {
+      const home = n === 1 ? 50 : 15 + (70 * i) / (n - 1), dir = home < 50 ? 1 : -1;
+      const m = sd.master || {}, circ = clamp(m.circuits == null ? 50 : m.circuits, 0, 100);
+      const side = { id: sd.id, human: !!sd.human, home, dir, transfer: 'normal', out: false, name: m.name || sd.id };
+      st.sides.push(side);
+      const mu = { uid: sd.id + ':m', side: sd.id, type: 'ms', name: m.name || '마스터', circuits: circ, hpMax: 60 + circ * 0.4, mpMax: 60 + circ * 0.8, mpReg: 0.9 + circ / 70,
+        range: RANGE[m.range] ? m.range : 'mid', seals: m.seals == null ? 3 : clamp(m.seals, 0, 3), magic: (m.magic || ['reinforce', 'heal', 'gandr']).filter(k => MAGIC[k]),
+        cds: {}, shield: 0, alive: true, x: home - dir * 18, buffs: [],
+        P: { str: 1, agi: 2, end: 1, mana: 1 + circ / 25, luck: 3 }, pa: [], mr: 0, traits: [], stance: 'normal', dmgTaken: 0, reach: 3, ranged: true };
+      mu.hp = mu.hpMax; mu.mp = mu.mpMax;
+      st.units.push(mu);
+      (sd.servants || []).forEach((sv, k) => {
+        const h = heroOf(sv.hero), kit = kitOf(sv.hero), c = CLS[h.cls] || CLS.sword, P = params(h);
+        const u = { uid: sd.id + ':' + k, side: sd.id, type: 'sv', hero: h.id, name: h.name, cls: h.cls, P, traits: h.traits, fem: !!h.fem,
+          reach: c.reach, ranged: !!c.ranged, magic: !!c.magic, mr: kit.mr != null ? kit.mr : c.mr, pa: [...c.pa, ...(kit.pa || [])], sk: (kit.sk || []).slice(0, 3),
+          np: { t: kit.np[0], r: RV(kit.np[1]), rank: kit.np[1], k: kit.np[2], f: kit.np[3] || [], name: h.np }, npCd: 0,
+          hpMax: Math.round(250 + P.end * 50), sm: sv.sm == null ? 80 : clamp(sv.sm, 0, 100), trust: sv.trust == null ? 50 : clamp(sv.trust, 0, 100), compat: sv.compat == null ? 50 : clamp(sv.compat, 0, 100),
+          x: home + dir * (k * 4), dir, alive: true, gone: false, order: { k: 'auto', tgt: null }, act: null, cdAtk: 0.5 + k * 0.3, cds: {}, buffs: [], stance: 'normal',
+          dmgTaken: 0, guts: 0, refusedAt: -99, obeyUntil: 0, stealth: 0, critNext: 0, kavacha: kit.pa && kit.pa.includes('kavacha') ? 1 : 0, lives: kit.pa && kit.pa.includes('godHand') ? 1 : 0 };
+        u.hp = sv.hp == null ? u.hpMax : clamp(sv.hp, 1, u.hpMax);
+        if (u.pa.includes('presence')) u.stealth = 6;
+        st.units.push(u);
+      });
+    });
+    return st;
+  }
+
+  // ---- Lookups
+  const U = (st, uid) => st.units.find(u => u.uid === uid);
+  const sideOf = (st, id) => st.sides.find(s => s.id === id);
+  const masterOf = (st, side) => st.units.find(u => u.type === 'ms' && u.side === side);
+  const servantsOf = (st, side) => st.units.filter(u => u.type === 'sv' && u.side === side);
+  const live = u => u && u.alive && !u.gone;
+  const foes = (st, u) => st.units.filter(x => x.side !== u.side && live(x) && !sideOf(st, x.side).out);
+  const foeServants = (st, u) => foes(st, u).filter(x => x.type === 'sv');
+  const dist = (a, b) => Math.abs(a.x - b.x);
+  const has = (u, p) => u.pa && u.pa.includes(p);
+  function emit(st, e) { e.t = Math.round(st.t * 10) / 10; e.i = ++st.seq; st.ev.push(e); st.log.push(e); if (st.log.length > 400) st.log.shift(); }
+
+  // ---- Buffs: { k, v, until } · k: atk · def · eva · evaR · crit · spd · acc · all · weaken · weakenAtk · blind · expose · npUp · npFast · regen · poison · stun · taunt · endure · brave · field…
+  function buff(st, u, k, v, d, x) { u.buffs = u.buffs.filter(b => !(b.k === k && b.src === (x && x.src))); u.buffs.push({ k, v, until: st.t + d, ...(x || {}) }); }
+  const bsum = (u, k) => u.buffs.reduce((s, b) => s + (b.k === k ? b.v : 0), 0);
+  const hasB = (u, k) => u.buffs.some(b => b.k === k);
+  function stunned(st, u) { return u.buffs.some(b => b.k === 'stun'); }
+
+  // Effective stats (mana starvation · Mad Enhancement · Avenger · day for Gawain · field effects)
+  function eff(st, u) {
+    const P = u.P, low = u.sm < 20 ? (u.sm <= 0 ? 0.65 : 0.82) : 1;
+    let atk = 1 + bsum(u, 'atk') + bsum(u, 'all') - bsum(u, 'weakenAtk');
+    if (has(u, 'madEnh')) atk += 0.2;
+    if (has(u, 'avenger')) atk += (1 - u.hp / u.hpMax) * 0.5;
+    if (has(u, 'heroic')) atk += (1 - u.hp / u.hpMax) * 0.4;
+    if (has(u, 'sunBlessing') && st.day) atk += 0.5;
+    if (has(u, 'divinity')) atk += 0.05;
+    let def = bsum(u, 'def') + bsum(u, 'all') * 0.6 - bsum(u, 'weaken');
+    if (u.stance === 'defend') def += 0.45;
+    return { atk: atk * low, def: clamp(def, -0.6, 0.85), eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: 0.05 + P.luck * 0.02 + bsum(u, 'crit'), spd: 1 + bsum(u, 'spd'), acc: bsum(u, 'acc') - bsum(u, 'blind'), low };
+  }
+
+  // ---- Commands: queued with the delay of the master's distance (seals, spells and the master's own settings act at once)
+  function push(st, cmd) {
+    if (!cmd || st.over) return false;
+    const side = sideOf(st, cmd.side), m = side && masterOf(st, side.id); if (!side || side.out) return false;
+    if (cmd.k === 'react') { if (!st.win || !st.win.sides.includes(side.id)) return false; if (!['defend', 'dodge', 'counter', 'seal'].includes(cmd.choice)) return false; st.win.choice[side.id] = cmd.choice; emit(st, { e: 'react', side: side.id, choice: cmd.choice }); return true; }
+    if (st.win) return false;   // the battle is frozen while a reaction window is open
+    const instant = ['seal', 'spell', 'range', 'transfer', 'pump'].includes(cmd.k);
+    const delay = instant || !m || !m.alive ? 0 : RANGE[m.range].delay;
+    st.inbox.push({ ...cmd, at: st.t + delay, n: ++st.seq });
+    return true;
+  }
+  function deliver(st) {
+    const due = st.inbox.filter(c => c.at <= st.t + 1e-9).sort((a, b) => a.n - b.n);
+    st.inbox = st.inbox.filter(c => c.at > st.t + 1e-9);
+    for (const c of due) apply(st, c);
+  }
+  // Obedience: trust, compatibility, the master's distance and the servant's nature. Never two refusals in a row
+  function obeys(st, u, kind) {
+    const m = masterOf(st, u.side), t = u.traits || [];
+    if (st.t < u.obeyUntil) return 'ok';
+    if (st.t - u.refusedAt < 6) return 'ok';
+    let p = 0.84 + (u.trust - 50) * 0.004 + (u.compat - 50) * 0.003 + (m && m.alive ? RANGE[m.range].obey : -0.15);
+    if (kind === 'retreat') p -= (t.includes('명예') ? 0.15 : 0) + (t.includes('야망') ? 0.08 : 0) + (u.cls === 'berserk' ? 0.2 : 0);
+    if (kind === 'defend' || kind === 'keep') p -= (u.cls === 'berserk' ? 0.2 : 0) + (t.includes('야망') ? 0.05 : 0);
+    if (kind === 'master') p -= (t.includes('명예') ? 0.2 : 0) + (t.includes('연민') ? 0.1 : 0);
+    if (kind === 'np') p += t.includes('명예') ? 0.05 : 0;
+    if (kind === 'skill' && has(u, 'madEnh')) p -= 0.25;   // Mad Enhancement: complex orders do not get through
+    if (t.includes('충성')) p += 0.06;
+    if (t.includes('자유')) p -= 0.04;
+    if (m && m.alive && m.hp < m.hpMax * 0.5) p -= 0.08;
+    const r = rnd(st);
+    if (r < p) return 'ok';
+    if (r < p + 0.12) return 'grudge';
+    u.refusedAt = st.t; return 'no';
+  }
+  function apply(st, c) {
+    const side = sideOf(st, c.side), m = masterOf(st, c.side);
+    if (c.k === 'range') { if (m && m.alive && RANGE[c.range]) { m.range = c.range; emit(st, { e: 'range', side: c.side, range: c.range }); } return; }
+    if (c.k === 'transfer') { if (['low', 'normal', 'high'].includes(c.mode)) { side.transfer = c.mode; emit(st, { e: 'transfer', side: c.side, mode: c.mode }); } return; }
+    if (c.k === 'pump') { // pour mana into the servant at once
+      const u = servantsOf(st, c.side).find(live); if (!m || !m.alive || !u || m.mp < 20) return;
+      m.mp -= 20; u.sm = clamp(u.sm + 25 * (m.hp < m.hpMax * 0.5 ? 0.6 : 1), 0, 100); emit(st, { e: 'pump', side: c.side, unit: u.uid }); return; }
+    if (c.k === 'spell') return castSpell(st, m, c.spell, c.tgt);
+    if (c.k === 'seal') return useSeal(st, m, U(st, c.unit), c.seal);
+    const u = U(st, c.unit); if (!live(u) || u.side !== c.side) return;
+    const tg = c.tgt && U(st, c.tgt);
+    const kind = c.k === 'order' ? (c.order === 'attack' && tg && tg.type === 'ms' ? 'master' : c.order) : c.k;
+    if (c.k === 'order' && !['attack', 'defend', 'close', 'keep', 'retreat', 'auto'].includes(c.order)) return;
+    if (c.k === 'skill' && (!u.sk.includes(c.skill) || (u.cds[c.skill] || 0) > st.t)) return;
+    const o = obeys(st, u, kind);
+    emit(st, { e: 'reply', unit: u.uid, cmd: kind, res: o, line: Lines.say(u, kind, o, st) });
+    if (o === 'no') return;
+    const go = () => {
+      if (!live(u)) return;
+      if (c.k === 'order') { u.order = { k: c.order, tgt: tg && live(tg) && tg.side !== u.side ? tg.uid : null }; u.stance = c.order === 'defend' ? 'defend' : 'normal'; if (c.order === 'retreat') u.retreatAt = st.t; }
+      else if (c.k === 'skill') useSkill(st, u, c.skill, tg);
+      else if (c.k === 'np') startNP(st, u, tg, false);
+    };
+    if (o === 'grudge') st.inbox.push({ k: '_later', at: st.t + 1.5, n: ++st.seq, f: go }); else go();
+  }
+
+  // ---- Skills
+  function pickFoe(st, u, tg, any) { if (tg && live(tg) && tg.side !== u.side) return tg; const f = foeServants(st, u).filter(x => any || !x.stealth); return f.sort((a, b) => dist(a, u) - dist(b, u))[0] || null; }
+  function useSkill(st, u, id, tg) {
+    const s = KIT.SKILLS[id]; if (!s || (u.cds[id] || 0) > st.t || stunned(st, u)) return false;
+    if (u.sm < s.sm) { emit(st, { e: 'reply', unit: u.uid, cmd: 'skill', res: 'mana', line: Lines.noMana(u) }); return false; }
+    u.sm -= s.sm; u.cds[id] = st.t + s.cd;
+    const team = st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x));
+    const foe = pickFoe(st, u, tg);
+    let mult = 1; if (s.sun && st.day) mult = 1.6;
+    const ok = x => !(s.magic && x && rnd(st) < x.mr * 0.09);   // magic skills can be shrugged off by Magic Resistance
+    switch (s.e) {
+      case 'atk': case 'def': case 'eva': case 'evaR': case 'crit': case 'spd': case 'acc': case 'all': case 'npUp': case 'npFast':
+        for (const x of s.tg === 'team' ? team : s.tg === 'ally' ? [allyPick(st, u, s.e)] : [u]) if (x) buff(st, x, s.e === 'evaR' ? 'evaR' : s.e, s.v * mult, s.d, { src: id }); break;
+      case 'brave': buff(st, u, 'atk', s.v, s.d, { src: id }); u.buffs = u.buffs.filter(b => !['stun', 'charm'].includes(b.k)); break;
+      case 'endure': buff(st, u, 'endure', 1, s.d, { src: id }); break;
+      case 'mana': u.sm = clamp(u.sm + s.v, 0, 100); break;
+      case 'shield': { const x = allyPick(st, u, 'shield') || u; buff(st, x, 'shield', s.v, s.d, { src: id }); break; }
+      case 'heal': { const x = s.tg === 'self' ? u : allyPick(st, u, 'heal'); if (x) healU(st, x, s.v); break; }
+      case 'regen': buff(st, u, 'regen', s.v, s.d, { src: id }); break;
+      case 'disengage': u.x = clamp(u.x - u.dir * s.v, 0, 100); u.buffs = u.buffs.filter(b => !['weaken', 'weakenAtk', 'blind', 'poison', 'stun'].includes(b.k)); break;
+      case 'stealth': u.stealth = s.d; u.critNext = 1; break;
+      case 'taunt': buff(st, u, 'taunt', 1, s.d, { src: id }); buff(st, u, 'def', s.v, s.d, { src: id + 'd' }); break;
+      case 'dash': if (foe) { u.x = clamp(foe.x - Math.sign(foe.x - u.x || u.dir) * 3, 0, 100); u.critNext = 1; u.cdAtk = 0; } break;
+      case 'multi': if (foe) for (let i = 0; i < s.v; i++) attackHit(st, u, foe, { mult: 0.45, ranged: 1, tag: id }); break;
+      case 'weaken': case 'weakenAtk': case 'blind': case 'expose': if (foe && ok(foe)) buff(st, foe, s.e, s.v * (s.divine && has(foe, 'divinity') ? 1.5 : 1), s.d, { src: id, by: u.uid }); break;
+      case 'poison': if (foe) buff(st, foe, 'poison', s.v, s.d, { src: id }); break;
+      case 'stun': if (foe && ok(foe)) buff(st, foe, 'stun', 1, s.v, { src: id }); else if (foe) emit(st, { e: 'resist', unit: foe.uid, by: u.uid, what: s.n }); break;
+      case 'charm': if (foe && (!s.female || foe.fem) && ok(foe) && rnd(st) > foe.mr * 0.06) buff(st, foe, 'stun', 1, s.v, { src: id, charm: 1 }); else if (foe) emit(st, { e: 'resist', unit: foe.uid, by: u.uid, what: s.n }); break;
+      case 'dispel': if (foe) foe.buffs = foe.buffs.filter(b => !['atk', 'def', 'eva', 'all', 'crit', 'spd', 'shield', 'endure', 'npUp'].includes(b.k)); break;
+    }
+    emit(st, { e: 'skill', unit: u.uid, skill: id, n: s.n, tgt: foe && ['multi', 'weaken', 'weakenAtk', 'blind', 'expose', 'poison', 'stun', 'charm', 'dash', 'dispel'].includes(s.e) ? foe.uid : null });
+    return true;
+  }
+  function allyPick(st, u, why) { const team = st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x)); if (why === 'heal') return team.sort((a, b) => a.hp / a.hpMax - b.hp / b.hpMax)[0]; return team.find(x => x !== u) || u; }
+  function healU(st, x, v) { if (hasB(x, 'noheal')) { emit(st, { e: 'noheal', unit: x.uid }); return; } const was = x.hp; x.hp = clamp(x.hp + v, 0, x.hpMax); emit(st, { e: 'heal', unit: x.uid, v: Math.round(x.hp - was) }); }
+
+  // ---- Master magecraft · Command Seals
+  function castSpell(st, m, id, tgt) {
+    const s = MAGIC[id]; if (!m || !m.alive || !s || !m.magic.includes(id) || (m.cds[id] || 0) > st.t || m.mp < s.mp) return;
+    m.mp -= s.mp; m.cds[id] = st.t + s.cd;
+    const mine = servantsOf(st, m.side).find(live), tg = tgt && U(st, tgt);
+    let p = 0.6 + m.circuits * 0.003 + RANGE[m.range].spell - (m.hp < m.hpMax * 0.5 ? 0.15 : 0);
+    if (s.tg === 'enemy') { const t = tg && live(tg) && tg.side !== m.side ? tg : pickFoe(st, m, null); if (!t) return; if (t.type === 'sv') p -= t.mr * 0.07; p -= Math.min(0.3, dist(m, t) / 200);
+      const hit = rnd(st) < clamp(p, 0.08, 0.95);
+      emit(st, { e: 'spell', unit: m.uid, spell: id, n: s.n, tgt: t.uid, ok: hit });
+      if (!hit) return;
+      if (id === 'gandr') { if (t.type === 'ms') hurtMaster(st, t, 16 + m.circuits * 0.08, m); else buff(st, t, 'weaken', 0.15, 8, { src: 'gandr' }); }
+      if (id === 'bindM' && t.type === 'sv') buff(st, t, 'stun', 1, 1.4, { src: 'bindM' });
+      return; }
+    const hit = rnd(st) < clamp(p + 0.15, 0.1, 0.98);
+    emit(st, { e: 'spell', unit: m.uid, spell: id, n: s.n, tgt: s.tg === 'self' ? m.uid : mine && mine.uid, ok: hit });
+    if (!hit) return;
+    if (id === 'reinforce' && mine) { buff(st, mine, 'atk', 0.25, 8, { src: 'reinforce' }); buff(st, mine, 'def', 0.15, 8, { src: 'reinforceD' }); }
+    if (id === 'heal' && mine) healU(st, mine, 30 + m.circuits * 0.2);
+    if (id === 'ward') m.shield = 25 + m.circuits * 0.15;
+  }
+  function useSeal(st, m, u, id) {
+    if (!m || !m.alive || m.seals <= 0 || !SEALS[id] || !live(u) || u.side !== m.side) return;
+    m.seals--;
+    let power = 1;
+    if (id === 'obey') power = u.cls === 'berserk' ? 1 : 1 - u.mr * 0.07;   // a long, vague order: Magic Resistance pushes back
+    emit(st, { e: 'seal', unit: u.uid, seal: id, n: SEALS[id].n, power: Math.round(power * 100), left: m.seals, line: Lines.seal(u, id) });
+    if (id === 'power') { buff(st, u, 'all', 0.4, 10, { src: 'seal' }); u.sm = clamp(u.sm + 40, 0, 100); u.buffs = u.buffs.filter(b => b.k !== 'stun'); }
+    if (id === 'np') { u.npCd = 0; startNP(st, u, null, true); }
+    if (id === 'escape') { u.gone = true; u.act = null; emit(st, { e: 'escape', unit: u.uid, how: 'seal' }); }
+    if (id === 'endure') { buff(st, u, 'endure', 1, 15, { src: 'seal' }); buff(st, u, 'def', 0.3, 15, { src: 'sealD' }); }
+    if (id === 'obey') { u.obeyUntil = st.t + 30 * power; }
+    if (st.win && st.win.by === u.uid) st.win.sealBy = 1;
+  }
+
+  // ---- Noble Phantasm: charge (the enemies can see it coming) → reaction window → release
+  function npCost(u) { if (u.np.f.includes('noMana')) return 0; return Math.round(28 + u.np.r * 7 + NP_KIND[u.np.k].sm); }
+  function startNP(st, u, tg, bySeal) {
+    if (!live(u) || u.act && u.act.k === 'np' || stunned(st, u)) return false;
+    if (!bySeal && u.npCd > st.t) { emit(st, { e: 'reply', unit: u.uid, cmd: 'np', res: 'cd', line: Lines.npCd(u) }); return false; }
+    const cost = bySeal ? 0 : npCost(u);
+    if (u.sm < cost) { emit(st, { e: 'reply', unit: u.uid, cmd: 'np', res: 'mana', line: Lines.noMana(u) }); return false; }
+    const K = NP_KIND[u.np.k], fast = bsum(u, 'npFast');
+    const target = ['field', 'guard', 'heal', 'buff'].includes(u.np.t) ? null : pickFoe(st, u, tg, bySeal);   // a Command Seal finds even a hidden foe
+    if (!target && !['field', 'guard', 'heal', 'buff'].includes(u.np.t)) { emit(st, { e: 'reply', unit: u.uid, cmd: 'np', res: 'notgt', line: Lines.noTarget(u) }); return false; }
+    u.sm -= cost;
+    u.act = { k: 'np', t: K.ch * (1 - fast) * (bySeal ? 0.5 : 1), tgt: target && target.uid, seal: bySeal ? 1 : 0, react: {} };
+    u.stealth = 0;
+    emit(st, { e: 'np_start', unit: u.uid, n: u.np.name, type: u.np.t, kind: u.np.k, rank: u.np.rank, tgt: target && target.uid, ch: u.act.t });
+    // The reaction window: every player whose servants stand in its path sees the same window, for the same time
+    const hit = npTargets(st, u, target);
+    const sides = [...new Set(hit.map(x => x.side))].filter(id => sideOf(st, id).human);
+    if (sides.length) { st.win = { id: ++st.seq, by: u.uid, n: u.np.name, type: u.np.t, kind: u.np.k, left: st.windowSec, total: st.windowSec, sides, choice: {}, targets: hit.map(x => x.uid) }; emit(st, { e: 'window', ...st.win, choice: undefined }); }
+    else for (const x of hit) u.act.react[x.uid] = aiReact(st, x, u);
+    return true;
+  }
+  function npTargets(st, u, target) {
+    const t = u.np.t;
+    if (['field', 'guard', 'heal', 'buff'].includes(t)) return t === 'field' ? foeServants(st, u) : [];
+    if (u.np.k === 'unit') return target ? [target] : [];
+    if (u.np.k === 'army') return foeServants(st, u).filter(x => target && dist(x, target) <= 22);
+    return foeServants(st, u);
+  }
+  // What a servant does on its own when it sees a Noble Phantasm coming (no answer from its master)
+  function aiReact(st, x, by) {
+    if (x.cls === 'berserk') return 'counter';
+    if (x.P.agi >= 5 && !by.np.f.includes('sure')) return 'dodge';
+    if (dist(x, by) <= x.reach + 2 && x.P.agi >= by.P.agi) return 'counter';
+    return 'defend';
+  }
+  function closeWindow(st) {
+    const w = st.win, by = U(st, w.by); st.win = null;
+    if (!live(by) || !by.act || by.act.k !== 'np') return;
+    for (const uid of w.targets) {
+      const x = U(st, uid); if (!live(x)) continue;
+      const side = sideOf(st, x.side), m = masterOf(st, x.side);
+      let ch = side.human ? w.choice[x.side] : null;
+      if (ch === 'seal' && !(m && m.alive && m.seals > 0)) ch = null;
+      if (!ch) ch = aiReact(st, x, by);
+      if (ch === 'seal') { m.seals--; emit(st, { e: 'seal', unit: x.uid, seal: 'evade', n: '피하라', left: m.seals, line: Lines.seal(x, 'escape') }); }
+      by.act.react[x.uid] = ch;
+      emit(st, { e: 'react_res', unit: x.uid, choice: ch, auto: !(side.human && w.choice[x.side]) });
+      if (ch === 'counter') { // try to cut the release short
+        const reach = x.ranged ? x.reach : x.reach + 6;
+        const p = clamp(0.18 + (x.P.agi - by.P.agi) * 0.08 + (x.ranged ? -0.05 : 0) + (hasB(x, 'eva') ? 0.08 : 0), 0.05, 0.6);
+        if (dist(x, by) <= reach + 8 && rnd(st) < p) {
+          by.act = null; by.npCd = st.t + 8; emit(st, { e: 'interrupt', unit: x.uid, by: by.uid });
+          attackHit(st, x, by, { mult: 1.3, sure: 1, tag: 'counter' });
+          return;
+        }
+        emit(st, { e: 'counter_fail', unit: x.uid, by: by.uid });
+      }
+    }
+  }
+  function releaseNP(st, u) {
+    const a = u.act; u.act = null; u.npCd = st.t + 18;
+    const np = u.np, r = np.r, K = NP_KIND[np.k], e = eff(st, u), f = np.f;
+    const pw = (1 + bsum(u, 'npUp') + (a.seal ? 0.3 : 0)) * (has(u, 'sunBlessing') && st.day && f.includes('sun') ? 1.5 : 1) * e.atk;
+    const tgt = a.tgt && U(st, a.tgt);
+    emit(st, { e: 'np', unit: u.uid, n: np.name, type: np.t, kind: np.k, tgt: tgt && tgt.uid });
+    if (f.includes('armorOff') && u.kavacha) { u.kavacha = 0; emit(st, { e: 'note', unit: u.uid, what: 'kavacha' }); }
+    const hitList = npTargets(st, u, tgt);
+    const dmgTo = (x, base, o = {}) => {
+      if (!live(x)) return;
+      const re = a.react[x.uid] || 'none';
+      let d = base * pw * K.m;
+      if (f.includes('dragon') && x.pa.includes('fafnir')) d *= 1.3;
+      if (f.includes('divine') && has(x, 'divinity')) d *= 1.4;
+      if (f.includes('female') && x.fem) d *= 1.35;
+      if (re === 'defend') d *= f.includes('sure') ? 0.65 : 0.5;
+      if (re === 'seal') d *= np.k === 'world' ? 0.3 : 0;
+      if (re === 'dodge') { const wide = np.k === 'fort' || np.k === 'world' || np.t === 'aoe';
+        const p = f.includes('sure') ? clamp((x.P.luck - 2) * 0.12, 0, 0.5) : clamp(0.25 + (x.P.agi - u.P.agi) * 0.08 + bsum(x, 'eva') * 0.5, 0.05, 0.8);
+        if (rnd(st) < p) { d *= wide ? 0.4 : 0; emit(st, { e: 'dodge', unit: x.uid, np: 1 }); } }
+      if (re === 'counter') d *= 1.15;
+      if (d > 0) { const ev = { e: 'np_hit', unit: u.uid, tgt: x.uid, v: 0, re }; emit(st, ev); ev.v = Math.round(damage(st, u, x, d, { np: 1, ignore: f.includes('ignore') ? 0.5 : 0, magic: np.t === 'aoe' || np.t === 'curse', sure: 1 })); }
+      if (live(x) && f.includes('noheal')) buff(st, x, 'noheal', 1, 20, { src: 'np' });
+      if (live(x) && f.includes('dispel')) x.buffs = x.buffs.filter(b => !['atk', 'def', 'eva', 'all', 'shield', 'endure', 'npUp'].includes(b.k));
+      if (live(x) && f.includes('poison')) buff(st, x, 'poison', 6, 10, { src: 'np' });
+      if (o.after && live(x)) o.after(x);
+    };
+    switch (np.t) {
+      case 'beam': for (const x of hitList) dmgTo(x, 40 + r * 15 + u.P.mana * 3); break;
+      case 'pierce': for (const x of hitList) dmgTo(x, 44 + r * 16, { after: x2 => buff(st, x2, 'weaken', 0.1, 10, { src: 'np' }) }); break;
+      case 'multi': for (const x of hitList) for (let i = 0; i < 6; i++) dmgTo(x, (12 + r * 4.5) * (np.k === 'unit' ? 1.05 : 0.8)); break;
+      case 'charge': { const t0 = tgt || hitList[0]; if (t0) u.x = clamp(t0.x + Math.sign(t0.x - u.x || u.dir) * 4, 0, 100);
+        for (const x of hitList) dmgTo(x, (38 + r * 14) * (x === t0 ? 1 : 0.6), { after: x2 => { x2.x = clamp(x2.x + Math.sign(x2.x - u.x || 1) * 8, 0, 100); } }); break; }
+      case 'aoe': for (const x of hitList) dmgTo(x, 30 + r * 12 + u.P.mana * 2); break;
+      case 'bind': for (const x of hitList) dmgTo(x, 18 + r * 6, { after: x2 => { if (rnd(st) > x2.mr * 0.05) buff(st, x2, 'stun', 1, 1.8 + r * 0.35, { src: 'np' }); } }); break;
+      case 'curse': for (const x of hitList) dmgTo(x, f.includes('pig') ? 15 : 22 + r * 8, { after: x2 => { buff(st, x2, 'weaken', 0.3, 12, { src: 'npc' }); buff(st, x2, 'weakenAtk', f.includes('pig') ? 0.6 : 0.2, 12, { src: 'npc' }); if (f.includes('drain')) healU(st, u, 25); } }); break;
+      case 'kill': for (const x of hitList) { const re = a.react[x.uid];
+        let p = 0.12 + r * 0.05 - x.P.luck * 0.03 - x.mr * 0.02 + (f.includes('female') && x.fem ? 0.15 : 0) + (f.includes('female') && !st.day ? 0.1 : 0);
+        if (re === 'defend' || re === 'counter') p *= 0.6; if (re === 'seal') p = 0; if (re === 'dodge' && !f.includes('sure')) p *= 0.4;
+        if (rnd(st) < clamp(p, 0, 0.55) && !hasB(x, 'endure')) { emit(st, { e: 'deathblow', unit: x.uid, by: u.uid }); damage(st, u, x, x.hp + 999, { np: 1, sure: 1, raw: 1 }); }
+        else dmgTo(x, 26 + r * 9); } break;
+      case 'revenge': for (const x of hitList) dmgTo(x, 20 + Math.min(220, u.dmgTaken * 0.75)); u.dmgTaken = 0; break;
+      case 'field': {
+        const team = st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x)), d = 14 + r;
+        st.field.push({ by: u.uid, side: u.side, n: np.name, until: st.t + d, f });
+        for (const x of team) { buff(st, x, 'atk', 0.3, d, { src: 'field' }); buff(st, x, 'def', 0.15, d, { src: 'fieldD' }); if (f.includes('heal')) buff(st, x, 'regen', 5, d, { src: 'fieldH' }); }
+        for (const x of hitList) { if (f.includes('curse') || f.includes('labyrinth')) buff(st, x, 'weaken', 0.25, d, { src: 'field' }); buff(st, x, 'weakenAtk', 0.15, d, { src: 'field' }); if (f.includes('ubw') || f.includes('curse')) dmgTo(x, 16 + r * 4); }
+        if (f.includes('ubw')) buff(st, u, 'ubw', 1, d, { src: 'field' });   // inside the Reality Marble every attack is a rain of swords
+        break; }
+      case 'guard': { const team = st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x));
+        for (const x of team) buff(st, x, 'def', 0.6, 6 + r * 0.5, { src: 'guard' });
+        if (f.includes('taunt')) buff(st, u, 'taunt', 1, 8, { src: 'guard' });
+        const ms = masterOf(st, u.side); if (ms && ms.alive) ms.shield = Math.max(ms.shield, 30); break; }
+      case 'heal': for (const x of st.units.filter(y => y.side === u.side && y.type === 'sv' && live(y))) { x.buffs = x.buffs.filter(b => !['weaken', 'weakenAtk', 'poison', 'noheal', 'blind'].includes(b.k)); healU(st, x, 40 + r * 9); } break;
+      case 'buff': { const d = 15 + r; const team = np.k === 'army' ? st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x)) : [u];
+        for (const x of team) { buff(st, x, 'all', 0.35, d, { src: 'npb' }); if (f.includes('reveal')) buff(st, x, 'acc', 0.3, d, { src: 'npr' }); }
+        if (f.includes('lastStand')) buff(st, u, 'endure', 1, d, { src: 'npe' });
+        break; }
+    }
+    if (f.includes('selfKO')) { emit(st, { e: 'sacrifice', unit: u.uid }); u.hp = 0; down(st, u, null); }
+    if (f.includes('selfHit') && live(u)) { u.hp = Math.max(1, u.hp - u.hpMax * 0.35); }
+  }
+
+  // ---- Damage
+  function hitChance(st, a, d, o) {
+    if (o.sure) return 1;
+    const ea = eff(st, a), ed = eff(st, d);
+    let p = 0.84 + (a.P.agi - d.P.agi) * 0.04 + (a.P.luck - d.P.luck) * 0.015 + ea.acc - ed.eva * 0.8;
+    if (o.ranged) p -= bsum(d, 'evaR');
+    if (d.type === 'ms') { const m = d; p = 0.62 * RANGE[m.range].hitMe + ea.acc; }
+    return clamp(p, 0.12, 0.97);
+  }
+  function damage(st, a, d, raw, o = {}) {
+    if (!live(d)) return 0;
+    if (d.type === 'ms') return hurtMaster(st, d, raw, a);
+    let v = raw;
+    if (!o.raw) {
+      const ed = eff(st, d);
+      v *= 1 - ed.def * (1 - (o.ignore || 0));
+      if (hasB(d, 'expose')) v *= 1 + bsum(d, 'expose');
+      if (o.magic) v *= 1 - d.mr * 0.06;
+      if (d.kavacha) v *= 0.55;
+      if (has(d, 'heel') && !(a && has(a, 'divinity'))) v *= o.np ? 0.75 : 0.5;
+      if (has(d, 'fafnir') && !o.np && raw < 30) v *= 0.45;
+      const sh = d.buffs.find(b => b.k === 'shield'); if (sh) { const t = Math.min(sh.v, v); sh.v -= t; v -= t; if (sh.v <= 0) d.buffs = d.buffs.filter(b => b !== sh); }
+    }
+    v = Math.max(0, v);
+    d.hp -= v; d.dmgTaken += v;
+    if (d.hp <= 0) {
+      if (hasB(d, 'endure')) { d.hp = 1; d.buffs = d.buffs.filter(b => b.k !== 'endure'); emit(st, { e: 'endure', unit: d.uid }); }
+      else if (d.lives > 0) { d.lives--; d.hp = d.hpMax * 0.5; emit(st, { e: 'revive', unit: d.uid }); }
+      else if (has(d, 'battleCont') && !d.guts) { d.guts = 1; d.hp = 1; emit(st, { e: 'endure', unit: d.uid }); }
+      else down(st, d, a);
+    }
+    return v;
+  }
+  function hurtMaster(st, m, v, by) {
+    if (!m.alive) return 0;
+    const t = Math.min(m.shield, v); m.shield -= t; v -= t;
+    m.hp -= v; emit(st, { e: 'master_hit', unit: m.uid, v: Math.round(v), by: by && by.uid });
+    if (m.hp <= 0) { m.hp = 0; m.alive = false; emit(st, { e: 'master_down', unit: m.uid, by: by && by.uid }); }
+    return v;
+  }
+  function down(st, d, by) { d.alive = false; d.hp = 0; d.act = null; emit(st, { e: 'down', unit: d.uid, by: by && by.uid }); }
+  // One normal attack (or one sword of a barrage)
+  function attackHit(st, a, d, o = {}) {
+    if (!live(a) || !live(d)) return;
+    // a servant stands between its master and the blow
+    if (d.type === 'ms') { const g = servantsOf(st, d.side).find(x => live(x) && !stunned(st, x) && !x.act);
+      if (g && rnd(st) < (g.stance === 'defend' ? 0.7 : 0.3)) { emit(st, { e: 'guard', unit: g.uid, for: d.uid }); d = g; } }
+    const ea = eff(st, a);
+    const p = hitChance(st, a, d, { ranged: o.ranged || a.ranged, sure: o.sure });
+    if (rnd(st) >= p) { emit(st, { e: 'miss', unit: a.uid, tgt: d.uid, tag: o.tag }); return; }
+    const P = a.P, phys = a.ranged ? 6 + (P.str + P.agi) * 1.5 : 6 + P.str * 3.2, arcane = 6 + P.mana * 3.2;
+    const base = a.magic ? arcane : a.type === 'sv' ? Math.max(phys, arcane * 0.9) : phys;   // servants who fight with magecraft (Tesla, Semiramis, Medb) hit with their mana
+    let v = base * ea.atk * (o.mult || 1);
+    let crit = a.critNext || rnd(st) < ea.crit + (CLS[a.cls] && CLS[a.cls].hunter ? 0.12 : 0); a.critNext = 0;
+    if (crit) v *= 1.6;
+    if (d.type === 'ms') v *= 0.8;
+    const ev = { e: 'hit', unit: a.uid, tgt: d.uid, v: 0, crit: crit ? 1 : 0, tag: o.tag }; emit(st, ev);   // before a 'down' it may cause
+    ev.v = Math.round(damage(st, a, d, v, { magic: a.magic }));
+  }
+
+  // ---- The servant's own judgement (kept simple: the master's orders lead; NPC sides use their skills and NP by themselves)
+  function targetFor(st, u) {
+    const o = u.order;
+    const t = o.tgt && U(st, o.tgt);
+    if (live(t) && !(t.stealth > 0 && !hasB(u, 'acc'))) return t;
+    const taunt = foes(st, u).find(x => x.type === 'sv' && hasB(x, 'taunt'));
+    if (taunt) return taunt;
+    const sv = foeServants(st, u).filter(x => !(x.stealth > 0) || hasB(u, 'acc'));
+    if (CLS[u.cls] && CLS[u.cls].hunter && !sideOf(st, u.side).human) { const m = foes(st, u).find(x => x.type === 'ms'); if (m && rnd(st) < 0.5) return m; }   // an assassin goes for the master
+    if (!sv.length) return foes(st, u).find(x => x.type === 'ms') || null;
+    return sv.sort((a, b) => dist(a, u) - dist(b, u))[0];
+  }
+  function moveTo(st, u, x, spd) { const dx = x - u.x; if (Math.abs(dx) < 0.3) return; u.x = clamp(u.x + Math.sign(dx) * Math.min(Math.abs(dx), spd * TICK), 0, 100); }
+  function speedOf(u) { return (6 + u.P.agi * 2.2) * (has(u, 'riding') ? 1.2 : 1) * (CLS[u.cls] && CLS[u.cls].fast ? 1.1 : 1); }
+  function think(st, u) {
+    if (!live(u) || stunned(st, u)) return;
+    if (u.act) { u.act.t -= TICK; if (u.act.t <= 0) { if (u.act.k === 'np') releaseNP(st, u); else if (u.act.k === 'atk') { const t = U(st, u.act.tgt); u.act = null; if (t && live(t) && dist(u, t) <= u.reach + 4) attackHit(st, u, t, {}); } } return; }
+    const side = sideOf(st, u.side), o = u.order, spd = speedOf(u);
+    if (o.k === 'retreat') {
+      const edge = side.home < 50 ? 0 : 100; moveTo(st, u, edge, spd * 1.1);
+      const near = foeServants(st, u).filter(x => dist(x, u) < 10).length;
+      if ((Math.abs(u.x - edge) < 2 && !near) || st.t - (u.retreatAt || 0) > 7 && !near) { u.gone = true; emit(st, { e: 'escape', unit: u.uid, how: 'run' }); }
+      return;
+    }
+    // NPC sides: their servants use skills and the Noble Phantasm by themselves
+    if (!side.human && rnd(st) < 0.012) { const ready = u.sk.filter(id => (u.cds[id] || 0) <= st.t && u.sm >= KIT.SKILLS[id].sm); if (ready.length) { useSkill(st, u, pickR(st, ready), null); return; } }
+    const t = targetFor(st, u); if (!t) return;
+    if (!side.human && u.npCd <= st.t && u.sm >= npCost(u) + 5 && t.hp > t.hpMax * 0.25 && rnd(st) < 0.01) { startNP(st, u, t, false); return; }
+    const d = dist(u, t);
+    let want = o.k === 'close' ? 4 : o.k === 'keep' ? (u.ranged ? u.reach - 6 : 16) : o.k === 'defend' ? Math.min(d, u.reach) : u.ranged ? u.reach - 8 : u.reach - 1;
+    if (o.k === 'defend') { const m = masterOf(st, u.side); if (m && m.alive && dist(u, m) > 12) { moveTo(st, u, m.x + side.dir * 6, spd); } }
+    else if (d > Math.min(want + 1.5, u.reach - 0.5) || (o.k !== 'keep' && d > u.reach - 0.5)) moveTo(st, u, t.x - Math.sign(t.x - u.x || 1) * want, spd);
+    else if (d < want - 3 && (o.k === 'keep' || u.ranged)) moveTo(st, u, t.x - Math.sign(t.x - u.x || 1) * want, spd * 0.8);
+    // attack when in reach (keeping distance as a melee servant: no attack)
+    const reach = u.reach + (hasB(u, 'ubw') ? 30 : 0);
+    if (dist(u, t) <= reach && u.cdAtk <= 0 && !(o.k === 'keep' && !u.ranged)) {
+      const e = eff(st, u);
+      let iv = (2.3 - u.P.agi * 0.2) / e.spd; if (o.k === 'defend') iv *= 1.6; if (u.ranged && foeServants(st, u).some(x => !x.ranged && dist(x, u) < 6)) iv *= 1.3;
+      if (has(u, 'frail') && rnd(st) < 0.04) { u.cdAtk = 1.2; emit(st, { e: 'cough', unit: u.uid }); return; }
+      u.cdAtk = iv; u.stealth = 0;
+      if (hasB(u, 'ubw')) { for (let i = 0; i < 3; i++) attackHit(st, u, t, { mult: 0.5, ranged: 1, tag: 'ubw' }); return; }
+      if (u.hero === 'gilgamesh' && rnd(st) < 0.5) { for (let i = 0; i < 2; i++) attackHit(st, u, t, { mult: 0.6, ranged: 1, tag: 'gate' }); return; }   // the Gate of Babylon as his normal attack
+      u.act = { k: 'atk', t: 0.25, tgt: t.uid };
+    }
+  }
+
+  // ---- Master AI (NPC sides): reinforce, heal and curse
+  function masterThink(st, m) {
+    const side = sideOf(st, m.side); if (side.human || !m.alive || rnd(st) > 0.02) return;
+    const mine = servantsOf(st, m.side).find(live); if (!mine) return;
+    const ready = m.magic.filter(k => (m.cds[k] || 0) <= st.t && m.mp >= MAGIC[k].mp);
+    if (!ready.length) return;
+    const k = mine.hp < mine.hpMax * 0.5 && ready.includes('heal') ? 'heal' : pickR(st, ready);
+    castSpell(st, m, k, null);
+  }
+
+  // ---- One tick
+  function step(st) {
+    st.ev = [];
+    if (st.over) return st.ev;
+    if (st.win) { st.win.left = Math.round((st.win.left - TICK) * 10) / 10; if (st.win.left <= 0) closeWindow(st); return st.ev; }
+    st.t = Math.round((st.t + TICK) * 10) / 10; st.tick++;
+    const later = st.inbox.filter(c => c.k === '_later' && c.at <= st.t + 1e-9); st.inbox = st.inbox.filter(c => !later.includes(c)); for (const c of later) c.f();
+    deliver(st);
+    for (const side of st.sides) {
+      const m = masterOf(st, side.id), svs = servantsOf(st, side.id).filter(live);
+      if (m.alive) { m.mp = clamp(m.mp + m.mpReg * TICK, 0, m.mpMax); m.x = svs.length ? clamp(svs[0].x - side.dir * RANGE[m.range].off, 0, 100) : m.x; }
+      const rate = { low: 1, normal: 2.5, high: 5 }[side.transfer] * (m.alive && m.hp < m.hpMax * 0.5 ? 0.6 : 1);
+      for (const u of svs) {
+        u.buffs = u.buffs.filter(b => b.until > st.t);
+        let up = (u.cls === 'berserk' ? 1.1 : 0.55) * TICK;
+        if (has(u, 'independence')) up *= 0.5;
+        u.sm -= up;
+        if (m.alive && m.mp > 0) { const give = Math.min(rate * TICK, m.mp, 100 - u.sm); if (give > 0) { m.mp -= give; u.sm += give; } }
+        if (has(u, 'territory') && u.order.k !== 'close') u.sm = Math.min(100, u.sm + 0.5 * TICK);
+        if (u.sm < 0) { u.sm = 0; u.hp -= 1.2 * TICK; if (u.hp <= 0) { emit(st, { e: 'fade', unit: u.uid }); down(st, u, null); continue; } }   // no mana: the body starts to come apart
+        const rg = bsum(u, 'regen') - bsum(u, 'poison') + (has(u, 'selfRepair') ? 0.5 : 0);
+        if (rg > 0 && !hasB(u, 'noheal')) u.hp = Math.min(u.hpMax, u.hp + rg * TICK); else if (rg < 0) { u.hp += rg * TICK; if (u.hp <= 0) down(st, u, null); }
+        if (u.stealth > 0) u.stealth = Math.max(0, u.stealth - TICK);
+        u.cdAtk -= TICK;
+      }
+      masterThink(st, m);
+    }
+    for (const u of st.units) if (u.type === 'sv') think(st, u);
+    st.field = st.field.filter(f => f.until > st.t);
+    // end: a side is out when it has no servant left on the field
+    for (const side of st.sides) if (!side.out && !servantsOf(st, side.id).some(live)) { side.out = true; emit(st, { e: 'side_out', side: side.id }); }
+    const left = st.sides.filter(s => !s.out);
+    if (left.length <= 1 || st.t >= st.limit) { st.over = { winner: left.length === 1 ? left[0].id : null, t: st.t, timeout: st.t >= st.limit }; st.win = null; emit(st, { e: 'end', ...st.over }); }
+    return st.ev;
+  }
+
+  // ---- Servant lines: how they answer an order (by nature; the berserker only growls). Korean like the game
+  const Lines = (function () {
+    const T = {
+      명예: { ok: { attack: ['정면으로 간다.', '맡겨라. 이 검에 부끄러움은 없다.'], defend: ['지키는 것도 기사의 일이다.'], close: ['거리를 좁힌다.'], keep: ['좋다, 간격을 둔다.'], retreat: ['…물러나지. 이번만이다.'], skill: ['보아라.'], np: ['진명을 개방한다!'], master: ['…마스터를 노리라는 건가. 좋다, 명령이라면.'], auto: ['내 판단으로 싸운다.'] },
+        grudge: ['납득은 안 되지만, 따르지.', '…알겠다.'], no: { retreat: ['등을 보이라고? 거절한다.'], master: ['싸울 수 없는 자를 베라는 명령은 듣지 않는다.'], any: ['지금은 그럴 때가 아니다.'] } },
+      충성: { ok: { attack: ['명을 받들겠습니다.', '마스터의 뜻대로.'], defend: ['당신을 지키겠습니다.'], close: ['파고들겠습니다.'], keep: ['간격을 두겠습니다.'], retreat: ['물러나겠습니다.'], skill: ['지금입니다.'], np: ['이 일격을 마스터께!'], master: ['명이라면, 저 마스터를.'], auto: ['제 판단에 맡겨 주십시오.'] },
+        grudge: ['…예. 따르겠습니다.', '조금만 기다려 주십시오.'], no: { any: ['죄송합니다, 지금은 그 명을 따를 수 없습니다.'] } },
+      자유: { ok: { attack: ['좋아, 놀아 주지.', '그래야 재밌지.'], defend: ['쳇, 지키기만 하라고? 뭐, 좋아.'], close: ['붙는다!'], keep: ['거리 좀 둘게.'], retreat: ['빠지자고? 오케이.'], skill: ['이거라도 받아라.'], np: ['한 방 크게 간다!'], master: ['마스터부터? 영리한데.'], auto: ['알아서 할게.'] },
+        grudge: ['하아… 알았다고.', '내 방식대로 할 거야. 조금 늦게.'], no: { any: ['싫어. 지금은 내 감을 믿을래.'] } },
+      야망: { ok: { attack: ['짓밟아 주지.', '이 몸의 힘을 보아라.'], defend: ['흥, 버티는 것도 전략이겠지.'], close: ['다가간다.'], keep: ['멀리서 요리해 주지.'], retreat: ['…다음엔 내가 이긴다.'], skill: ['내 힘의 일부다.'], np: ['경배하라!'], master: ['머리부터 치는 게 정석이지.'], auto: ['내게 맡겨라.'] },
+        grudge: ['명령하는 건 마음에 안 들지만.', '…좋다, 이번만.'], no: { retreat: ['물러나라고? 웃기지 마라.'], any: ['내 판단이 옳다.'] } },
+      연민: { ok: { attack: ['…가겠습니다.', '최대한 빨리 끝내겠습니다.'], defend: ['지킬게요.'], close: ['다가갈게요.'], keep: ['떨어질게요.'], retreat: ['네, 물러나요.'], skill: ['지금이에요.'], np: ['…용서하세요.'], master: ['사람을… 정말 노려야 하나요.'], auto: ['제가 볼게요.'] },
+        grudge: ['…알겠어요.', '마음은 내키지 않지만요.'], no: { master: ['그 사람은 다치게 하고 싶지 않아요.'], any: ['지금은 안 돼요. 저를 믿어 주세요.'] } },
+    };
+    const growl = { ok: ['■■■■──!', '……!!'], grudge: ['■■…', '으르르…'], no: ['■■■■■■!!', '(명령을 듣지 않는다)'] };
+    const pick = (a, st) => a[Math.floor(rnd(st) * a.length)];
+    return {
+      say(u, cmd, res, st) {
+        if (u.cls === 'berserk' && !['lancelot', 'spartacus', 'tamamocat'].includes(u.hero)) return pick(growl[res] || growl.ok, st);
+        const tr = (u.traits || []).find(x => T[x]) || '충성', L = T[tr];
+        if (res === 'ok') return pick(L.ok[cmd] || L.ok.attack, st);
+        if (res === 'grudge') return pick(L.grudge, st);
+        return pick((L.no[cmd] || L.no.any), st);
+      },
+      seal(u, id) { return { power: '…몸에 힘이 차오른다!', np: '령주의 명, 받았다!', escape: '(빛이 되어 마스터 곁으로)', endure: '아직 쓰러질 수 없다.', obey: '…령주로 묶겠다는 건가.' }[id] || ''; },
+      noMana() { return '마력이 모자라다…'; },
+      npCd() { return '아직 다시 쓸 수 없다.'; },
+      noTarget() { return '…적이 보이지 않는다.'; },
+    };
+  })();
+
+  // ---- What the arena shows
+  function view(st) {
+    return { t: st.t, over: st.over, win: st.win && { ...st.win }, field: st.field.slice(), sides: st.sides.map(s => ({ ...s })),
+      units: st.units.map(u => ({ uid: u.uid, side: u.side, type: u.type, name: u.name, hero: u.hero, cls: u.cls, x: u.x, hp: u.hp, hpMax: u.hpMax, sm: u.sm, mp: u.mp, mpMax: u.mpMax,
+        alive: u.alive, gone: u.gone, act: u.act && { k: u.act.k, t: u.act.t }, order: u.order, stance: u.stance, stealth: u.stealth, seals: u.seals, range: u.range, shield: u.shield,
+        buffs: (u.buffs || []).map(b => b.k), cds: u.cds, npCd: u.npCd, np: u.np, sk: u.sk, magic: u.magic, P: u.P, mr: u.mr, pa: u.pa })) };
+  }
+  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, create, push, step, view, npCost, eff, Lines, HER, KIT };
+});
