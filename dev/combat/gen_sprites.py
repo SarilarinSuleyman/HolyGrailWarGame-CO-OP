@@ -65,7 +65,11 @@ def chibi(src, ov):
     if ov.get('alpha'): im.putalpha(im.split()[3].point(lambda v, t=ov['alpha']: 255 if v >= t else 0))   # drop a semi-transparent aura (mist)
     if 'crop' in ov: x0, y0, x1, y1 = ov['crop']; im = im.crop((int(x0 * W), int(y0 * H), int(x1 * W), int(y1 * H)))
     bb = im.getbbox(); im = im.crop(bb)
-    hb = find_head(im, ov.get('h', {}))
+    if 'headSrc' in ov:   # a head box set by hand, in fractions of the source image as it is on the wiki (before the flip)
+        x0, y0, x1, y1 = ov['headSrc']
+        if ov.get('flip'): x0, x1 = 1 - x1, 1 - x0
+        hb = (int(x0 * W) - bb[0], int(y0 * H) - bb[1], int(x1 * W) - bb[0], int(y1 * H) - bb[1])
+    else: hb = find_head(im, ov.get('h', {}))
     hb = (max(0, hb[0]), max(0, hb[1]), min(im.size[0], hb[2]), min(im.size[1], hb[3]))
     hh = hb[3] - hb[1]; fig = im.size[1] - hb[1]; ax = (hb[0] + hb[2]) / 2; k = ov.get('reach', 0.42)
     cx0, cy0 = max(0, int(ax - fig * k)), max(0, int(hb[1] - hh * ov.get('above', 1.2)))
