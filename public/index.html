@@ -14124,8 +14124,8 @@ function makeSim(){
   const solH=()=>!!S.flags.solomonHuman&&S.hero==='solomon'&&stayHome();   // Solomon remaining by your side as a human: talent instead of servant power   // the incarnated servant is by your side now
   const KG_REL_OK={"avenger": ["sw_grow", "sw_spring", "lv_anniv", "lv_night", "fr_drink", "fr_oath", "lv_morning", "fr_field", "fr_job", "fr_crisis", "st_sick", "st_ask"], "judge": ["sw_grow", "sw_spring", "lv_anniv", "lv_night", "fr_drink", "fr_oath", "lv_morning", "fr_field", "fr_job", "fr_family", "fr_god", "fr_crisis", "st_sick", "st_quarrel", "st_ask"], "cruel": ["sw_grow", "sw_spring", "lv_anniv", "lv_night", "fr_drink", "fr_oath", "lv_morning", "fr_job", "fr_family", "st_quarrel", "st_ask"], "taboo": ["sw_grow", "sw_spring", "lv_anniv", "lv_night", "fr_drink", "fr_oath", "lv_morning", "fr_field", "fr_job", "fr_family", "fr_god", "fr_crisis", "st_sick", "st_quarrel", "st_ask"], "zeal": ["sw_grow", "sw_spring", "lv_anniv", "lv_night", "fr_drink", "fr_oath", "st_sick"]};   // 11-22 bond events opened in ② (kgrel_apply)
   const kgSide=()=>{ const c=kgCtx(); return c==='t'||c==='b'; };   // Sword demon ② · ③: the servant is by your side
-  const relHome=id=>stayHome()||(kgCtx()==='t'&&(!id||(KG_REL_OK[S.flags.kg]||[]).includes(id)));   // 「Beside you」 where bonds can grow
-  const gone=()=>!!S.hero&&!S.flags.stay&&!kgSide();                              // The servant did not remain in this world
+  const relHome=id=>stayHome()||(kgCtx()==='t'&&(!id||(KG_REL_OK[S.flags.kg]||[]).includes(id)))||mkRel(id);   // co-op M5: a mana-kept servant (allow-list)   // 「Beside you」 where bonds can grow
+  const gone=()=>!!S.hero&&!S.flags.stay&&!kgSide()&&!mkHome();   // co-op M5: a mana-kept servant has not left                              // The servant did not remain in this world
   const epiUsed=id=>((S.epi||{}).used||[]).includes(id);
   // 11-13: Black Grail-only events are excluded from Beast lives, and in sweet-dream lives events where the city runs as usual are excluded
   const EPI_DREAM_NO=["other_master", "lookalike", "redevelop", "memorial", "overseer", "marked_child", "judge_eye", "ward_house", "host_saved", "friend_key"];
@@ -16402,6 +16402,109 @@ function makeSim(){
     w.crisis=null; w.cupPure=true; w.ghostPend=null; w.altarDay=99;   // M4.1: special scenarios · the Grail site event come back in M4.3
     log(`Notice from the overseer: this war has ${w.pairs.length+w.cw.humans.length+1} masters. ${w.cw.humans.length+1} of them know each other.`,'notice');
     w.queue=[()=>dayStart()]; H.save(); H.change(); return true; }
+  /* ---------- co-op M5: shared post-war life ----------
+     After a shared war (S.coop.war) the surviving players live on together, on a year clock the room keeps:
+     - waiting room: a player whose war ended early holds at the start of the epilogue (cx.hold) until the room opens the epilogue
+     - year barrier: an engine lives inside epilogue year Y at its own pace, but passes into year Y+1 only after the room opened it
+       (every living player reported the end of year Y). passYears never runs ahead: years the room has not opened yet wait in cx.left
+     - mana contract: a master who lost the Grail but kept a living servant may keep it while paying mana each year (no body: no
+       marriage, no children, no papers). Two short years and the servant fades
+     - meetings: the room rolls which players meet each year; both choose, and both engines compute the same result from the two choices
+     All of it only when S.epi.cx exists (set in startEpilogue after a co-op war). Single-player never reaches this block.
+     Hooks (coop/epi-core.js): coopGate('epi'|'year', n) · coopEpiMeets(y) → [[pidA,pidB,kind]] · coopEpiChoice(y,k) → {pid:i} ·
+     coopSend('epi_ready'|'epi_report'|'epi_choice', n, x) · coopMe() */
+  // Mana contract numbers (the owner can tune them here): a kept servant needs at least need(y) mana from the master in the y-th kept year;
+  // a short year costs health, and SHORT short years in a row (or in all) make the servant fade. CAP: years on the shared clock
+  const MK={base:20,grow:1,hp:6,short:2}, CX_CAP=60;
+  // Bond events a mana-kept servant can still have (no body: no wedding, child, parent, papers or name). Reviewed allow-list
+  const MK_REL_OK=['sw_grow','sw_spring','lv_morning','lv_anniv','lv_night','fr_drink','fr_field','fr_job','fr_family','fr_god','fr_crisis','fr_oath','st_sick','st_quarrel','st_ask'];
+  const epOn=()=>!!(S&&S.coop&&S.epi&&S.epi.cx);
+  const mkHome=()=>!!(S&&S.coop&&S.flags&&S.flags.manaKeep&&S.flags.manaKeep===S.hero&&!S.dead);
+  const mkRel=id=>mkHome()&&(!id||MK_REL_OK.includes(id));
+  const cxDone=()=>{ const c=S.epi.cx; return !!(c.fin||c.free); };
+  const cxYrs=()=>S.age-S.epi.cx.age0;   // epilogue years lived so far
+  // The room's open year (0 = the epilogue has not opened yet). After the cap or when out of the clock, no barrier
+  const cxOpen=()=>{ const c=S.epi.cx; if(cxDone()) return 1e9; let y=c.open|0; while(H.coopGate&&H.coopGate('year',y+1)) y++; return c.open=y; };
+  const cxSend=(t,n,x)=>{ if(H.coopSend) H.coopSend(t,n,x); };
+  function cxMe(){ return {alive:!S.dead,dead:!!S.dead,age:S.age,keep:mkHome()?'mana':stayHome()?'stay':'none',done:!!(S.dead||S.epi.cx.free)}; }
+  // Each newly finished epilogue year: the mana contract's upkeep, bonds by your side, the report to the room
+  function cxSync(){ const c=S.epi.cx; if(!c||c.fin) return;
+    while(cxYrs()>c.y&&!c.fin){ c.y++;
+      if(mkHome()&&!S.dead) mkYear();
+      if(c.y>=CX_CAP&&!S.dead) c.free=1;
+      const me=cxMe(); if(me.done) c.fin=1;
+      cxSend('epi_report',c.y,{me}); }
+    if(S.dead&&!c.fin){ c.fin=1; cxSend('epi_report',Math.max(1,c.y),{me:cxMe()}); } }
+  function mkYear(){ const c=S.epi.cx, k=c.mk||(c.mk={y:0,short:0}); k.y++;
+    const need=MK.base+MK.grow*(k.y-1);
+    if((S.st.mana||0)>=need){ relGain(STAY_YG); relTick(); return; }
+    k.short++; add({health:-MK.hp});
+    const h=H_BY[S.hero];
+    if(k.short<MK.short){ log(`Your mana could not keep up this year. ${cwN(h)} grew faint at the edges; you felt it in your own body too.`,'loss'); return; }
+    S.flags.manaKeep=0; S.flags.mkFaded=S.year;
+    log(`The contract ran dry. One morning ${cwN(h)} stood at the window and did not cast a shadow. "It was enough," they said, and became light.`,'loss'); }
+  // Start of the epilogue after a co-op war: hold until the room opens it, telling the room who I am
+  function cxStart(){ const c=S.epi.cx={hold:1,y:0,age0:S.age,open:0,left:0};
+    const h=S.hero?H_BY[S.hero]:null;
+    c.canKeep=!!(h&&S.war&&S.war.heroAlive&&!S.flags.stay&&!S.flags.bxDream&&!S.flags.kgB&&!S.dead)?1:0;
+    cxSend('epi_ready',0,{name:S.name,age:S.age,year:S.year,hero:S.hero||'',keep:S.flags.stay?'stay':'none',alive:!S.dead});
+    log('The war is over for you. Spring waits until every surviving master has come out of that winter.','sys'); H.save(); }
+  // The mana contract question (only for a master who lost the Grail with a living servant)
+  function mkAsk(){ const c=S.epi.cx, h=H_BY[S.hero]; c.ask='keep';
+    decide({title:'The servant stays?',body:`${cwN(h)} is still here, held by your mana alone. Without the Grail there is no body — only a contract you must keep feeding, year after year.`,choices:[
+      {t:'Keep the contract',d:'Your mana keeps them in this world. Bonds can grow, but they remain a spirit',auto:true,f:()=>{ c.ask=null; S.flags.manaKeep=S.hero; return `You did not let go. ${cwN(h)} looked at your hand for a long time, then nodded.`; }},
+      {t:'Let them return',f:()=>{ c.ask=null; S.flags.manaKeep=0; return `You let the contract go. ${cwN(h)} said goodbye properly this time.`; }}]}); }
+  // ---- Meetings between players
+  const CX_MEET={
+    rivals:{t:'An old rival',b:n=>`At a station you see ${n}. The last time you met, it was across a battlefield.`,c:['Raise a hand','Walk past'],o:['You talked until the last train. Neither of you said who would have won.','You raised a hand; they looked away. Maybe next time.','They called after you. You pretended not to hear.','You both walked on. The winter stayed between you.']},
+    allies:{t:'A familiar face',b:n=>`${n} writes: "Are you well? I still dream of that winter."`,c:['Write back at length','Send a short note'],o:['Letters went back and forth all year. Someone else remembered it too.','Your long letter got a short answer. It was still an answer.','Their long letter got your short note. They wrote again anyway.','Two short notes. Enough to know you both were alive.']},
+    servants:{t:'Two who remember',b:n=>`You run into ${n} in the old city. For a moment both of you look for a servant at the other's side.`,c:['Talk about the servants','Talk about now'],o:['You told each other about your servants. Both of you laughed, then both of you went quiet.','You spoke of the past, they of the present. It was a strange, warm hour.','They wanted to remember; you wanted to live. You parted kindly.','You talked about jobs and the weather. That was a kind of victory too.']},
+    favour:{t:'A favour',b:n=>`${n} asks for help with something only a master of that war would understand.`,c:['Help','Decline'],o:['You helped, and they helped you back. A debt of that winter was settled.','You helped. They will not forget it.','They offered help you did not take. Pride, maybe.','Neither of you wanted to owe the other. You kept your distance.']},
+  };
+  const CX_KINDS=Object.keys(CX_MEET);
+  const cxName=pid=>{ const h=S.war&&S.war.cw&&S.war.cw.humans.find(x=>x.pid===pid); return h&&h.name?h.name:'another master'; };
+  // Result of a meeting from both choices (0 = warm · 1 = cold, -1 = the room filled an absent player's choice = 0). No random numbers
+  function cxMeetOut(kind,mine,theirs){ const a=mine===1?1:0, b=theirs===1?1:0, K=CX_MEET[kind];
+    return {i:a*2+b,txt:K.o[a*2+b],fx:a===0&&b===0?{bond:3,will:2}:a===0?{will:1}:b===0?{bond:1}:{will:1}}; }
+  function cxMeetAsk(y,k,m){ const c=S.epi.cx, K=CX_MEET[m[2]]||CX_MEET.allies, other=m[0]===cwMePid()?m[1]:m[0];
+    c.ask='meet'; c.mq={y,k,kind:CX_MEET[m[2]]?m[2]:'allies',o:other};
+    decide({title:K.t,body:K.b(cxName(other)),choices:K.c.map((t,i)=>({t,auto:i===0,f:()=>{ c.ask=null; c.mq.i=i; c.wait={k:'meet',y,m:k,o:other}; cxSend('epi_choice',y,{meet:k,i}); return ''; }}))}); }
+  function cxMeetPoll(){ const c=S.epi.cx, q=c.mq, B=(H.coopEpiChoice&&H.coopEpiChoice(q.y,q.k))||{}, me=cwMePid();
+    if(B[me]===undefined||B[q.o]===undefined) return false;
+    const r=cxMeetOut(q.kind,B[me],B[q.o]); add(r.fx); log(r.txt,'ev');
+    (c.met=c.met||{})[q.y]={k:q.k,o:q.o,kind:q.kind,i:r.i,mine:B[me],theirs:B[q.o]}; c.wait=null; c.mq=null; H.save(); H.change(); return true; }
+  // A meeting of the year I am living now, not yet had
+  // (a player who passed several years in one step still has the meetings of the years just passed, up to two back — the room keeps three)
+  function cxMeetNext(){ const c=S.epi.cx, me=cwMePid(); if(!me||!H.coopEpiMeets) return null;
+    for(let y=Math.max(1,c.y-2);y<=c.y+1;y++){ if(c.met&&c.met[y]) continue; const L=H.coopEpiMeets(y); if(!Array.isArray(L)) continue;
+      for(let k=0;k<L.length;k++){ const m=L[k]; if(Array.isArray(m)&&(m[0]===me||m[1]===me)) return {y,k,m}; } }
+    return null; }
+  // The last years on the shared clock: one year per step (the room's barrier in between), then the original quick summary
+  function cxFinalYear(){ const c=S.epi.cx;
+    if(!c.fy){ c.fy=1; log('The years that followed','night'); S.focus=S.flags.epiPath==='magic'?'train':S.flags.epiPath==='report'?'study':'bond'; }
+    passYears(1); }
+  { const f0=startEpilogue; startEpilogue=()=>{ f0(); if(S.coop&&S.coop.war&&S.epi&&!S.dead) cxStart(); }; }
+  { const f0=passYears; passYears=n=>{ if(!epOn()||cxDone()) return f0(n);
+      const c=S.epi.cx, room=Math.max(0,cxOpen()-cxYrs()), k=Math.min(n,room); c.left+=n-k;
+      if(k>0) f0(k); cxSync(); }; }
+  { const f0=finalYears; finalYears=()=>{ if(!epOn()||cxDone()) return f0(); cxFinalYear(); }; }
+  { const f0=loneKind; loneKind=()=>mkHome()?null:f0(); }   // a kept servant has not left
+  { const f0=die; die=c=>{ const r=f0(c); if(epOn()) cxSync(); return r; }; }
+  { const f0=epiTick; epiTick=sp=>{ if(!epOn()) return f0(sp); const c=S.epi.cx;
+      if(c.hold){ if(!H.coopGate||!H.coopGate('epi',1)) return; c.hold=0; c.open=0; cxOpen(); if(c.canKeep){ c.canKeep=0; mkAsk(); } H.save(); H.change(); return; }
+      if(c.ask==='keep'){ mkAsk(); return; }
+      if(c.ask==='meet'&&c.mq){ const q=c.mq; c.mq=null; cxMeetAsk(q.y,q.k,[cwMePid(),q.o,q.kind]); return; }
+      if(c.wait){ if(cxMeetPoll()) return; return; }
+      cxSync(); if(S.dead) return;
+      const mt=!cxDone()&&cxMeetNext(); if(mt){ cxMeetAsk(mt.y,mt.k,mt.m); return; }
+      if(c.left>0&&!cxDone()){ if(cxOpen()<=cxYrs()) return; c.left--; f0passYears(1); cxSync(); H.change(); return; }
+      if(!cxDone()&&cxOpen()<=cxYrs()) return;   // the room has not opened the next year: wait
+      f0(sp); cxSync(); }; }
+  // passYears without the barrier wrapper, for the years held back in cx.left (the barrier was already checked)
+  const f0passYears=n=>{ const c=S.epi.cx, keep=c.left; c.left=0; const fin=c.free; c.free=1; try{ passYears(n); } finally { c.free=fin; c.left+=keep; } };
+  function cxView(){ const c=S.epi&&S.epi.cx; if(!c) return null;
+    return {hold:!!c.hold,y:c.y,open:c.open|0,left:c.left|0,wait:c.wait?{...c.wait}:(!c.hold&&!cxDone()&&!c.ask&&(c.open|0)<=cxYrs())?{k:'year',y:cxYrs()+1}:null,ask:c.ask||null,
+      keep:mkHome()?'mana':stayHome()?'stay':'none',faded:!!S.flags.mkFaded,done:cxDone(),met:c.met?JSON.parse(JSON.stringify(c.met)):{},mk:c.mk?{...c.mk}:null}; }
 
   function coopView(){ const c=S.coop, ready=!!(S.war&&S.war.coopHold);
     const w=S.war, cw=w&&w.cw;
@@ -16472,6 +16575,7 @@ function makeSim(){
     coop:()=>S&&S.coop?coopView():null, hooks:()=>Object.assign({},H),   // co-op M3
     coopRoster:c=>S&&S.coop?coopRoster(c):null, coopWarStart:o=>S&&S.coop?coopWarStart(o):false,   // co-op M4.1
     coopPvpOutcome:v=>S&&S.war&&S.war.cw?pvpOutcome(v):null,   // co-op M4.2 (tests: a duel's result from the board)
+    coopEpi:()=>S&&S.coop?cxView():null,   // co-op M5
     _: {advanceYear, die} };
 }
 const Sim = makeSim();
@@ -22423,7 +22527,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 
 // co-op M3: a co-op room life loads the room bridge (single-player never does)
 if(COOP){ window.__coopUI={showDecision:d=>showDecision(d),choose:i=>choose(i),syncCtrl:()=>syncCtrl()};   // M4.1: war time limit · host speed
-  for(const f of ['coop/lobby-core.js','coop/life-core.js','coop/bridge.js']){ const sc=document.createElement('script'); sc.src=f; sc.async=false; document.body.appendChild(sc); } }
+  for(const f of ['coop/lobby-core.js','coop/life-core.js','coop/epi-core.js','coop/bridge.js']){ const sc=document.createElement('script'); sc.src=f; sc.async=false; document.body.appendChild(sc); } }
 })();
 </script>
 

@@ -43,10 +43,12 @@ function suite(file, fx) {
     ['co-op M3 life-core (dry run, class races)', () => node('m3/life.js', [file, QUICK ? '12' : '30'])],
     ['co-op M4.1 shared war (engines on one room clock)', () => node('m4/war.js', [file, QUICK ? '6' : '10', '3'])],
     ['co-op M4.2 · C2 live battles (server battles on the night board, final bracket)', () => node('m4/pvp.js', [file, QUICK ? '6' : '8', '4'])],
+    ['co-op M5 shared post-war life (engines on one year clock)', () => node('m5/epi.js', [file, QUICK ? '3' : '6', '3'])],
     ['combat core (dev/combat/core_test.js)', () => node('dev/combat/core_test.js', [])],
     ['combat server bundle up to date (src/coop/combat.gen.js)', () => node('dev/combat/build_server.js', ['--check'])],
     ['combat balance (C9: win-rate spread of all servants ≤ 14 points)', () => node('dev/combat/balance.js', ['24', '--max-sd', '14'])],
     ['co-op C2 battle server (lockstep · results · restart)', () => node('m4/battle.js', [])],
+    ['co-op M5 epilogue server (year clock · meetings · restart)', () => node('m5/server.js', [])],
     ...(QUICK ? [] : [
       ['dev/sim.js smoke (30 lives)', () => simSmoke(file, 30)],
       ['dev/sim.js smoke beast (15)', () => simSmoke(file, 15, { crisis: 'beast3R' })],
@@ -91,8 +93,12 @@ const MUTANTS = [
   ['co-op battle loser keeps the servant (C2)', 'myHeroDown({hero:bx?bx.hero', '(x=>x)({hero:bx?bx.hero', ['m4pvp']],
   ['co-op final battle skipped (C4)', 'if(br&&w.heroAlive&&!S.dead){ w.queue.push(()=>pvpFinal()); return; }', '', ['m4pvp']],
   ['co-op master in two duels a night', "if(used.has(t)){ const o=out.find(", "if(false){ const o=out.find(", ['m4pvp']],
+  // co-op M5
+  ['co-op epilogue year gate removed', 'room=Math.max(0,cxOpen()-cxYrs())', 'room=1e9', ['m5epi']],
+  ['co-op mana upkeep not charged', 'if(mkHome()&&!S.dead) mkYear();', '', ['m5epi']],
+  ['co-op mana-kept servant lives like one who stayed', 'const stayHome=()=>!!S.flags.stay&&', 'const stayHome=()=>(!!S.flags.stay||!!S.flags.manaKeep)&&', ['m5epi']],
 ];
-const GATE = { golden: 0, golden_prod: 1, saves: 2, iso: 3, resume: 4, resume_kinds: 5, dt: 6, m3engine: 7, m3life: 8, m4war: 9, m4pvp: 10 };
+const GATE = { golden: 0, golden_prod: 1, saves: 2, iso: 3, resume: 4, resume_kinds: 5, dt: 6, m3engine: 7, m3life: 8, m4war: 9, m4pvp: 10, m5epi: 11 };
 
 function main() {
   console.log(`engine: ${path.relative(ROOT, html) || html}\ntemp:   ${TMP}`);
