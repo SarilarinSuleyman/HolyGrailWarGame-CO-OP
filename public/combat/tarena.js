@@ -20,12 +20,12 @@
 
   // ---------------- names and texts ----------------
   const CMD = {
-    quick: ['Quick', 'Strikes first, whatever the speed. Light hit, good crit chance. Quick against Quick: the blades clash'],
-    arts: ['Arts', 'A normal hit that fills the Noble Phantasm gauge (+25%). Order by speed'],
-    buster: ['Buster', 'The heavy hit (×1.5), a little slower. Risky: may show the enemy who your servant is'],
-    guard: ['Guard', 'No attack. Hits on your servant are much weaker this turn; a guarding servant also covers its master'],
+    quick: ['Quick', 'Beats Arts · loses to Buster. The winner of a clash strikes first and 30% harder, the loser last and 30% softer. Every hit fills the gauge the same'],
+    arts: ['Arts', 'Beats Buster · loses to Quick. The winner of a clash strikes first and 30% harder, the loser last and 30% softer. Every hit fills the gauge the same'],
+    buster: ['Buster', 'Beats Quick · loses to Arts. The winner of a clash strikes first and 30% harder, the loser last and 30% softer. Every hit fills the gauge the same'],
+    guard: ['Guard', 'No attack. Hits on your servant are much weaker this turn'],
     np: ['Noble Phantasm', 'Releases the true name. Reveals your servant to everyone on the other side'],
-    advance: ['Advance', 'One step closer instead of attacking (Riders: two)'],
+    advance: ['Advance', 'One step closer instead of attacking (Riders: two). A close-combat servant\'s next card lands 20% harder'],
     retreat: ['Retreat', 'One step back instead of attacking'],
     escape: ['Escape', 'From far away: tries to leave the battle (Agility, Luck)'],
   };
@@ -38,7 +38,7 @@
   // magecraft and buffs as they work in turns (the core tables describe the real-time combat)
   const SPELL = { reinforce: 'Your servant: attack and defence up for 3 turns', heal: 'Heals your servant', gandr: 'A cursed bullet at the enemy servant: a little damage, its defence down for 2 turns',
     bindM: 'May bind the enemy servant for one turn (Magic Resistance resists)', ward: 'A barrier around you · your servant\'s defence up for 2 turns' };
-  const BUFFN = { atk: ['ATK↑', 'up'], def: ['DEF↑', 'up'], eva: ['Evasion↑', 'up'], evaR: ['Arrow guard', 'up'], crit: ['Crit↑', 'up'], spd: ['Speed↑', 'up'], acc: ['Accuracy↑', 'up'], all: ['All stats↑', 'up'],
+  const BUFFN = { momentum: ['Momentum', 'up'], atk: ['ATK↑', 'up'], def: ['DEF↑', 'up'], eva: ['Evasion↑', 'up'], evaR: ['Arrow guard', 'up'], crit: ['Crit↑', 'up'], spd: ['Speed↑', 'up'], acc: ['Accuracy↑', 'up'], all: ['All stats↑', 'up'],
     npUp: ['NP↑', 'up'], npFast: ['NP charge↑', 'up'], regen: ['Regen', 'up'], shield: ['Shield', 'up'], endure: ['Guts', 'up'],
     weaken: ['DEF↓', 'dn'], weakenAtk: ['ATK↓', 'dn'], blind: ['Sight↓', 'dn'], expose: ['Exposed', 'dn'], poison: ['Poison', 'dn'], stun: ['Bound', 'dn'], noheal: ['No healing', 'dn'] };
   const DISTN = { close: 'Close', mid: 'Mid range', far: 'Far' };
@@ -195,7 +195,7 @@
   const D = uid => disp && disp.u[uid];
 
   // ---------------- playing the events ----------------
-  const DELAY = { chosen: 900, hit: 650, qclash: 900, miss: 450, dodge: 500, np_start: 1100, np: 2500, clash: 2600, np_hit: 800, move: 550, skill: 550, spell: 550, seal: 700,
+  const DELAY = { chosen: 900, hit: 650, rps: 700, ability: 600, kill: 800, qclash: 900, miss: 450, dodge: 500, np_start: 1100, np: 2500, clash: 2600, np_hit: 800, move: 550, skill: 550, spell: 550, seal: 700,
     down: 800, master_down: 800, revive: 800, endure: 600, leak: 700, reveal: 700, escape: 700, escape_fail: 500, react_res: 500, deathblow: 900, cover: 450, poison: 350, bound: 400, resist: 400 };
   async function play(evs, quiet) {
     for (const e of evs) {
@@ -211,6 +211,9 @@
     if ((e.e === 'hit' || e.e === 'np_hit') && t) t.hp -= e.v || 0;
     if (e.e === 'spell' && e.v && t) { if (e.spell === 'heal') t.hp = Math.min(U(e.tgt).hpMax, t.hp + e.v); else t.hp -= e.v; }
     if (e.e === 'poison' && u) u.hp -= e.v;
+    if (e.e === 'kill' && e.v) { const x = D(e.ok ? e.tgt : e.cover); if (x) x.hp -= e.v; }
+    if (e.e === 'ability' && e.k === 'avenger' && e.v && t) t.hp -= e.v;
+    if (e.e === 'ability' && e.k === 'moon' && e.v && t && u) { t.gauge -= e.v; u.gauge += e.v; }
     if ((e.e === 'down' || e.e === 'master_down' || e.e === 'fade') && u) { u.hp = 0; u.alive = false; }
     if (e.e === 'endure' && u) u.hp = 1;
     if (e.e === 'revive' && u) u.hp = Math.round(U(e.unit).hpMax * 0.5);
@@ -226,7 +229,10 @@
     if (e.e === 'chosen') { const a = e.picks[ME], b = e.picks[FOE]; if (a && b) banner(`${CMD[a.cmd] ? CMD[a.cmd][0] : '—'}  ×  ${CMD[b.cmd] ? CMD[b.cmd][0] : '—'}`); }
     else if (e.e === 'hit') { sprite(e.unit, 'attack'); const t = U(e.tgt); if (t && t.type === 'sv' && e.v) sprite(e.tgt, e.guard ? 'guard' : 'hit'); floater(e.tgt, e.v + (e.crit ? '!' : ''), e.crit ? 'crit' : ''); }
     else if (e.e === 'qclash') { sprite(e.unit, 'attack'); sprite(e.tgt, 'attack'); banner('Clash!'); }
-    else if (e.e === 'miss') floater(e.tgt || e.unit, e.why === 'reach' ? 'out of reach' : 'miss', 'miss');
+    else if (e.e === 'miss') floater(e.tgt || e.unit, e.why === 'reach' ? 'out of reach' : e.why === 'hidden' ? 'hidden' : 'miss', 'miss');
+    else if (e.e === 'rps' && mine(e.unit)) banner(`${CMD[e.card][0]} × ${CMD[e.vs][0]} — ${e.res === 'win' ? 'you win the clash' : e.res === 'lose' ? 'you lose the clash' : 'draw'}`);
+    else if (e.e === 'ability') floater(e.unit, e.n, 'heal');
+    else if (e.e === 'kill') floater(e.ok ? e.tgt : e.cover || e.tgt, e.v ? String(e.v) : 'blocked', e.ok ? 'crit' : 'miss');
     else if (e.e === 'dodge') { sprite(e.unit, 'dodge'); floater(e.unit, 'dodged', 'miss'); }
     else if (e.e === 'np_start') { sprite(e.unit, 'ultimate'); U(e.unit) && tok(e.unit).classList.add('charging'); }
     else if (e.e === 'np') { sprite(e.unit, 'ultimate'); cutIn(e.unit, e.n, e.kind); banner('「' + e.n + '」'); }
@@ -270,25 +276,30 @@
     const btn = (attr, k, name, sub, title, cls = '') => `<button class="btn ${cls}" ${attr}="${k}" title="${esc(title || '')}">${esc(name)}${sub ? `<small>${sub}</small>` : ''}</button>`;
     $('tCmd').innerHTML = `
       <div class="grp"><h3>COMMAND <span class="dim">— one per turn</span></h3><div class="bts" id="tCards">
-        ${['quick', 'arts', 'buster', 'guard'].map(k => btn('data-c', k, CMD[k][0], '', CMD[k][1], 'card ' + k)).join('')}
+        ${['quick', 'arts', 'buster', 'guard'].map(k => btn('data-c', k, CMD[k][0], T.BEATS[k] ? 'beats ' + CMD[T.BEATS[k]][0] : '', CMD[k][1], 'card ' + k)).join('')}
         <button class="btn np card" data-c="np" title="${esc(CMD.np[1])}">「${esc(u.np.name)}」<small id="tGauge"></small></button></div>
         <div class="hint" id="tReach"></div></div>
       <div class="grp"><h3>MOVE <span class="dim">— instead of attacking</span></h3><div class="bts" id="tMoves">${['advance', 'retreat', 'escape'].map(k => btn('data-c', k, CMD[k][0], '', CMD[k][1])).join('')}</div></div>
       <div class="grp" id="tTgtG"><h3>TARGET</h3><div class="bts" id="tTgt"></div></div>
       <div class="grp"><h3>SERVANT SKILL <span class="dim">— optional, one</span></h3><div class="bts" id="tSkills">${u.sk.map(k => btn('data-s', k, SK[k].n, '', '')).join('') || '<span class="dim">No skills</span>'}</div><div class="hint" id="tSkInfo"></div></div>
+      <div class="grp" id="tAbG"><h3>CLASS ABILITY <span class="dim" id="tAbSt"></span></h3><div class="bts" id="tAb"></div><div class="hint" id="tAbInfo"></div></div>
       <div class="grp"><h3>MASTER ACTION <span class="dim">— optional, one</span> <span class="seals" id="tSeals"></span></h3><div class="bts" id="tMaster">
         ${m.magic.map(k => btn('data-m', 'spell:' + k, MAGIC[k].n, `mana ${MAGIC[k].mp}`, SPELL[k] || MAGIC[k].info)).join('')}
+        ${m.kill ? btn('data-m', 'kill:' + m.kill.k, T.KILL[m.kill.k].n, '', T.KILL[m.kill.k].info, 'kill') : ''}
         ${Object.entries(T.SEALS).map(([k, s]) => btn('data-m', 'seal:' + k, s.n, 'Command Seal', s.info, 'seal')).join('')}</div></div>
       <div class="tsum" id="tSum"></div>
       <div class="row" style="justify-content:flex-end"><button class="go tgo" id="tGo">End the turn</button></div>`;
     $('tCards').onclick = $('tMoves').onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.disabled) return; pick.cmd = pick.cmd === b.dataset.c ? undefined : b.dataset.c; draw(); };
     $('tSkills').onclick = e => { const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; pick.skill = pick.skill === b.dataset.s ? undefined : b.dataset.s; draw(); };
     $('tMaster').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return;
-      const [k, v] = b.dataset.m.split(':'), same = pick.master && (pick.master.spell || pick.master.seal) === v;
-      pick.master = same ? undefined : k === 'spell' ? { k, spell: v } : { k, seal: v };
+      const [k, v] = b.dataset.m.split(':'), same = pick.master && (k === 'kill' ? pick.master.k === 'kill' : (pick.master.spell || pick.master.seal) === v);
+      pick.master = same ? undefined : k === 'spell' ? { k, spell: v } : k === 'kill' ? { k } : { k, seal: v };
       if (pick.cmd === 'np' && !npReady()) pick.cmd = undefined;
       draw(); };
-    $('tTgt').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const [s, at] = b.dataset.t.split(':'); FOE = s; pick.tgt = s; pick.at = at === 'm' ? 'm' : undefined; draw(); };
+    $('tTgt').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const [s] = b.dataset.t.split(':'); FOE = s; pick.tgt = s; draw(); };
+    $('tAb').onclick = e => { const b = e.target.closest('[data-ab],[data-alt]'); if (!b || b.disabled) return;
+      if (b.dataset.ab) pick.ab = pick.ab ? undefined : 1; else pick.alt = pick.alt === b.dataset.alt ? undefined : b.dataset.alt;
+      if (!pick.ab) pick.alt = undefined; draw(); };
     $('tGo').onclick = () => go();
   }
   const npReady = () => { const o = T.options(st, ME), c = o.cmds.find(x => x.k === 'np'); return (c && c.ok) || (pick.master && pick.master.seal === 'np'); };
@@ -296,9 +307,8 @@
     const u = sv(ME), m = ms(ME), o = T.options(st, ME), sent = !!MODE.live && MODE.sent === st.t, early = !!MODE.live && MODE.rec && MODE.rec.t0 > srvNow();
     const lock = playing || !!st.over || !u.alive || u.gone || sent || early || st.phase !== 'choose';
     const tg = $('tTgt'), fs = foes();
-    tg.innerHTML = fs.map(s => { const x = sv(s.id), y = ms(s.id);
-      return `<button class="btn" data-t="${s.id}:sv" aria-pressed="${FOE === s.id && !pick.at}" ${x && x.alive && !x.gone ? '' : 'disabled'}>${esc(cap(svName(x)))}</button>` +
-        `<button class="btn" data-t="${s.id}:m" aria-pressed="${FOE === s.id && pick.at === 'm'}" ${y && y.alive ? '' : 'disabled'} title="Only Quick, Arts and Buster can be aimed at a master. A guarding servant covers its master">${esc(cap(foeMs(s.id)))}</button>`; }).join('');
+    tg.innerHTML = fs.map(s => { const x = sv(s.id);   // masters are reached only by a class ability (Assassin) or a master art
+      return `<button class="btn" data-t="${s.id}:sv" aria-pressed="${FOE === s.id}" ${x && x.alive && !x.gone ? '' : 'disabled'}>${esc(cap(svName(x)))}</button>`; }).join('');
     document.querySelectorAll('#tCards [data-c], #tMoves [data-c]').forEach(b => {
       const c = o.cmds.find(x => x.k === b.dataset.c) || {}, ok = b.dataset.c === 'np' ? npReady() : c.ok;
       b.disabled = lock || !ok; b.setAttribute('aria-pressed', pick.cmd === b.dataset.c);
@@ -313,12 +323,21 @@
       b.innerHTML = `${esc(S.n)}<small>${s.ok ? 'mana ' + S.sm : esc(s.why || '')}</small>`; b.title = T.skillText(b.dataset.s) + ' — ' + String(S.info || '').replace(/\s*\(\d+ s\)/g, '').split('. ')[0];
       b.onmouseenter = b.onfocus = () => { $('tSkInfo').textContent = `${S.n}: ${T.skillText(b.dataset.s)}`; }; });
     { const k = pick.skill || (u.sk || [])[0]; $('tSkInfo').textContent = k && SK[k] ? `${SK[k].n}: ${T.skillText(k)}` : ''; }
-    document.querySelectorAll('#tMaster [data-m]').forEach(b => { const [k, v] = b.dataset.m.split(':'), x = (k === 'spell' ? o.magic : o.seals).find(y => y.k === v) || {};
-      b.disabled = lock || !x.ok; b.setAttribute('aria-pressed', !!pick.master && (pick.master.spell || pick.master.seal) === v);
-      if (k === 'spell') b.querySelector('small').textContent = x.ok ? `mana ${MAGIC[v].mp}` : (x.why || 'You are down'); });
+    // the class ability: a button that rides on a card (Charge · Parting shot · Barrier · Strike the master · Split self), or a passive's state
+    { const A = o.ab, g = $('tAbG'); g.hidden = !A;
+      if (A) { const pc = A.chance && A.chance[FOE] != null ? Math.round(A.chance[FOE] * 100) : null;
+        $('tAbSt').textContent = A.act ? '' : '— passive';
+        $('tAb').innerHTML = A.act ? `<button class="btn" data-ab="1" aria-pressed="${!!pick.ab}" ${lock || !A.ok ? 'disabled' : ''}>${esc(A.n)}<small>${A.ok ? (pc != null ? pc + '% to reach the master' : 'ready') : esc(A.why)}</small></button>`
+          + (A.k === 'ego' && pick.ab ? ['quick', 'arts', 'buster'].filter(c => c !== pick.cmd).map(c => `<button class="btn" data-alt="${c}" aria-pressed="${pick.alt === c}" ${lock ? 'disabled' : ''}>2nd: ${esc(CMD[c][0])}</button>`).join('') : '')
+          : `<span class="dim">${esc(A.n)} — ${A.ok ? 'ready' : esc(A.why)}</span>`;
+        $('tAbInfo').textContent = A.info + (A.act && pick.ab && !T.BEATS[pick.cmd] ? ' — choose Quick, Arts or Buster to go with it.' : '') + (A.k === 'shadow' && pc != null ? ` (your agility and luck against theirs: ${pc}%)` : ''); } }
+    document.querySelectorAll('#tMaster [data-m]').forEach(b => { const [k, v] = b.dataset.m.split(':'), x = (k === 'spell' ? o.magic : k === 'kill' ? [o.kill || {}].map(y => ({ ...y, k: v })) : o.seals).find(y => y.k === v) || {};
+      b.disabled = lock || !x.ok; b.setAttribute('aria-pressed', !!pick.master && (k === 'kill' ? pick.master.k === 'kill' : (pick.master.spell || pick.master.seal) === v));
+      if (k === 'spell') b.querySelector('small').textContent = x.ok ? `mana ${x.mp}` : (x.why || 'You are down');
+      if (k === 'kill') b.querySelector('small').textContent = x.ok ? `${Math.round(((x.chance || {})[FOE] || 0) * 100)}% to get through` : (x.why || 'You are down'); });
     $('tSeals').innerHTML = [0, 1, 2].map(i => `<i class="${i < m.seals ? '' : 'used'}"></i>`).join('');
-    const parts = [pick.cmd ? CMD[pick.cmd][0] + (pick.at === 'm' && ['quick', 'arts', 'buster'].includes(pick.cmd) ? ' → ' + foeMs(FOE) : '') : null,
-      pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.spell ? MAGIC[pick.master.spell].n : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
+    const parts = [pick.cmd ? CMD[pick.cmd][0] + (pick.ab && o.ab && T.BEATS[pick.cmd] ? ' + ' + o.ab.n + (pick.alt ? ' (or ' + CMD[pick.alt][0] + ')' : '') : '') : null,
+      pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.spell ? MAGIC[pick.master.spell].n : pick.master.k === 'kill' ? (o.kill ? o.kill.n : '') : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
     const foeIn = MODE.live && MODE.rec && (MODE.rec.chosen || []).some(x => x !== ME);
     $('tSum').innerHTML = playing ? '<span class="dim">The turn is playing out…</span>' : early ? '<span class="dim">The battle is about to begin…</span>'
       : sent ? `<b>Your choice is in.</b> <span class="dim">${foeIn ? 'The other side has chosen too — resolving…' : 'Waiting for the other master…'}</span>`
@@ -438,13 +457,18 @@
       case 'escape': line(`${esc(n)} leaves the battlefield${e.how === 'seal' ? ' (Command Seal)' : ''}.`, 'dim'); break;
       case 'escape_fail': line(`${esc(n)} tries to get away but cannot shake the enemy off.`, 'dim'); break;
       case 'qclash': line(`<span class="np">Quick against Quick — the blades meet!</span> ${e.win ? esc(NC(e.win)) + ' wins the exchange.' : 'Neither gives way.'}`); break;
-      case 'hit': line(`${esc(n)} — <b>${esc((CMD[e.card] || [e.card])[0])}</b>${e.clash ? ' (clash)' : ''} → ${esc(t)}: <b>${e.v}</b>${e.crit ? ' critical!' : ''}${e.guard ? ' <span class="dim">(guarded)</span>' : ''}`, tone(e.unit)); break;
-      case 'miss': if (e.why === 'reach') line(`${esc(n)}’s ${esc((CMD[e.card] || [e.card])[0])} cannot reach ${esc(t)} — too far.`, 'dim'); break;
-      case 'cover': line(`${esc(n)} steps in front of its master.`, 'dim'); break;
+      case 'rps': if (mine(e.unit) || (!mine(e.tgt) && e.res !== 'lose')) line(`<span class="np">${esc(n)}’s ${esc(CMD[e.card][0])} meets ${esc(N(e.tgt))}’s ${esc(CMD[e.vs][0])} — ${e.res === 'win' ? 'it wins the clash' : e.res === 'lose' ? 'it loses the clash' : 'a draw'}.</span>`); break;
+      case 'ability': line(`${esc(n)} — 「${esc(e.n)}」${e.v ? ` (${e.v})` : ''}${e.card ? ` plays ${esc(CMD[e.card][0])}` : ''}`, tone(e.unit)); break;
+      case 'kill': { const who = mine(e.unit) ? 'You' : esc(cap(foeMs(U(e.unit).side))), pc = Math.round((e.p || 0) * 100);
+        line(e.ok ? `<span class="${tone(e.unit)}">${who}: 「${esc(e.n)}」 → ${esc(t)} — it gets through: <b>${e.v}</b></span> <span class="dim">(${pc}% chance)</span>`
+          : `${who}: 「${esc(e.n)}」 → ${esc(t)} — ${e.cover ? esc(NC(e.cover)) + ' sees it coming and takes the blow' + (e.v ? ' (' + e.v + ')' : '') : 'it misses'}. <span class="dim">(${pc}% chance)</span>`, e.ok ? '' : 'dim'); break; }
+      case 'hit': line(`${esc(n)} — <b>${esc((CMD[e.card] || [e.card])[0])}</b>${e.rps === 'win' ? ' (won the clash)' : e.rps === 'lose' ? ' (lost the clash)' : ''} → ${esc(t)}: <b>${e.v}</b>${e.crit ? ' critical!' : ''}${e.guard ? ' <span class="dim">(guarded)</span>' : ''}`, tone(e.unit)); break;
+      case 'miss': if (e.why === 'hidden') line(`${esc(n)} cannot find ${esc(t)} — Presence Concealment.`, 'dim'); else if (e.why === 'reach') line(`${esc(n)}’s ${esc((CMD[e.card] || [e.card])[0])} cannot reach ${esc(t)} — too far.`, 'dim'); break;
+      case 'cover': line(`${esc(n)} notices the attack on its master and steps in.${e.p != null ? ` <span class="dim">(${Math.round(e.p * 100)}% chance to get through)</span>` : ''}`, 'dim'); break;
       case 'dodge': line(`${esc(n)} dodges${e.np ? ' the Noble Phantasm' : ''}.`, tone(e.unit)); break;
       case 'leak': { const u = U(e.unit);
-        if (e.side === ME) line(`<span class="good">That Buster showed you something — intel on ${esc(svName(u))} ${e.now}%.</span>${e.cls ? ` You recognise its class: <b>${esc(CLSN[u.cls])}</b>.` : ''}${e.name ? ` You know who it is: <b>${esc(u.name)}</b>.` : ''}`);
-        else if (u.side === ME) line(`<span class="bad">Your Buster showed too much — the enemy learns more about ${esc(u.name)}.</span>`); break; }
+        if (e.side === ME) line(`<span class="good">That blow showed you something — intel on ${esc(svName(u))} ${e.now}%.</span>${e.cls ? ` You recognise its class: <b>${esc(CLSN[u.cls])}</b>.` : ''}${e.name ? ` You know who it is: <b>${esc(u.name)}</b>.` : ''}`);
+        else if (u.side === ME) line(`<span class="bad">That blow showed too much — the enemy learns more about ${esc(u.name)}.</span>`); break; }
       case 'reveal': { const u = U(e.unit); if (e.side === ME) line(`<span class="np">True name revealed — ${esc(u.name)}.</span>`); else if (u.side === ME) line(`<span class="bad">The enemy now knows who ${esc(u.name)} is.</span>`); break; }
       case 'np_fail': line(`${esc(n)}’s gauge is not full — it hesitates.`, 'dim'); break;
       case 'np_start': line(`<span class="np">${esc(n)} gathers its mana — a Noble Phantasm is coming!</span>`); break;

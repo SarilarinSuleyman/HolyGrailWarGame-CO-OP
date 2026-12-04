@@ -135,3 +135,22 @@ node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server'
   let a weak servant win.
 - **Presentation:** the 44 servants with sprite sheets use their idle, attack, hit, dodge, guard, ultimate and down animations; the
   rest keep portraits. NP cut-ins, sounds, a 2D field.
+
+## Turn battles — cards, class abilities, master attacks (2026-12)
+
+- **Cards are rock-paper-scissors:** Quick beats Arts, Arts beats Buster, Buster beats Quick. All three are equally strong; the
+  winner of a clash strikes ×1.3 and first, the loser ×0.7. The AI counters the card you played last turn about half the time.
+- **Every attack fills the Noble Phantasm gauge:** a hit +15, taking a hit +6 (+8 when guarding), a dodge +4.
+- **Damage is halved** (`DMG = 0.5`) for cards and Noble Phantasms, so one battle rarely kills a full-health servant; more battles
+  reach the turn limit.
+- **Masters cannot simply be attacked.** Only an Assassin's "Strike the master" or a master's mage-killer art (Black Keys of the
+  Church executor, the gunfight of the magus killer, the exorcist's body arts) reaches them. The chance is 50% at equal agility,
+  moved by luck, 20–80%, shown on the button; a servant with a sensing skill or more agility notices more often and covers — it
+  takes the blow itself. A master loses at most 10 HP per blow.
+- **Class abilities** (`ABIL` in `public/combat/turn.js`; active ones are a toggle beside a card, then a cooldown):
+  Rider Charge (every 2 turns: advance and play a card) · Archer Parting shot (play a card, then step back) and Independent Action
+  (fights on 2 turns after its master falls) · Caster Barrier (guard and play a card; shields its master each turn) · Assassin
+  Presence Concealment (cannot be targeted on turn 1) and Strike the master · Alter Ego Split self (two cards, the better one is
+  played) · Saber Riposte and Ruler Judgment (a lost clash becomes a draw; Ruler also halves the first Noble Phantasm against it)
+  · Lancer Hold the line (strikes first at an enemy that advances or retreats) · Avenger Revenge (returns 30% of a hit) · Moon
+  Cancer Moon drain (steals 15% gauge) · Berserker Frenzy (wins drawn clashes, cannot guard or step back).

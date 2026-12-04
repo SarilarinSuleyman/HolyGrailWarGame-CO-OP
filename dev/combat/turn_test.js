@@ -35,42 +35,46 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
     try { const st = duel(i * 31 + k, a, b); T.auto(st); cnt++; turns += st.t; if (!st.over) bad.push(a + '/' + b + ' never ended'); else if (st.over.timeout) to++;
       if (st.units.some(u => !Number.isFinite(u.hp) || !Number.isFinite(u.gauge == null ? 0 : u.gauge))) bad.push(a + '/' + b + ' NaN'); } catch (e) { bad.push(a + '/' + b + ' ' + e.message); } } });
   ok(!bad.length, 'every servant fights a whole battle cleanly' + (bad.length ? ': ' + bad.slice(0, 5).join(' · ') : ''));
-  ok(turns / cnt >= 5 && turns / cnt <= 10, 'battles last 5–10 turns on average (' + (turns / cnt).toFixed(1) + ')');
-  ok(to / cnt <= 0.15, 'few battles reach the 12-turn limit (' + Math.round(to / cnt * 100) + '%)');
+  ok(turns / cnt >= 6 && turns / cnt <= 12, 'battles last 6–12 turns on average (' + (turns / cnt).toFixed(1) + ')');
+  // half damage: one battle from full health ends a servant at most about half the time (it was ~90 %); many end with both withdrawing
+  ok(to / cnt >= 0.3 && to / cnt <= 0.75, 'one battle rarely finishes a servant: ' + Math.round(to / cnt * 100) + '% reach the 12-turn limit');
 }
 
-// 3) Order: Quick strikes first whatever the speed; Arts/Buster by speed; both Quick → a clash
+// 3) Rock-paper-scissors: Quick > Arts > Buster > Quick — the winner strikes first (whatever the speed) and harder; a draw goes by speed
 {
-  let quickFirst = 0, fastFirst = 0, clash = 0;
+  let first = 0, fastFirst = 0, cycle = 0, harder = 0;
   for (let s = 1; s <= 20; s++) {
-    // a slow Saber (Nero, Agility D) Quick vs a fast one (Sigurd, Agility A+) Arts, face to face
-    const st = duel(s, 'nero', 'sigurd', { setup: { startDist: 'close' } });
-    turn(st, { cmd: 'quick', tgt: 'b' }, { cmd: 'arts', tgt: 'a' });
-    const h = evs(st, 'hit'); if (h[0] && h[0].unit === 'a:0') quickFirst++;
+    // a slow Rider (Medb, Agility E) against a fast one (Georgios, Agility A+), face to face (no clash ability of their own)
+    for (const [ca, cb] of [['quick', 'arts'], ['arts', 'buster'], ['buster', 'quick']]) {
+      const st = duel(s + 40, 'medb', 'georgios', { setup: { startDist: 'close' } });
+      turn(st, { cmd: ca, tgt: 'b' }, { cmd: cb, tgt: 'a' });
+      const r = evs(st, 'rps').find(e => e.unit === 'a:0'), h = evs(st, 'hit');
+      if (r && r.res === 'win') cycle++;
+      if (h[0] && h[0].unit === 'a:0') first++;
+      if (h.find(e => e.unit === 'a:0' && e.rps === 'win') && h.find(e => e.unit === 'b:0' && e.rps === 'lose')) harder++;
+    }
     const st2 = duel(s, 'nero', 'sigurd', { setup: { startDist: 'close' } });
     turn(st2, { cmd: 'arts', tgt: 'b' }, { cmd: 'arts', tgt: 'a' });
     const h2 = evs(st2, 'hit'); if (h2[0] && h2[0].unit === 'b:0') fastFirst++;
-    const st3 = duel(s, 'nero', 'sigurd', { setup: { startDist: 'close' } });
-    turn(st3, { cmd: 'quick', tgt: 'b' }, { cmd: 'quick', tgt: 'a' });
-    if (evs(st3, 'qclash').length) clash++;
   }
-  ok(quickFirst === 20, 'Quick strikes before a faster servant\'s Arts (' + quickFirst + '/20)');
-  ok(fastFirst >= 16, 'with Arts on both sides the faster servant strikes first (' + fastFirst + '/20)');
-  ok(clash === 20, 'both Quick at each other: the blades clash (' + clash + '/20)');
+  ok(cycle === 60, 'Quick beats Arts, Arts beats Buster, Buster beats Quick (' + cycle + '/60)');
+  ok(first >= 58, 'the winner of the clash strikes first, even when slower (' + first + '/60)');
+  ok(harder >= 30, 'the winner is marked as winning, the loser as losing, in the hits (' + harder + '/60)');
+  ok(fastFirst >= 16, 'with the same card on both sides the faster servant strikes first (' + fastFirst + '/20)');
 }
 
 // 4) Cards: Arts fills the NP gauge; Buster hits hardest and sometimes leaks; Guard softens
 {
   const st = duel(3, 'artoria', 'mordred', { setup: { startDist: 'close' } });
   turn(st, { cmd: 'arts', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
-  ok(U(st, 'a:0').gauge >= 25, 'Arts fills the NP gauge (+25)');
+  ok(U(st, 'a:0').gauge >= 15, 'a card that lands fills the NP gauge (+15)');
   const dmg = card => { let v = 0; for (let s = 1; s <= 30; s++) { const x = duel(s, 'siegfried', 'gawain', { setup: { startDist: 'close' } }); turn(x, { cmd: card, tgt: 'b' }, { cmd: 'advance', tgt: 'a' }); v += evs(x, 'hit').filter(e => e.unit === 'a:0').reduce((a, e) => a + e.v, 0); } return v / 30; };
-  const q = dmg('quick'), a = dmg('arts'), b = dmg('buster');
-  ok(b > a && a > q, `Buster > Arts > Quick in damage (${b.toFixed(0)} · ${a.toFixed(0)} · ${q.toFixed(0)})`);
-  let leaks = 0, artsLeaks = 0;
-  for (let s = 1; s <= 40; s++) { const x = duel(s, 'siegfried', 'gawain', { setup: { startDist: 'close' } }); turn(x, { cmd: 'buster', tgt: 'b' }, { cmd: 'advance', tgt: 'a' }); if (evs(x, 'leak').some(e => e.unit === 'a:0')) leaks++;
-    const y = duel(s, 'siegfried', 'gawain', { setup: { startDist: 'close' } }); turn(y, { cmd: 'arts', tgt: 'b' }, { cmd: 'advance', tgt: 'a' }); if (evs(y, 'leak').some(e => e.unit === 'a:0')) artsLeaks++; }
-  ok(leaks >= 6 && leaks <= 24 && artsLeaks === 0, `Buster leaks information about the servant now and then (${leaks}/40), Arts never (${artsLeaks})`);
+  const q = dmg('quick'), a = dmg('arts'), b = dmg('buster'), hi = Math.max(q, a, b), lo = Math.min(q, a, b);
+  ok(hi / lo < 1.15, `the three cards are equally strong without a clash (${q.toFixed(0)} · ${a.toFixed(0)} · ${b.toFixed(0)})`);
+  ok(a >= 15 && a <= 45, `a card hit does about half the old damage (${a.toFixed(0)})`);
+  let leaks = 0;
+  for (let s = 1; s <= 40; s++) for (const c of ['quick', 'arts', 'buster']) { const x = duel(s, 'siegfried', 'gawain', { setup: { startDist: 'close' } }); turn(x, { cmd: c, tgt: 'b' }, { cmd: 'advance', tgt: 'a' }); if (evs(x, 'leak').some(e => e.unit === 'a:0')) leaks++; }
+  ok(leaks >= 2 && leaks <= 30, `any card now and then shows the enemy who your servant is (${leaks}/120)`);
   const lk = duel(9, 'siegfried', 'gawain', { setup: { startDist: 'close' } }); let g = 0;
   while (!evs(lk, 'leak').length && g++ < 10 && !lk.over) turn(lk, { cmd: 'buster', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
   ok(evs(lk, 'leak').length && lk.sides[1].know.a >= 15, 'a leak raises what the other side knows');
@@ -185,6 +189,59 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   ok(same, 'news() from the room record matches the battle (turn · winner · health · Noble Phantasms · falls)');
   ok(mid, 'news() mid-battle tells only finished turns');
   ok(nps > 0 && falls > 0, 'news() saw Noble Phantasms (' + nps + ') and falls (' + falls + ')');
+}
+
+// 11) Class abilities · attacks on a master (the co-op combat redesign)
+{
+  const Ch = (st, id) => T.options(st, id);
+  const one = (seed, a, b, ca, cb, o = {}) => { const st = duel(seed, a, b, o); turn(st, ca, cb); return st; };
+  // the chance to reach a master: equal agility and luck → 50 %; a servant that senses danger notices more; always 20–80 %
+  const ch = (a, b) => Ch(duel(1, a, b, { setup: { startDist: 'close' } }), 'a').ab.chance.b;
+  ok(ch('jack', 'cuchulainn') === 0.5, 'Strike the master: equal agility and luck → 50% (' + ch('jack', 'cuchulainn') + ')');
+  ok(ch('jack', 'diarmuid') === 0.4, 'a servant with Mind\'s Eye notices more → 40% (' + ch('jack', 'diarmuid') + ')');
+  { const sh = IDS.filter(id => T.HER.HEROES[id].cls === 'shadow'), all = []; for (const a of sh) for (const b of IDS.filter((x, i) => i % 5 === 0)) if (a !== b) all.push(ch(a, b));
+    ok(Math.min(...all) === 0.2 && Math.max(...all) === 0.8, 'the chance stays within 20–80% (' + Math.min(...all) + ' – ' + Math.max(...all) + ')'); }
+  // only an Assassin's ability or a master art reaches a master; one blow takes at most 10
+  { const st = duel(2, 'artoria', 'medb', { setup: { startDist: 'close' } }); T.choose(st, 'a', { cmd: 'arts', tgt: 'b', at: 'm' }); ok(!st.pick.a.at, 'a Saber cannot aim at the master'); }
+  let through = 0, covered = 0, cap = true; const pKH = ch('kinghassan', 'medb');
+  for (let s = 1; s <= 40; s++) { const st = one(s, 'kinghassan', 'medb', { cmd: 'arts', tgt: 'b', ab: 1 }, { cmd: 'guard', tgt: 'a' }, { setup: { startDist: 'close' } });
+    const m = evs(st, 'hit').find(e => e.tgt === 'b:m'); if (m) { through++; if (m.v > 10) cap = false; } if (evs(st, 'cover').length) covered++; }
+  ok(Math.abs(through - pKH * 40) <= 8 && through + covered === 40, `King Hassan reaches Medb's master about as often as its chance says (${through}/40 through at ${pKH} · ${covered} covered)`);
+  ok(cap, 'a blow at a master takes at most 10');
+  { const st = duel(3, 'cuchulainn', 'medb', { a: { m: { kill: { k: 'gun', lv: 2 } } }, setup: { startDist: 'close' } }), o = Ch(st, 'a');
+    ok(o.kill && o.kill.ok && o.kill.chance.b >= 0.2 && o.kill.chance.b <= 0.8, 'a master with a gun can fire at the enemy master (' + (o.kill && o.kill.chance.b) + ')');
+    let shots = 0, big = false; for (let i = 0; i < 6 && !st.over; i++) { const k = Ch(st, 'a').kill; turn(st, { cmd: 'guard', tgt: 'b', ...(k.ok ? { master: { k: 'kill' } } : {}) }, { cmd: 'guard', tgt: 'a' }); }
+    for (const e of evs(st, 'kill')) { shots++; if (e.ok && e.v > 10) big = true; }
+    ok(shots === 2 && !big, `the gun fires twice a battle at most, 10 a shot at most (${shots})`);
+    ok(!Ch(duel(3, 'cuchulainn', 'medb'), 'a').kill, 'a master without such an art has no way at the enemy master'); }
+  // Rider · Charge: advance and strike in one turn, then two turns to recharge
+  { const st = one(4, 'medb', 'cuchulainn', { cmd: 'arts', tgt: 'b', ab: 1 }, { cmd: 'guard', tgt: 'a' }, { setup: { startDist: 'far' } });
+    ok(evs(st, 'move').some(e => e.unit === 'a:0') && evs(st, 'hit').some(e => e.unit === 'a:0'), 'Charge: a Rider advances and strikes in the same turn');
+    ok(!Ch(st, 'a').ab.ok && /Ready in/.test(Ch(st, 'a').ab.why), 'Charge recharges (' + Ch(st, 'a').ab.why + ')'); }
+  // Archer · Parting shot: strike, then step back
+  { const st = one(5, 'arjuna', 'cuchulainn', { cmd: 'arts', tgt: 'b', ab: 1 }, { cmd: 'guard', tgt: 'a' }, { setup: { startDist: 'close' } });
+    const h = st.log.findIndex(e => e.e === 'hit' && e.unit === 'a:0'), m = st.log.findIndex(e => e.e === 'move' && e.unit === 'a:0' && e.how === 'retreat');
+    ok(h >= 0 && m > h, 'Parting shot: an Archer strikes, then steps back in the same turn'); }
+  // Caster · Barrier: guards while it strikes
+  { const st = one(6, 'medea', 'cuchulainn', { cmd: 'arts', tgt: 'b', ab: 1 }, { cmd: 'buster', tgt: 'a' }, { setup: { startDist: 'close' } });
+    ok(evs(st, 'hit').some(e => e.unit === 'a:0') && evs(st, 'hit').filter(e => e.tgt === 'a:0').every(e => e.guard), 'Barrier: a Caster strikes and its hits taken are guarded'); }
+  // Lancer · Hold the line: strikes before an enemy's step
+  { const st = one(7, 'cuchulainn', 'medb', { cmd: 'arts', tgt: 'b' }, { cmd: 'advance', tgt: 'a' }, { setup: { startDist: 'mid' } });
+    const h = st.log.findIndex(e => (e.e === 'hit' && e.unit === 'a:0') || (e.e === 'dodge' && e.by === 'a:0')), m = st.log.findIndex(e => e.e === 'move' && e.unit === 'b:0');
+    ok(h >= 0 && h < m && evs(st, 'ability').some(e => e.n === 'Hold the line'), 'Hold the line: a Lancer strikes from mid range before the enemy steps in'); }
+  // Saber · Riposte · Alter Ego · Split self · Berserker · Frenzy · Ruler · True Name Discernment
+  { const st = one(8, 'artoria', 'cuchulainn', { cmd: 'quick', tgt: 'b' }, { cmd: 'buster', tgt: 'a' }, { setup: { startDist: 'close' } });
+    ok(evs(st, 'rps').find(e => e.unit === 'a:0').res === 'even' && evs(st, 'ability').some(e => e.n === 'Riposte'), 'Riposte: a Saber\'s lost clash becomes a draw'); }
+  { const st = one(9, 'meltryllis', 'cuchulainn', { cmd: 'quick', tgt: 'b', ab: 1, alt: 'arts' }, { cmd: 'buster', tgt: 'a' }, { setup: { startDist: 'close' } });
+    const r = evs(st, 'rps').find(e => e.unit === 'a:0'); ok(r && r.card === 'arts' && r.res === 'win', 'Split self: the second card is played when it fares better'); }
+  { const o = Ch(duel(10, 'heracles', 'medb'), 'a'); ok(!o.cmds.find(c => c.k === 'guard').ok && !o.cmds.find(c => c.k === 'retreat').ok, 'a Berserker cannot guard or step back');
+    const st = one(10, 'heracles', 'cuchulainn', { cmd: 'arts', tgt: 'b' }, { cmd: 'arts', tgt: 'a' }, { setup: { startDist: 'close' } });
+    ok(evs(st, 'rps').find(e => e.unit === 'a:0').res === 'win', 'Frenzy: a Berserker wins a drawn clash'); }
+  { const st = duel(11, 'cuchulainn', 'jeanne', { setup: { startDist: 'close' } }); U(st, 'a:0').gauge = 100; turn(st, { cmd: 'np', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
+    ok(evs(st, 'ability').some(e => e.n === 'True Name Discernment'), 'a Ruler reads the first Noble Phantasm (half damage)'); }
+  // every class has its ability; the active ones need a card
+  ok(['sword', 'bow', 'lance', 'rider', 'caster', 'shadow', 'berserk', 'avenger', 'judge', 'moon', 'ego'].every(c => T.ABIL[c]), 'all eleven classes have a class ability');
+  { const st = duel(12, 'medb', 'cuchulainn', { setup: { startDist: 'far' } }); T.choose(st, 'a', { cmd: 'guard', tgt: 'b', ab: 1 }); ok(!st.pick.a.ab, 'an ability that rides on a card needs Quick, Arts or Buster'); }
 }
 
 console.log((fails ? 'FAIL' : 'PASS') + '  turn combat core: ' + (n - fails) + '/' + n + ' checks');

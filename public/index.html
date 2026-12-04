@@ -16387,10 +16387,13 @@ function makeSim(){
   // C3: the master's life goes into the battle — magecraft branches → the battle's spells (best level of each, at most 3), martial arts,
   // magic circuits (grade + mana), health, trust and compatibility
   const ART_CB={enhance:'reinforce',heal:'heal',baptism:'heal',element:'gandr',jewel:'gandr',rune:'gandr',curse:'gandr',blackkey:'gandr',mind:'bindM',puppet:'bindM',necro:'bindM',charm:'bindM',barrier:'ward',alchemy:'ward',astro:'ward'};
+  const NPC_KILL={executor:'blackkey',killer:'gun',exorcist:'exorcism'};   // co-op: NPC masters whose trade reaches the enemy master (Church executor · mage hunter · exorcist heir)
   function pvpMaster(){ const A=arts(), mg={}; let body=0;
     for(const [k,a] of Object.entries(A)){ const lv=Math.min(4,a.lv|0); if(lv<1) continue; const c=ART_CB[k]; if(c) mg[c]=Math.max(mg[c]||0,lv); else if(ARTS[k]&&ARTS[k].br==='martial') body=Math.max(body,lv); }
     const magic=Object.fromEntries(Object.entries(mg).sort((a,b)=>b[1]-a[1]).slice(0,3));
-    return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body}; }
+    // co-op: a master art that reaches the enemy master in the turn combat (Black Keys · gunfight · exorcism): the strongest one learned
+    const kill=[['blackkey','blackkey'],['gunfight','gun'],['exorcism','exorcism']].map(([a,k])=>({k,lv:Math.min(3,(A[a]&&A[a].lv)|0)})).filter(x=>x.lv>0).sort((a,b)=>b.lv-a.lv)[0];
+    return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body,...(kill?{kill}:{})}; }
   function pvpCard(v){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1,with:v.ps.slice().sort()};
     // C12: what I know about each other master's servant (its class is seen unless it is an extra class; more after a battle)
     const know={}; for(const p of v.ps){ if(p===cwMePid()) continue; const o=cwH(p), oh=o&&H_BY[o.hero]; know[p]=Math.max((w.cw.kn||{})[p]|0,oh&&!(CLS[oh.cls]&&CLS[oh.cls].sp)?45:0); }
@@ -16460,9 +16463,9 @@ function makeSim(){
     const clsSeen=x=>!(CLS[x.cls]&&CLS[x.cls].sp), kFoe=e.revealed?100:Math.round(clsSeen(e)||e.clsKnown?Math.max(45,Math.min(79,e.intel||0)):Math.min(44,e.intel||0));
     const kMe=Math.round(Math.max(kOf(e,'S'),clsSeen(h)?45:0));
     const setup={seed,env,noEscape:!!ctx.final,sides:[
-      {id:'a',human:true,know:{b:kFoe},master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(S.relic&&S.relic===h.id?{relic:1}:{})},
+      {id:'a',human:true,know:{b:kFoe},master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(m.kill?{kill:m.kill}:{}),...(S.relic&&S.relic===h.id?{relic:1}:{})},
         servants:[{hero:h.id,hpPct:Math.max(1,Math.round(w.hp)),sm:Math.round(w.sm),trust:Math.round(w.trust),compat:Math.round(w.fit==null?50:w.fit)}]},
-      {id:'b',human:false,know:{a:kMe},master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0},
+      {id:'b',human:false,know:{a:kMe},master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0,...(NPC_KILL[e.aid]?{kill:{k:NPC_KILL[e.aid],lv:2}}:{})},
         servants:[{hero:e.hero,hpPct:Math.max(1,Math.round(e.hp)),sm:80,trust:60,compat:55}]}]};
     w.npcN=(w.npcN|0)+1; const key=`n${w.day}.${e.i}.${w.npcN}`;
     w.npcBt={key,setup,names:{a:'You',b:cwT(e.mname)},kMe}; w.npcRes=null; w.cw.wait={k:'npcbt',key};
