@@ -204,6 +204,34 @@ test('06 a battle survives a DO restart (replayed from its inputs); war_sync car
   assert.equal(e.res.win, sm.winner ? b.ps['abcdefg'.indexOf(sm.winner)] : null, 'same result as a replay');
 });
 
+test('05b a reaction window nobody answers closes at its deadline and the turn goes on', async () => {
+  const x = await warOn(1);
+  for (let k = 0; k < 8; k++) {
+    const key = '3.' + k, w2 = [x.host.playerId, x.ps[0].playerId].sort();
+    await put(x.host, 1, 'c:' + key, card({ with: w2, know: { [x.ps[0].playerId]: 100 } })); await put(x.ps[0], 1, 'c:' + key, card({ with: w2, know: { [x.host.playerId]: 100 } }));
+    const b = x.host.c.of('bt_start').find(m => m.key === key);
+    await x.w.advance(3500);
+    for (let g = 0; g < 80; g++) {
+      const st = pageState(b, x.host);
+      if (st.over) break;
+      if (st.phase === 'window') {
+        const n0 = inputs(x.host, key).length;
+        await x.w.advance(9000);
+        assert.equal(inputs(x.host, key).length, n0, 'still open within its time');
+        await x.w.advance(9000);
+        const ins = inputs(x.host, key);
+        assert.ok(ins.length > n0 && ins[ins.length - 1][1] === 'done', 'the window closed by itself and the turn resolved');
+        const st2 = pageState(b, x.host);
+        assert.ok(st2.over || st2.phase === 'choose', 'the battle goes on: ' + st2.phase);
+        return;
+      }
+      for (const p of [x.host, x.ps[0]]) { const sd = sideOf(b, p.playerId); if (st.phase === 'choose' && TC.waiting(st).includes(sd)) await pickM(p, key, { ...npFirst(st, sd), tgt: sd === 'a' ? 'b' : 'a' }); }
+      await x.w.advance(1000);
+    }
+  }
+  assert.fail('no reaction window opened in eight battles');
+});
+
 test('07 the real-time battles stay behind COOP_BT_MODE=rt; a turn battle refuses bt_cmd', async () => {
   const x = await warOn(1);
   await duel(x);
