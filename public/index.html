@@ -35,7 +35,8 @@ try{if(d[0]==='z'){new Response(new Blob([bytes(d.slice(1))]).stream().pipeThrou
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="성배전쟁">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script data-goatcounter="https://jeonghun9206.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script>/* co-op M3: the original visit counter is not loaded for a co-op room life (/?coop=1) */
+if(!/[?&]coop=1(&|$)/.test(location.search)){ const g=document.createElement('script'); g.async=true; g.src='https://gc.zgo.at/count.js'; g.setAttribute('data-goatcounter','https://jeonghun9206.goatcounter.com/count'); document.head.appendChild(g); }</script>
 <title>성배전쟁</title>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "성배전쟁", "alternateName": ["Holy Grail War", "聖杯戦争", "圣杯战争", "聖杯戰爭", "Война Святого Грааля"], "url": "https://holygrailwargame.cupnight.workers.dev/", "inLanguage": ["ko", "en", "ja", "zh-Hans", "zh-Hant", "ru"], "description": "비공식 팬 제작 성배전쟁 시뮬레이션 · An unofficial fan-made Holy Grail War simulation · 非公式ファンメイド聖杯戦争シミュレーション · 非官方同人圣杯战争模拟 · 非官方同人聖杯戰爭模擬 · Неофициальный фанатский симулятор Войны Святого Грааля"}</script>
 <meta property="og:locale:alternate" content="en_US">
@@ -5627,13 +5628,14 @@ function makeSim(){
       wealth:ri(origin.wealth[0],origin.wealth[1]),
       focus:'play', flags:{}, once:{}, log:[], map:[], notes:[],
       fam:{father:origin.orphan?null:{age:ri(25,40),alive:true}, mother:origin.orphan?null:{age:ri(23,38),alive:true}, sib:origin.id==='noble2'||(!origin.orphan&&ch(.55)), spouse:null, kids:[]},
-      warAge: ri(17,36), warYear:0, warState:'none', war:null, hero:null,
+      warAge: opt.coop? ri(16,30) : ri(17,36), warYear:0, warState:'none', war:null, hero:null,
       bond: opt.bond&&H_BY[opt.bond.id]?{id:opt.bond.id,p:Math.max(0,Math.min(1,+opt.bond.p||0))}:null,
       scn:(H.scn&&H.scn())||null, // Scenario settings (fixed at birth): {black:'nat'|'always'|'off'}
       clock:0, speed:1, paused:false, auto:false, pending:null, dead:false, cause:null, lastWords:'',
       oldWar:null, aff:{avenger:origin.orphan?1:0, judge:origin.church?1:0},
     };
     if(origin.id==='noble2') S.fam.sib=true;
+    if(opt.coop) S.coop={v:1,taken:[]};   // co-op M3: life of a co-op room player (see coopHold)
     S.warYear = S.birthYear + S.warAge;
     S.flags.everLost = 0;
     arts(); giftRoll(); // Family main line (magus family · church origin), psychic potential
@@ -5774,6 +5776,7 @@ function makeSim(){
   function setHold(v){ HOLD=!!v; }
   function tick(dt){
     if(!S||S.dead||S.pending||S.paused||HOLD) return;
+    if(S.coop&&S.war&&S.war.coopHold) return;   // co-op M3: READY — waits for the other players (the war itself comes in M4)
     if(S._resume){ const r=S._resume; S._resume=null; resumeAt(r); if(RNG_AFTER!=null){ R=mulberry(RNG_AFTER); RNG_AFTER=null; } if(S.pending) return; }
     if(S.phase==='life'&&S.growNext!=null){ if((S.growWait||0)>0){ S.growWait-=dt; return; }   // 11-22: the second event comes after a short break
       const a=S.growNext; S.growNext=null; if(a===S.age&&!S.dead){ growthEvent(); H.change(); if(S.pending) return; } }
@@ -5982,6 +5985,7 @@ function makeSim(){
   const ageWear=()=>S.flags.keepFit?ri(0,1):ri(0,2);
   function baseQ(age){ if(age<1) return .004; if(age<5) return .0012; if(age<15) return .0003; return .00035*Math.exp(.088*(age-25)); }
   function mortality(){
+    if(S.coop&&!S.hero){ S.st.health=Math.max(1,S.st.health); return; }   // co-op M3: nobody dies before reaching the war
     const q = baseQ(S.age)*Math.exp((50-S.st.health)/16) + (S.focus==='train'&&S.age>12? .0015:0);
     if(ch(Math.min(.6,q)) || S.st.health<=0 || S.age>=104){ if(kgDeath(()=>{ if(stayHome()) lastNight(); else relMeet(); die(causeFor()); })) return; if(stayHome()) lastNight(); else relMeet(); die(causeFor()); }
   }
@@ -6739,6 +6743,8 @@ function makeSim(){
     decide({title:`${S.age}세`,body,choices});
   }
 
+  // co-op M3: before the summon a co-op player survives what would have killed them (health floor 1). true = survived
+  function coopLive(){ if(!S.coop||S.hero) return false; S.st.health=Math.max(1,S.st.health); return true; }
   function deadSettle(){ if(S.war&&!S.war.ended&&S.war.pairs) settleRest('당신이 쓰러진 뒤 탈락했다'); }
   function die(cause){
     achCheck();
@@ -6805,8 +6811,8 @@ function makeSim(){
       ...(S.origin==='fallen'&&!(S.relics||[]).length?[{t:'빚을 내 촉매를 산다',d:'재산 −20',off:false,f:()=>{S.warState='in';add({wealth:-20});offerRelic();addRelic(S._rel);log(`급히 빚을 내 경매장 뒷거래로 ‘${H_BY[S._rel].relic}’${josa(H_BY[S._rel].relic,'을','를').slice(H_BY[S._rel].relic.length)} 손에 넣었다.`,'ev');summonStep();}}]:[]),
       ...(S.origin==='church'?[{t:'아버지에게 먼저 알린다',d:'성당교회의 은밀한 지원',f:()=>{S.warState='in';S.flags.churchBack=1;log('아버지는 한참 침묵하다가 말했다. “교회는 중립이다. 하지만 나는 네 아버지다.” 감독관 쪽 정보가 조금씩 흘러들어 올 것이다.','ev');summonStep();}}]:[]),
       ...(S.flags.abroad?[{t:'시계탑의 스승에게 조언을 구한다',d:'다른 조에 대한 정보를 얻는다',f:()=>{S.warState='in';S.flags.mentorTip=1;log('국제전화 너머 스승은 이번 전쟁에 참가한 협회 쪽 인물 몇을 알려 주었다.','ev');summonStep();}}]:[]),
-      {t:'성당교회에 령주를 넘긴다',d:'싸우지 않는다',f:()=>{fxOnly({t:'end',k:'refused'});S.warState='refused';S.flags.war='refused';add({will:-2});offscreenWar();log('신부는 당신 손등에 손을 얹고 기도문을 외웠다. 령주가 옅어졌다. 그날 밤 다른 누군가의 손등에 같은 령주가 떠올랐을 것이다.','ev');log(S.oldWar.summary,'ev');startEpilogue();}},
-      {t:'숨기고 지켜본다',d:'참가하지 않지만 위험하다',f:()=>{fxOnly({t:'end',k:'refused'});S.warState='refused';S.flags.war='refused';S.flags.hidSeal=1;offscreenWar();if(ch(.12)){S.flags.war='dead';die('령주를 노린 마술사의 습격');return;}add({will:2,lore:3});log('14일 동안 창밖으로 몇 번 빛이 번쩍였다. 령주는 봄이 오자 저절로 사라졌다.','ev');log(S.oldWar.summary,'ev');startEpilogue();}},
+      ...(S.coop?[]:[{t:'성당교회에 령주를 넘긴다',d:'싸우지 않는다',f:()=>{fxOnly({t:'end',k:'refused'});S.warState='refused';S.flags.war='refused';add({will:-2});offscreenWar();log('신부는 당신 손등에 손을 얹고 기도문을 외웠다. 령주가 옅어졌다. 그날 밤 다른 누군가의 손등에 같은 령주가 떠올랐을 것이다.','ev');log(S.oldWar.summary,'ev');startEpilogue();}},
+      {t:'숨기고 지켜본다',d:'참가하지 않지만 위험하다',f:()=>{fxOnly({t:'end',k:'refused'});S.warState='refused';S.flags.war='refused';S.flags.hidSeal=1;offscreenWar();if(ch(.12)){S.flags.war='dead';die('령주를 노린 마술사의 습격');return;}add({will:2,lore:3});log('14일 동안 창밖으로 몇 번 빛이 번쩍였다. 령주는 봄이 오자 저절로 사라졌다.','ev');log(S.oldWar.summary,'ev');startEpilogue();}}]),   // co-op M3: no refusing
     ]});
   }
   function warPreludeNaive(again){
@@ -6822,14 +6828,14 @@ function makeSim(){
   function warNaive2(){ preStep('naive2');
     decide({manual:true,title:'밤길',body:'밤길, 인적 없는 골목에서 누군가 앞을 막아섰다. 사람의 형상을 했지만 사람이 아니다. 손에 든 무기가 가로등 빛을 받아 번쩍였다. “령주를 가진 자는 모두 적이다.”',choices:[
       {t:'살고 싶다고 외친다',auto:true,d:'무슨 일이 일어날지 모른다',f:()=>{log('손등이 불에 덴 듯 뜨거워졌다. 바닥에 빛의 원이 그려지고, 바람이 휘몰아쳤다.','war');S.flags.accidental=1;S.warState='in';accidentalSummon();}},
-      {t:'성당으로 도망친다',d:'근처에 불 켜진 성당이 있다',f:()=>{if(chkp('건강',.6+S.st.health/400)){log('성당 문을 두드렸다. 신부가 당신 손등을 보고 얼굴을 굳혔다. “이건 성배전쟁의 령주입니다. 넘기시겠습니까, 싸우시겠습니까?”','ev');S.flags.knowsCup=1;warPreludeChurch();}else{add({health:-20});log('등 뒤에서 무언가가 스쳤다. 피를 흘리며 성당 문 앞에 쓰러졌다.','loss');if(S.st.health<=0){S.flags.war='dead';die('정체 모를 습격');return;}S.flags.knowsCup=1;warPreludeChurch();}}},
-      {t:'반대로 덤벼든다',f:()=>{add({health:-12,will:4});log('주먹이 닿기도 전에 몸이 벽에 부딪혔다. 의식이 흐려지는 순간 손등이 타올랐다.','loss');if(S.st.health<=0){S.flags.war='dead';die('정체 모를 습격');return;}S.flags.accidental=1;S.warState='in';accidentalSummon();}},
+      {t:'성당으로 도망친다',d:'근처에 불 켜진 성당이 있다',f:()=>{if(chkp('건강',.6+S.st.health/400)){log('성당 문을 두드렸다. 신부가 당신 손등을 보고 얼굴을 굳혔다. “이건 성배전쟁의 령주입니다. 넘기시겠습니까, 싸우시겠습니까?”','ev');S.flags.knowsCup=1;warPreludeChurch();}else{add({health:-20});log('등 뒤에서 무언가가 스쳤다. 피를 흘리며 성당 문 앞에 쓰러졌다.','loss');if(S.st.health<=0&&!coopLive()){S.flags.war='dead';die('정체 모를 습격');return;}S.flags.knowsCup=1;warPreludeChurch();}}},
+      {t:'반대로 덤벼든다',f:()=>{add({health:-12,will:4});log('주먹이 닿기도 전에 몸이 벽에 부딪혔다. 의식이 흐려지는 순간 손등이 타올랐다.','loss');if(S.st.health<=0&&!coopLive()){S.flags.war='dead';die('정체 모를 습격');return;}S.flags.accidental=1;S.warState='in';accidentalSummon();}},
     ]});
   }
   function warPreludeChurch(){ preStep('church');
     decide({manual:true,title:'성당에서',body:'신부는 성배전쟁에 대해 짧게 설명했다. 일곱 명의 마스터, 일곱 서번트, 14일, 마지막 한 쌍이 손에 넣는 성배.',choices:[
       {t:'싸우겠다',auto:true,f:()=>{S.warState='in';log('신부는 성당 지하의 오래된 소환진으로 당신을 데려갔다.','ev');summonStep();}},
-      {t:'령주를 넘긴다',f:()=>{fxOnly({t:'end',k:'refused'});S.warState='refused';S.flags.war='refused';offscreenWar();log('신부가 기도문을 외우자 손등의 자국이 옅어졌다.','ev');log(S.oldWar.summary,'ev');startEpilogue();}},
+      ...(S.coop?[]:[{t:'령주를 넘긴다',f:()=>{fxOnly({t:'end',k:'refused'});S.warState='refused';S.flags.war='refused';offscreenWar();log('신부가 기도문을 외우자 손등의 자국이 옅어졌다.','ev');log(S.oldWar.summary,'ev');startEpilogue();}}]),   // co-op M3: no refusing
     ]});
   }
   function accidentalSummon(){
@@ -6914,18 +6920,20 @@ function makeSim(){
     log('이 조는 다른 플레이어가 지난 겨울에서 보낸 조입니다.','notice'); }
   function doSummon(id){
     const A=S.aff||{avenger:0,judge:0};
+    // co-op M3: classes taken by other players (H.coopTaken, recorded in S.coop.taken for replay) cannot answer. Without co-op every filter keeps everything
+    const ctk=S.coop?coopTk():null, cok=x=>!ctk||!ctk.includes(x.cls), SPK=()=>['avenger','judge'].filter(c=>cok({cls:c}));
     const full=ch(1/8); if(full) log("그날 밤, 보름달이 떠 있었다.",'war');
     const pSp=Math.min(.6,.015+.06*Math.max(A.avenger,A.judge));
     let h=null;
     if(S.bondTry&&S.bond){ S.bondTry=false; S.bondTried=true; const bh=H_BY[S.bond.id];
-      if(bh&&ch(S.bond.p)){ h=bh; S.flags.bondSummon=true; log(`빛 속에서 낯익은 기척이 일어섰다. ${bh.name}${J(bh.name,이)} 처음 만나는 얼굴로 당신을 보았다. 그런데도 어딘가 그리운 눈이었다.`,'war'); }
+      if(bh&&cok(bh)&&ch(S.bond.p)){ h=bh; S.flags.bondSummon=true; log(`빛 속에서 낯익은 기척이 일어섰다. ${bh.name}${J(bh.name,이)} 처음 만나는 얼굴로 당신을 보았다. 그런데도 어딘가 그리운 눈이었다.`,'war'); }
       else log('떠올린 얼굴은 빛 속으로 흩어졌다. 인연은 이번 생까지 닿지 않았다.','war'); }
     if(h){}
-    else if(id && Math.max(A.avenger,A.judge)>=5 && ch(pSp*.5)){ const k=wpick(['avenger','judge'],x=>A[x]+.5); h=pick(HEROES.filter(x=>x.cls===k&&!MOON_GATED.has(x.id))); log(`원 가운데의 ‘${H_BY[id].relic}’${josa(H_BY[id].relic,'이','가').slice(H_BY[id].relic.length)} 소리 없이 부서졌다. 물건이 부르던 서번트가 아니라, 당신을 닮은 다른 무언가가 먼저 응답했다.`,'war'); }
-    else if(id) h=H_BY[id];
-    else if(full&&ch(moonHijP())){ const eg=!!S.moonSend&&ch(1/3); h=H_BY[eg?pick(MOON_EGO):'bb']; S.flags.bbHijack=eg?'ego':1; log(eg?"보름달빛이 마법진 위로 쏟아져 내렸다. 그어 둔 선이 하나씩 낯선 문양으로 고쳐 쓰였다. 빛이 걷히자, 원 한가운데 누군가 서 있었다. 달 쪽에서 등을 떠밀려 온 듯한 얼굴이었다.":"보름달빛이 마법진 위로 쏟아져 내렸다. 그어 둔 선이 하나씩 낯선 문양으로 고쳐 쓰였다. 빛이 걷히자, 부르지 않은 누군가가 원 한가운데서 웃고 있었다."+(S.moonVow?' '+"어딘가 낯익은 웃음이었다.":''),'war'); }
-    else if(ch(pSp)){ const k=wpick(['avenger','judge'],x=>A[x]+.5); h=pick(HEROES.filter(x=>x.cls===k&&!MOON_GATED.has(x.id))); }
-    else h=wpick(HEROES.filter(x=>!CLS[x.cls].sp),x=>affinity(x)*sumW(x));
+    else if(id && Math.max(A.avenger,A.judge)>=5 && SPK().length && ch(pSp*.5)){ const k=wpick(SPK(),x=>A[x]+.5); h=pick(HEROES.filter(x=>x.cls===k&&!MOON_GATED.has(x.id))); log(`원 가운데의 ‘${H_BY[id].relic}’${josa(H_BY[id].relic,'이','가').slice(H_BY[id].relic.length)} 소리 없이 부서졌다. 물건이 부르던 서번트가 아니라, 당신을 닮은 다른 무언가가 먼저 응답했다.`,'war'); }
+    else if(id&&cok(H_BY[id])) h=H_BY[id];
+    else if(full&&(!ctk||['bb',...MOON_EGO].every(x=>cok(H_BY[x])))&&ch(moonHijP())){ const eg=!!S.moonSend&&ch(1/3); h=H_BY[eg?pick(MOON_EGO):'bb']; S.flags.bbHijack=eg?'ego':1; log(eg?"보름달빛이 마법진 위로 쏟아져 내렸다. 그어 둔 선이 하나씩 낯선 문양으로 고쳐 쓰였다. 빛이 걷히자, 원 한가운데 누군가 서 있었다. 달 쪽에서 등을 떠밀려 온 듯한 얼굴이었다.":"보름달빛이 마법진 위로 쏟아져 내렸다. 그어 둔 선이 하나씩 낯선 문양으로 고쳐 쓰였다. 빛이 걷히자, 부르지 않은 누군가가 원 한가운데서 웃고 있었다."+(S.moonVow?' '+"어딘가 낯익은 웃음이었다.":''),'war'); }
+    else if(SPK().length&&ch(pSp)){ const k=wpick(SPK(),x=>A[x]+.5); h=pick(HEROES.filter(x=>x.cls===k&&!MOON_GATED.has(x.id))); }
+    else { let pool=HEROES.filter(x=>!CLS[x.cls].sp&&cok(x)); if(!pool.length) pool=HEROES.filter(x=>cok(x)&&!MOON_GATED.has(x.id)); h=wpick(pool,x=>affinity(x)*sumW(x)); }
     if(typeof globalThis!=='undefined'&&globalThis.__FORCE_HERO&&H_BY[globalThis.__FORCE_HERO]) h=H_BY[globalThis.__FORCE_HERO];
     S.hero=h.id; S.flags.war='survived';
     const match = matchOf(h);
@@ -6969,7 +6977,7 @@ function makeSim(){
     if(h.cls==='berserk') log(h.id==='spartacus'?'그는 쉬지 않고 웃고 있었다. 숨을 쉴 때마다 당신의 마력이 빨려 나간다.':'그는 말을 거의 하지 않는다. 숨을 쉴 때마다 당신의 마력이 빨려 나간다.','war');
     H.phase('war'); H.change();
     S.war.queue.push(()=>firstMeeting());
-    S.war.queue.push(()=>dayStart());
+    S.war.queue.push(()=>S.coop?coopHold():dayStart());
   }
   // Right after summoning: guidance and first meeting
   function firstMeeting(again){
@@ -16164,6 +16172,19 @@ function makeSim(){
     if(!S.dead){ if(kgDeath(()=>{ if(stayHome()) lastNight(); else relMeet(); die(causeFor()); })) return; if(stayHome()) lastNight(); else relMeet(); die(causeFor()); }
   }
 
+  /* ---------- co-op M3: life phase of a co-op room ---------- */
+  // Classes other players in the room have already summoned (from the host page, H.coopTaken). Recorded in the save so the summon can be replayed
+  function coopTk(){ const t=(H.coopTaken&&H.coopTaken())||[]; S.coop.taken=(Array.isArray(t)?t:[]).filter(x=>typeof x==='string').slice(0,16); return S.coop.taken; }
+  // What the room needs to know about this master when they become READY (M4 builds the shared war from these)
+  function coopEntry(){ const h=H_BY[S.hero], w=S.war;
+    return {v:1,seed:S.seed,name:S.name,sex:S.sex,age:S.age,year:S.year,birthYear:S.birthYear,city:S.city&&S.city.n,origin:S.origin,circuit:S.circuit,st:{...S.st},wealth:S.wealth,
+      hero:h.id,cls:h.cls,seal:S.sealId!=null?S.sealId:null,relic:S.relic||null,trust:w?Math.round(w.trust):0,fit:w?Math.round(w.fit):0}; }
+  // READY: the master has summoned and met the servant. Time stops until every player in the room is ready
+  function coopHold(){ const w=W(); if(!w||S.dead||w.coopHold) return; w.coopHold=1; S.coop.ready=1;
+    if(H.coopReady) H.coopReady(coopEntry()); H.save(); H.change(); }
+  function coopView(){ const c=S.coop, ready=!!(S.war&&S.war.coopHold);
+    return {ready,summoned:!!S.hero,age:S.age,year:S.year,phase:S.phase,warAge:S.warAge,hero:S.hero||null,cls:S.hero?H_BY[S.hero].cls:null,taken:(c.taken||[]).slice(),entry:ready?coopEntry():null}; }
+
   /* ---------- Save ---------- */
   // Save: leave a point to return to even while a choice is open
   let PRE=null, LASTWAR=null;
@@ -16173,6 +16194,7 @@ function makeSim(){
     if(S.phase==='war'&&S.war){
       const w=S.war;
       if(S.pending&&w.resumeAt&&!(w.queue&&w.queue.length)&&!w.battle) return JSON.parse(serial());
+      if(S.coop&&w.coopHold) return JSON.parse(serial());   // co-op M3: the READY point is an exact save point
       return LASTWAR?JSON.parse(LASTWAR):null;
     }
     // co-op M1: no random numbers are used while a decision is open, so the current RNG state is the state at the time the decision is chosen
@@ -16186,7 +16208,7 @@ function makeSim(){
     if(r==='outnight'&&S.phase==='war') return outNightDecision();
     if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='FOCUS') return focusPick();
     if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='WAR'){ const F={prelude:()=>warPrelude(true),naive:()=>warPreludeNaive(true),naive2:warNaive2,church:warPreludeChurch,summon:summonStep,cast:summonCast}[S.resumeEv.fn]; if(F) return F(); }
-    if(r==='meet'&&S.phase==='war'){ firstMeeting(true); S.war.queue.push(()=>dayStart()); return; }
+    if(r==='meet'&&S.phase==='war'){ firstMeeting(true); S.war.queue.push(()=>S.coop?coopHold():dayStart()); return; }
     if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='EP2') return ep2Resume();
     if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='ART') return showArt(S.resumeEv.id);
     if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='GIFT') return showGift(S.resumeEv.id);
@@ -16223,6 +16245,7 @@ function makeSim(){
     get S(){return S}, relLoveOk:id=>!REL_CHILD.includes(id)&&!REL_NOLOVE.includes(id)&&!!H_BY[id], STYLE:()=>STYLE, AR, seal:()=>S&&S.sealId!=null?SEALS[S.sealId]:SEALS[0], skillsOf, CLS,GR,HEROES,H_BY,ORIGINS,FOCUS,LEN,pName,artOf,ARCHE,myParams,npcParams,TIER_TXT,npInfo,npCompare,hpWord,hero:()=>S&&S.hero?H_BY[S.hero]:null,
     alName:id=>alName(id), logAll:()=>!S?[]:LOGALL_S===S&&LOGALL?LOGALL:(S.log||[]), logSeed:a=>{ if(S&&Array.isArray(a)){ LOGALL_S=S; LOGALL=a.slice(); } }, kView:p=>S&&S.war?kView(p):null, iView:p=>S&&S.war?iView(p):null, kTop:()=>S&&S.war?kTop():null, fameGr:id=>fameGr(id), fameTxt:id=>FAME_TXT[fameGr(id)], pickup:()=>({live:pickupLive(),end:PICKUP.end,ids:PICKUP.ids.slice()}), artsView:()=>S?artsView():null, relView:()=>S?relView():null, artInfo:id=>S?artInfo(id):null, artActs:id=>(ART_ACT[id]||[]).map(k=>MACT[k].n), famState:()=>{ const w=S&&W(); if(!w||!famName()) return null; return {n:famName(),back:w.famBack>w.day?w.famBack-w.day:0,used:w.famUsed===w.day,tail:!!w.famTail}; }, giftView:()=>S?giftView():null, setGhost, randName:sx=>genName(sx==='f'?'f':'m'), mInfo, NAMES, fullName, setName, oDesc, canTrain:()=>!!S&&!!(O().mage||S.flags.awakened),
     duelStart:c=>duelStart(c||{}), duelView:()=>S?duelView():null,
+    coop:()=>S&&S.coop?coopView():null, hooks:()=>Object.assign({},H),   // co-op M3
     _: {advanceYear, die} };
 }
 const Sim = makeSim();
@@ -16514,7 +16537,13 @@ return {enter,leave,fit,onReady,get active(){return active}};
 <script>
 (() => {
 const $=s=>document.querySelector(s);
-const K_SAVE='cupnight.save.v1', K_HIST='cupnight.history.v1';
+// co-op M3: the game page opened as /?coop=1 from the co-op lobby in this tab plays that room's life (session in sessionStorage, see coop/lobby-core.js).
+// It keeps its own save · life log, does not sync devices or send stats, and loads coop/bridge.js. Otherwise COOP is null and nothing changes
+const COOP=(()=>{ try{ if(!/[?&]coop=1(&|$)/.test(location.search)) return null; const s=JSON.parse(sessionStorage.getItem('cupnight.coop.session.v1')||'null');
+  // key: per room AND per player (two players may share one browser in different tabs). Only local storage key names, never sent anywhere
+  return s&&typeof s.rid==='string'&&/^[A-Za-z0-9_-]{43}$/.test(s.rid)&&typeof s.token==='string'?{rid:s.rid,code:s.code,key:s.rid.slice(0,10)+'.'+s.token.slice(0,10)}:null; }catch(e){ return null; } })();
+window.COOP_ROOM=COOP;
+const K_SAVE=COOP?'cupnight.coop.save.'+COOP.key:'cupnight.save.v1', K_HIST='cupnight.history.v1';
 /* JABOKU */const I18N_DICT={en:(typeof window!=='undefined'&&window.I18N_EN)||{},ja:(typeof window!=='undefined'&&window.I18N_JA)||{}};   // Dictionaries are assets/i18n/en.js · ja.js (dev/release.py);
 const I18N_TPL={en:(typeof window!=='undefined'&&window.I18N_EN_T)||[],ja:(typeof window!=='undefined'&&window.I18N_JA_T)||[]};   // Sentence templates are in assets/i18n/en.js · ja.js (dev/release.py);
 const I18N_NAMES={"김":["Kim","キム","k","金","金","Ким"],"이":["Lee","イ","k","李","李","Ли"],"박":["Park","パク","k","朴","朴","Пак"],"최":["Choi","チェ","k","崔","崔","Чхве"],"정":["Jung","チョン","k","郑","鄭","Чон"],"강":["Kang","カン","k","姜","姜","Кан"],"윤":["Yoon","ユン","k","尹","尹","Юн"],"장":["Jang","チャン","k","张","張","Чан"],"임":["Lim","イム","k","林","林","Лим"],"한":["Han","ハン","k","韩","韓","Хан"],"오":["Oh","オ","k","吴","吳","О"],"서":["Seo","ソ","k","徐","徐","Со"],"신":["Shin","シン","k","申","申","Син"],"권":["Kwon","クォン","k","权","權","Квон"],"황":["Hwang","ファン","k","黄","黃","Хван"],"안":["Ahn","アン","k","安","安","Ан"],"송":["Song","ソン","k","宋","宋","Сон"],"류":["Ryu","リュ","k","柳","柳","Рю"],"홍":["Hong","ホン","k","洪","洪","Хон"],"전":["Jeon","チョン","k","全","全","Чон"],"고":["Ko","コ","k","高","高","Ко"],"문":["Moon","ムン","k","文","文","Мун"],"백":["Baek","ペク","k","白","白","Пэк"],"남궁":["Namgung","ナムグン","k","南宫","南宮","Намгун"],"진":["Jin","チン","k","陈","陳","Чин"],"마":["Ma","マ","k","马","馬","Ма"],"지":["Ji","チ","k","池","池","Чи"],"도윤":["Doyun","ドユン","k","道允","道允","Доюн"],"서준":["Seojun","ソジュン","k","瑞俊","瑞俊","Соджун"],"하준":["Hajun","ハジュン","k","夏俊","夏俊","Хаджун"],"민재":["Minjae","ミンジェ","k","敏宰","敏宰","Минджэ"],"지호":["Jiho","ジホ","k","志浩","志浩","Джихо"],"현우":["Hyunwoo","ヒョヌ","k","贤宇","賢宇","Хёну"],"태오":["Taeo","テオ","k","泰梧","泰梧","Тхэо"],"시우":["Siwoo","シウ","k","时佑","時佑","Сиу"],"건":["Geon","ゴン","k","健","健","Гон"],"윤호":["Yunho","ユノ","k","允浩","允浩","Юнхо"],"재희":["Jaehee","ジェヒ","k","在熙","在熙","Джэхи"],"은찬":["Eunchan","ウンチャン","k","恩灿","恩燦","Ынчхан"],"도겸":["Dogyeom","ドギョム","k","道谦","道謙","Догём"],"해강":["Haegang","ヘガン","k","海江","海江","Хэган"],"선":["Seon","ソン","k","善","善","Сон"],"우진":["Woojin","ウジン","k","宇镇","宇鎮","Уджин"],"기현":["Gihyun","ギヒョン","k","基贤","基賢","Гихён"],"한결":["Hangyeol","ハンギョル","k","韩洁","韓潔","Хангёль"],"서윤":["Seoyun","ソユン","k","瑞允","瑞允","Союн"],"하은":["Haeun","ハウン","k","夏恩","夏恩","Хаын"],"지아":["Jia","ジア","k","智雅","智雅","Джиа"],"수아":["Sua","スア","k","秀雅","秀雅","Суа"],"은서":["Eunseo","ウンソ","k","恩舒","恩舒","Ынсо"],"유나":["Yuna","ユナ","k","有娜","有娜","Юна"],"채원":["Chaewon","チェウォン","k","彩媛","彩媛","Чхэвон"],"예린":["Yerin","イェリン","k","艺琳","藝琳","Ерин"],"다온":["Daon","ダオン","k","多温","多溫","Даон"],"소율":["Soyul","ソユル","k","素律","素律","Союль"],"마리":["Mari","マリ","k","茉莉","茉莉","Мари"],"세온":["Seon","セオン","k","世温","世溫","Сеон"],"윤슬":["Yunseul","ユンスル","k","允瑟","允瑟","Юнсыль"],"가람":["Garam","カラム","k","嘉蓝","嘉藍","Карам"],"나래":["Narae","ナレ","k","娜莱","娜萊","Нарэ"],"유하":["Yuha","ユハ","k","柔夏","柔夏","Юха"],"서도":["Seodo","ソド","k","瑞道","瑞道","Содо"],"사토":["Sato","佐藤","j","佐藤","佐藤","Сато"],"스즈키":["Suzuki","鈴木","j","铃木","鈴木","Судзуки"],"다카하시":["Takahashi","高橋","j","高桥","高橋","Такахаши"],"다나카":["Tanaka","田中","j","田中","田中","Танака"],"와타나베":["Watanabe","渡辺","j","渡边","渡邊","Ватанабэ"],"이토":["Ito","伊藤","j","伊藤","伊藤","Ито"],"야마모토":["Yamamoto","山本","j","山本","山本","Ямамото"],"나카무라":["Nakamura","中村","j","中村","中村","Накамура"],"고바야시":["Kobayashi","小林","j","小林","小林","Кобаяши"],"가토":["Kato","加藤","j","加藤","加藤","Като"],"요시다":["Yoshida","吉田","j","吉田","吉田","Ёшида"],"야마다":["Yamada","山田","j","山田","山田","Ямада"],"사사키":["Sasaki","佐々木","j","佐佐木","佐佐木","Сасаки"],"마쓰모토":["Matsumoto","松本","j","松本","松本","Мацумото"],"이노우에":["Inoue","井上","j","井上","井上","Иноуэ"],"기무라":["Kimura","木村","j","木村","木村","Кимура"],"하야시":["Hayashi","林","j","林","林","Хаяши"],"시미즈":["Shimizu","清水","j","清水","清水","Шимидзу"],"이케다":["Ikeda","池田","j","池田","池田","Икэда"],"하시모토":["Hashimoto","橋本","j","桥本","橋本","Хашимото"],"오가와":["Ogawa","小川","j","小川","小川","Огава"],"니시무라":["Nishimura","西村","j","西村","西村","Нишимура"],"아라이":["Arai","新井","j","新井","新井","Араи"],"구로카와":["Kurokawa","黒川","j","黑川","黑川","Курокава"],"하루토":["Haruto","陽翔","j","阳翔","陽翔","Харуто"],"소타":["Sota","蒼太","j","苍太","蒼太","Сота"],"유토":["Yuto","悠斗","j","悠斗","悠斗","Юто"],"다이키":["Daiki","大樹","j","大树","大樹","Дайки"],"고헤이":["Kohei","浩平","j","浩平","浩平","Кохэй"],"나오키":["Naoki","直樹","j","直树","直樹","Наоки"],"류타":["Ryuta","竜太","j","龙太","龍太","Рюта"],"겐타":["Kenta","健太","j","健太","健太","Кэнта"],"쇼":["Sho","翔","j","翔","翔","Шо"],"가이":["Kai","海","j","海","海","Кай"],"다쿠미":["Takumi","拓海","j","拓海","拓海","Такуми"],"미노루":["Minoru","稔","j","稔","稔","Минору"],"데쓰야":["Tetsuya","哲也","j","哲也","哲也","Тэцуя"],"유이":["Yui","結衣","j","结衣","結衣","Юи"],"아오이":["Aoi","葵","j","葵","葵","Аой"],"히나":["Hina","陽菜","j","阳菜","陽菜","Хина"],"미오":["Mio","美桜","j","美樱","美櫻","Мио"],"사키":["Saki","咲","j","咲","咲","Саки"],"나나미":["Nanami","七海","j","七海","七海","Нанами"],"하루카":["Haruka","遥","j","遥","遙","Харука"],"지히로":["Chihiro","千尋","j","千寻","千尋","Чихиро"],"마이":["Mai","舞","j","舞","舞","Май"],"유키노":["Yukino","雪乃","j","雪乃","雪乃","Юкино"],"고토네":["Kotone","琴音","j","琴音","琴音","Котонэ"],"나쓰메":["Natsume","夏芽","j","夏芽","夏芽","Нацумэ"],"이즈미":["Izumi","泉","j","泉","泉","Идзуми"],"헤일":["Hale","ヘイル","w","黑尔","黑爾","Хейл"],"휘트록":["Whitlock","ホイットロック","w","惠特洛克","惠特洛克","Уитлок"],"애시퍼드":["Ashford","アシュフォード","w","阿什福德","阿什福德","Эшфорд"],"펨브로크":["Pembroke","ペンブローク","w","彭布罗克","彭布羅克","Пембрук"],"캘러웨이":["Calloway","キャロウェイ","w","卡洛韦","卡洛威","Кэллоуэй"],"손":["Thorne","ソーン","w","索恩","索恩","Торн"],"머서":["Mercer","マーサー","w","默瑟","默瑟","Мерсер"],"랭글리":["Langley","ラングレー","w","兰利","蘭利","Лэнгли"],"해로":["Harrow","ハロウ","w","哈罗","哈羅","Харроу"],"엘러리":["Ellery","エラリー","w","埃勒里","艾勒里","Эллери"],"그레이브스":["Graves","グレイヴス","w","格雷夫斯","格雷夫斯","Грейвз"],"펜윅":["Fenwick","フェンウィック","w","芬威克","芬威克","Фенвик"],"말로":["Marlowe","マーロウ","w","马洛","馬洛","Марлоу"],"서턴":["Sutton","サットン","w","萨顿","薩頓","Саттон"],"블랙우드":["Blackwood","ブラックウッド","w","布莱克伍德","布萊克伍德","Блэквуд"],"크레인":["Crane","クレイン","w","克兰","克蘭","Крейн"],"올리버":["Oliver","オリバー","w","奥利弗","奧利佛","Оливер"],"테오":["Theo","テオ","w","西奥","西奧","Тео"],"줄리언":["Julian","ジュリアン","w","朱利安","朱利安","Джулиан"],"사이먼":["Simon","サイモン","w","西蒙","西蒙","Саймон"],"캘럼":["Callum","カラム","w","卡勒姆","卡倫","Каллум"],"리스":["Rhys","リース","w","里斯","里斯","Рис"],"오언":["Owen","オーウェン","w","欧文","歐文","Оуэн"],"펠릭스":["Felix","フェリックス","w","费利克斯","菲利克斯","Феликс"],"에드윈":["Edwin","エドウィン","w","埃德温","艾德溫","Эдвин"],"허버트":["Herbert","ハーバート","w","赫伯特","赫伯特","Герберт"],"클라라":["Clara","クララ","w","克拉拉","克拉拉","Клара"],"엘리너":["Eleanor","エリナー","w","埃莉诺","艾莉諾","Элеонора"],"메이브":["Maeve","メイヴ","w","梅芙","梅芙","Мейв"],"해리엇":["Harriet","ハリエット","w","哈丽雅特","哈莉特","Гарриет"],"이모젠":["Imogen","イモージェン","w","伊莫金","伊莫珍","Имоджен"],"아이리스":["Iris","アイリス","w","艾丽丝","艾莉絲","Айрис"],"노라":["Nora","ノーラ","w","诺拉","諾拉","Нора"],"리디아":["Lydia","リディア","w","莉迪亚","莉迪亞","Лидия"],"로즈메리":["Rosemary","ローズマリー","w","罗斯玛丽","蘿絲瑪莉","Розмари"],"에벌린":["Evelyn","エヴリン","w","伊芙琳","伊芙琳","Эвелин"],"모로":["Moreau","モロー","w","莫罗","莫羅","Моро"],"르페브르":["Lefebvre","ルフェーヴル","w","勒费弗尔","勒費弗爾","Лефевр"],"지라르":["Girard","ジラール","w","吉拉尔","吉拉爾","Жирар"],"퐁텐":["Fontaine","フォンテーヌ","w","方丹","方丹","Фонтен"],"루소":["Rousseau","ルソー","w","卢梭","盧梭","Руссо"],"메르시에":["Mercier","メルシエ","w","梅西耶","梅西耶","Мерсье"],"가르니에":["Garnier","ガルニエ","w","加尼耶","加尼耶","Гарнье"],"베르탱":["Bertin","ベルタン","w","贝尔坦","貝爾坦","Бертен"],"로랑":["Laurent","ローラン","w","洛朗","洛朗","Лоран"],"뒤마레":["Dumarest","デュマレ","w","迪马雷","迪馬雷","Дюмаре"],"뤼시앵":["Lucien","リュシアン","w","吕西安","呂西安","Люсьен"],"에티엔":["Étienne","エティエンヌ","w","艾蒂安","艾蒂安","Этьен"],"마티스":["Mathis","マティス","w","马蒂斯","馬蒂斯","Матис"],"바스티앵":["Bastien","バスティアン","w","巴斯蒂安","巴斯蒂安","Бастьен"],"레미":["Rémy","レミ","w","雷米","雷米","Реми"],"오귀스탱":["Augustin","オーギュスタン","w","奥古斯丁","奧古斯丁","Огюстен"],"카미유":["Camille","カミーユ","w","卡米耶","卡蜜兒","Камиль"],"엘리즈":["Élise","エリーズ","w","埃莉斯","艾莉絲","Элиз"],"마르고":["Margot","マルゴ","w","玛戈","瑪歌","Марго"],"오딜":["Odile","オディール","w","奥迪尔","奧蒂爾","Одиль"],"솔렌":["Solène","ソレーヌ","w","索伦","索蕾娜","Солен"],"앙브르":["Ambre","アンブル","w","昂布尔","昂布兒","Амбр"],"리치":["Ricci","リッチ","w","里奇","里奇","Риччи"],"모레티":["Moretti","モレッティ","w","莫雷蒂","莫雷蒂","Моретти"],"콘티":["Conti","コンティ","w","孔蒂","孔蒂","Конти"],"갈리":["Galli","ガッリ","w","加利","加利","Галли"],"브루노":["Bruno","ブルーノ","w","布鲁诺","布魯諾","Бруно"],"페라로":["Ferraro","フェラーロ","w","费拉罗","費拉羅","Ферраро"],"비탈레":["Vitale","ヴィターレ","w","维塔莱","維塔萊","Витале"],"롬바르디":["Lombardi","ロンバルディ","w","隆巴尔迪","隆巴迪","Ломбарди"],"세라":["Serra","セッラ","w","塞拉","塞拉","Серра"],"마로네":["Marrone","マッローネ","w","马罗内","馬羅內","Марроне"],"마테오":["Matteo","マッテオ","w","马泰奥","馬泰奧","Маттео"],"로렌초":["Lorenzo","ロレンツォ","w","洛伦佐","羅倫佐","Лоренцо"],"다리오":["Dario","ダリオ","w","达里奥","達里奧","Дарио"],"엘리아":["Elia","エリア","w","埃利亚","艾利亞","Элия"],"톰마소":["Tommaso","トンマーゾ","w","托马索","托馬索","Томмазо"],"줄리아":["Giulia","ジュリア","w","朱莉娅","茱莉亞","Джулия"],"키아라":["Chiara","キアラ","w","基娅拉","綺亞拉","Кьяра"],"리비아":["Livia","リヴィア","w","莉维娅","莉薇亞","Ливия"],"비앙카":["Bianca","ビアンカ","w","比安卡","碧安卡","Бьянка"],"세레나":["Serena","セレーナ","w","塞雷娜","瑟琳娜","Серена"],"오타비아":["Ottavia","オッターヴィア","w","奥塔维娅","奧塔薇亞","Оттавия"],"브란트":["Brandt","ブラント","w","勃兰特","布蘭特","Брандт"],"포겔":["Vogel","フォーゲル","w","福格尔","福格爾","Фогель"],"하르트만":["Hartmann","ハルトマン","w","哈特曼","哈特曼","Хартман"],"케슬러":["Kessler","ケスラー","w","凯斯勒","凱斯勒","Кесслер"],"린트너":["Lindner","リントナー","w","林德纳","林德納","Линднер"],"오스터만":["Ostermann","オスターマン","w","奥斯特曼","奧斯特曼","Остерман"],"로이터":["Reuter","ロイター","w","罗伊特","羅伊特","Ройтер"],"팔크":["Falk","ファルク","w","法尔克","法爾克","Фальк"],"침머":["Zimmer","ツィンマー","w","齐默","齊默","Циммер"],"바이스":["Weiss","ヴァイス","w","魏斯","魏斯","Вайс"],"루카스":["Lukas","ルーカス","w","卢卡斯","盧卡斯","Лукас"],"요나스":["Jonas","ヨナス","w","约纳斯","約納斯","Йонас"],"마티아스":["Matthias","マティアス","w","马蒂亚斯","馬蒂亞斯","Маттиас"],"콘라트":["Konrad","コンラート","w","康拉德","康拉德","Конрад"],"베네딕트":["Benedikt","ベネディクト","w","贝内迪克特","貝內迪克特","Бенедикт"],"파울":["Paul","パウル","w","保罗","保羅","Пауль"],"레나":["Lena","レーナ","w","莱娜","萊娜","Лена"],"그레타":["Greta","グレタ","w","格蕾塔","葛麗塔","Грета"],"마를레네":["Marlene","マルレーネ","w","玛琳","瑪琳","Марлене"],"이다":["Ida","イーダ","w","伊达","伊達","Ида"],"요한나":["Johanna","ヨハンナ","w","约翰娜","約翰娜","Йоханна"],"노바크":["Novák","ノヴァーク","w","诺瓦克","諾瓦克","Новак"],"드보르자크":["Dvořák","ドヴォルザーク","w","德沃夏克","德沃夏克","Дворжак"],"스보보다":["Svoboda","スヴォボダ","w","斯沃博达","斯沃博達","Свобода"],"체르니":["Černý","チェルニー","w","切尔尼","切爾尼","Черны"],"프로하스카":["Procházka","プロハースカ","w","普罗哈兹卡","普羅哈茲卡","Прохазка"],"쿠체라":["Kučera","クチェラ","w","库切拉","庫切拉","Кучера"],"마레크":["Marek","マレク","w","马雷克","馬雷克","Марек"],"야쿠프":["Jakub","ヤクプ","w","雅库布","雅庫布","Якуб"],"토마시":["Tomáš","トマーシュ","w","托马什","托馬什","Томаш"],"보이테흐":["Vojtěch","ヴォイチェフ","w","沃伊捷赫","沃伊捷赫","Войтех"],"온드르제이":["Ondřej","オンドジェイ","w","昂德热","昂德熱","Ондржей"],"루카시":["Lukáš","ルカーシュ","w","卢卡什","盧卡什","Лукаш"],"테레자":["Tereza","テレザ","w","特蕾莎","泰瑞莎","Тереза"],"엘리슈카":["Eliška","エリシュカ","w","埃利什卡","艾莉什卡","Элишка"],"바라":["Bára","バーラ","w","芭拉","芭拉","Бара"],"아델라":["Adéla","アデーラ","w","阿黛拉","阿黛拉","Адела"],"일마즈":["Yılmaz","ユルマズ","w","耶尔马兹","耶爾馬茲","Йылмаз"],"카야":["Kaya","カヤ","w","卡亚","卡亞","Кая"],"데미르":["Demir","デミル","w","德米尔","德米爾","Демир"],"샤힌":["Şahin","シャヒン","w","沙欣","沙欣","Шахин"],"첼리크":["Çelik","チェリク","w","切利克","切利克","Челик"],"아이든":["Aydın","アイドゥン","w","艾登","艾登","Айдын"],"아르슬란":["Arslan","アルスラン","w","阿尔斯兰","阿爾斯蘭","Арслан"],"엠레":["Emre","エムレ","w","埃姆雷","埃姆雷","Эмре"],"케렘":["Kerem","ケレム","w","凯雷姆","凱雷姆","Керем"],"부라크":["Burak","ブラク","w","布拉克","布拉克","Бурак"],"잔":["Can","ジャン","w","詹","詹","Джан"],"오잔":["Ozan","オザン","w","奥赞","奧贊","Озан"],"엘리프":["Elif","エリフ","w","埃利夫","艾莉芙","Элиф"],"제이넵":["Zeynep","ゼイネプ","w","泽伊内普","澤伊內普","Зейнеп"],"데프네":["Defne","デフネ","w","德芙妮","德芙妮","Дефне"],"아일라":["Ayla","アイラ","w","艾拉","艾拉","Айла"],"멜리스":["Melis","メリス","w","梅利斯","梅莉絲","Мелис"],"왕":["Wang","王","z","王","王","Ван"],"리":["Li","李","z","李","李","Ли"],"저우":["Zhou","周","z","周","周","Чжоу"],"우":["Wu","呉","z","吴","吳","У"],"쉬":["Xu","徐","z","徐","徐","Сюй"],"쑨":["Sun","孫","z","孙","孫","Сунь"],"허":["He","何","z","何","何","Хэ"],"천":["Chen","陳","z","陈","陳","Чэнь"],"양":["Yang","楊","z","杨","楊","Ян"],"하오란":["Haoran","浩然","z","浩然","浩然","Хаожань"],"쯔한":["Zihan","子涵","z","子涵","子涵","Цзыхань"],"위천":["Yuchen","宇辰","z","宇辰","宇辰","Юйчэнь"],"이밍":["Yiming","一鳴","z","一鸣","一鳴","Имин"],"쥔제":["Junjie","俊傑","z","俊杰","俊傑","Цзюньцзе"],"청":["Cheng","誠","z","诚","誠","Чэн"],"신이":["Xinyi","欣怡","z","欣怡","欣怡","Синьи"],"위퉁":["Yutong","雨桐","z","雨桐","雨桐","Юйтун"],"쓰위":["Siyu","思雨","z","思雨","思雨","Сыюй"],"징":["Jing","静","z","静","靜","Цзин"],"뤄시":["Ruoxi","若曦","z","若曦","若曦","Жоси"],"칭":["Qing","晴","z","晴","晴","Цин"],"엘리아스":["Elias","エリアス","w","埃利亚斯","艾利亞斯","Элиас"],"바렌":["Baren","バレン","w","巴伦","巴倫","Барен"],"이레나":["Irena","イレナ","w","伊雷娜","伊蕾娜","Ирена"],"코발":["Koval","コヴァル","w","科瓦尔","科瓦爾","Коваль"],"리날디":["Rinaldi","リナルディ","w","里纳尔迪","里納爾迪","Ринальди"],"소피":["Sophie","ソフィー","w","苏菲","蘇菲","Софи"],"앙셀":["Ancel","アンセル","w","安塞尔","安塞爾","Ансель"],"니콜라이":["Nikolai","ニコライ","w","尼古拉","尼古拉","Николай"],"드로즈드":["Drozd","ドロズド","w","德罗兹德","德羅茲德","Дрозд"],"아마라":["Amara","アマラ","w","阿玛拉","阿瑪拉","Амара"],"오코예":["Okoye","オコイェ","w","奥科耶","奧科耶","Окойе"],"헬가":["Helga","ヘルガ","w","赫尔加","赫爾加","Хельга"],"스톰":["Storm","ストーム","w","斯托姆","斯托姆","Сторм"],"라일라":["Layla","ライラ","w","莱拉","萊拉","Лейла"],"하산":["Hassan","ハサン","w","哈桑","哈桑","Хасан"],"오스카":["Oscar","オスカー","w","奥斯卡","奧斯卡","Оскар"],"렌트":["Rent","レント","w","伦特","倫特","Рент"],"미하엘":["Michael","ミハエル","w","米夏埃尔","米夏埃爾","Михаэль"],"폰":["von","フォン","w","冯","馮","фон"],"알트":["Alt","アルト","w","阿尔特","阿爾特","Альт"]};
@@ -17839,7 +17868,7 @@ document.querySelectorAll('#sexPick button').forEach(b=>b.onclick=()=>{ if(b.dat
 sexSync();
 function moonMark(k){ try{ const c=dexLoad(); return !!(c&&c.ach&&c.ach[k]); }catch(e){ return false; } }
 function moonVow(){ return moonMark('_bbmoon'); }
-function birth(){ window.__lbBirth=true; try{ Snd.bgm(null); }catch(e){} sndEndJ=false; gcEvent('born','태어나기'); store.del(K_SAVE); saveMark(null); const bid=bondPick(); Sim.newLife({len,sex:store.get(K_SEX)||null,bond:bid?{id:bid,p:bondChance(bid)}:null,moon:moonVow(),send:moonMark('_bbsend')}); Birth.run(()=>{ window.__lbBirth=false; ghLoad(); enterGame(true); Sim.start(); playClaim(null); }); }
+function birth(){ window.__lbBirth=true; try{ Snd.bgm(null); }catch(e){} sndEndJ=false; gcEvent('born','태어나기'); store.del(K_SAVE); saveMark(null); const bid=bondPick(); Sim.newLife({len,sex:store.get(K_SEX)||null,bond:bid?{id:bid,p:bondChance(bid)}:null,moon:moonVow(),send:moonMark('_bbsend'),...(COOP?{coop:true,...(window.CoopBridge?window.CoopBridge.lifeOpt():{})}:{})}); Birth.run(()=>{ window.__lbBirth=false; ghLoad(); enterGame(true); Sim.start(); playClaim(null); }); }
 
 $('#startBtn').onclick=birth;
 /* ---- Bond summon: pick a servant you have contracted before and it can be called when summoning ---- */
@@ -18984,7 +19013,7 @@ $('#dPill').onclick=()=>setFold(false);
 
 /* ---- Visit statistics (works only in the deployed build: GoatCounter) ---- */
 /* ---- Anonymous global statistics (only on the Cloudflare address) ---- */
-const API_OK=/^https?:$/.test(location.protocol)&&(/\.workers\.dev$/.test(location.hostname)||/^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+const API_OK=!COOP&&/^https?:$/.test(location.protocol)&&(/\.workers\.dev$/.test(location.hostname)||/^(localhost|127\.0\.0\.1)$/.test(location.hostname));
 const K_DEV='cupnight.dev.v1', K_NOSTAT='cupnight.nostats.v1', K_GSTAT='cupnight.gstats.v1', GS_MIN=30;
 let GS=API_OK?store.get(K_GSTAT):null;
 function devId(){ let d=store.get(K_DEV); if(!d){ try{ d=crypto.randomUUID().replace(/-/g,''); }catch(e){ d=Date.now().toString(36)+Math.random().toString(36).slice(2,14); } store.set(K_DEV,d); } return d; }
@@ -19427,7 +19456,7 @@ function shareText(r){
 
 // 11-24: result screen · record of this life
 // Keep the full record of the current life · the life just finished only on this device (not synced). Overwritten when a new life is saved
-const K_LIFELOG='cupnight.lifelog.v1'; let llLastN=0;
+const K_LIFELOG=COOP?'cupnight.coop.lifelog.'+COOP.key:'cupnight.lifelog.v1'; let llLastN=0;
 function lifeLogSave(force,done){ try{ const S=Sim.S; if(!S||!Sim.logAll) return; const L=Sim.logAll(); if(!L.length) return; if(!force&&L.length-llLastN<30) return; llLastN=L.length;
   const sid=saveSid(S), o=store.get(K_LIFELOG); store.set(K_LIFELOG,{sid,done:!!done||!!(o&&o.sid===sid&&o.done),L}); }catch(e){} }
 function lifeLogRestore(){ try{ const o=store.get(K_LIFELOG), S=Sim.S; llLastN=0; if(!o||!S||o.sid!==saveSid(S)||!Array.isArray(o.L)) return; const last=S.log[S.log.length-1]; if(!last) return;
@@ -21423,10 +21452,10 @@ if($('#statBtn')) $('#statBtn').onclick=()=>{ const off=!store.get(K_NOSTAT); if
 /* ---- Device link: the same records across web · mobile ----
    Share the server's record bundle with a secret key. When to sync: title screen, continue, end of a life, leaving, once a minute while playing, when the tab is hidden.
    Remember the bundle this device last synced with the server (base) and merge with SyncM.merge. Settings (language · sequences etc.) stay per device. */
-const K_SYNC='cupnight.sync.v1', K_SYNCALT='cupnight.syncalt.v1', K_SAVEM='cupnight.savem.v1', K_PLAY='cupnight.play.v1';
+const K_SYNC='cupnight.sync.v1', K_SYNCALT='cupnight.syncalt.v1', K_SAVEM=COOP?'cupnight.coop.savem.'+COOP.key:'cupnight.savem.v1', K_PLAY=COOP?'cupnight.coop.play.'+COOP.key:'cupnight.play.v1';   // co-op M3: a room life has its own save marker · play lock
 // Which device is currently continuing this life: each time you enter the game, get a new ticket (tok) and put it in the bundle. If it is not my ticket, another device took over
 let PLAY_TOK=null;
-const syncSt=()=>{ const s=store.get(K_SYNC); return s&&s.key?s:null; };
+const syncSt=()=>{ if(COOP) return null; const s=store.get(K_SYNC); return s&&s.key?s:null; };   // co-op M3: no device sync for a room life
 const syncOk=()=>API_OK&&typeof DecompressionStream==='function'&&typeof CompressionStream==='function';
 const saveSid=d=>d?`${d.seed}|${d.name}`:null;
 function saveMark(d){ store.set(K_SAVEM,{at:Date.now(),sid:saveSid(d)}); }
@@ -22164,6 +22193,9 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
   setStage(1);
 })();
 
+// co-op M3: a co-op room life loads the room bridge (single-player never does)
+if(COOP){ window.__coopUI={showDecision:d=>showDecision(d)};
+  for(const f of ['coop/lobby-core.js','coop/life-core.js','coop/bridge.js']){ const sc=document.createElement('script'); sc.src=f; sc.async=false; document.body.appendChild(sc); } }
 })();
 </script>
 

@@ -1,4 +1,4 @@
-# co-op room protocol — version 1 (M2)
+# co-op room protocol — version 1 (M2, life phase M3)
 
 The M2 protocol covers rooms only. It handles creating and joining rooms, seats, connection status, reconnecting, leaving and closing.
 Gameplay is not included yet: no event decisions, simulation pausing, decision queues, battles or state sync. Those come in M3/M4.
@@ -141,7 +141,35 @@ WebSocket close codes:
 
 Timers run through one DO alarm, rescheduled after every change. The alarm covers the auth timeout, reserved-seat expiry, host absence, idle deletion and tombstone deletion.
 
-## Ready for M3/M4 (not implemented)
+## Life phase (M3)
+
+Each player lives their own life locally, at their own speed (async), until the Holy Grail War invitation (co-op invitation age 16–30, no death and no refusing before it). The room only tracks progress, the summoned class and READY. The shared war is M4.
+
+Room phase (`room.phase`, absent in the lobby): `life` → `war_ready`. Once a phase exists, `POST /api/coop/rooms/join` answers 409 `room_started`.
+
+With a phase, the room snapshot also carries `phase` and `taken` (all claimed classes), and each player carries `life: { age, year, cls, ready }`. In the lobby the snapshot is exactly the M2 one.
+
+Field types are checked per message: `s` string, `n` finite number, `o` plain object.
+
+| t | fields | who | effect |
+|---|---|---|---|
+| `start_life` | | host, lobby only | drops seats that never connected (`player_left` reason `not_started`), gives every player a private random `seed`, sets `phase:'life'`, sends each socket `life_started` with its own `you.seed` |
+| `life_progress` | `age:n`, `year:n` | member, `life` phase, not READY | stores and broadcasts `life_progress {playerId, age, year}`. Clients send at most once per second |
+| `class_claim` | `cls:s`, `hero:s` | member, `life` phase | first claim wins. Reply `class_result {ok:true, cls}`, or `{ok:false, code:'class_taken', taken}` (classes held by others), or `{ok:false, code:'already_ready', cls}`. Before READY a claim may move to another free class. Others get `class_claimed {playerId, cls}` |
+| `life_ready` | `entry:o` | member, `life` phase, with a claim | `entry.cls`/`entry.hero` must equal the claim (else `bad_entry`). The entry is whitelisted (see `cleanEntry` in room.js). Age freezes. Broadcast `player_ready {playerId, cls}`; reply `ack` |
+| `kick` | `playerId:s` | host | removes a non-host player (their class becomes free). They get `error kicked` and close 4010; all get `player_left` reason `kicked` |
+
+Classes (engine ids): `sword bow lance rider caster shadow berserk` plus the special `avenger judge moon ego`. Every class, special ones included, is unique per room.
+
+When every player is READY (also after the last non-ready player leaves or is kicked) the room moves to `war_ready` and broadcasts `all_ready {npc}`, where `npc` lists the normal classes nobody took (M4 fills them with NPC pairs). After that `life_progress`/`class_claim`/`life_ready` get `wrong_phase`.
+
+New error codes: `not_started`, `wrong_phase`, `already_started`, `bad_entry`, `bad_player`, `kicked`; HTTP `room_started`.
+
+### How a summon gets a unique class (client side, `public/coop/life-core.js`)
+
+The engine picks the servant inside one synchronous decision, so the page cannot ask the server in the middle of it. Instead, before applying a decision that could summon (age ≥ invitation age, no servant yet), the page replays it on a throwaway engine loaded from the current save point (dry run) with the current list of taken classes. If the dry run summons, the page sends `class_claim` and waits (a "summoning…" overlay). On `ok` it applies the real decision with the same taken list, which gives the same servant. On `class_taken` it repeats the dry run with the new list, and the engine picks another servant. If the server cannot be reached the decision is put off and shown again. Tests: `dev/coop/m3/life.js` (dry run = real; races with stale lists) and `dev/coop/m21/run_real.js` R16 (7 real lives on workerd).
+
+## Ready for M4 (not implemented)
 
 - **Host authority.** `hostId` is fixed for the life of the room, and every message is tied to a server-verified `playerId` and seat. A future host-authoritative simulation can route inputs by `playerId` and run on the host client or in this DO.
 - **Event decisions.** The planned design pauses the shared simulation for everyone during a personal event, shows other players only a waiting indicator, and runs an ordered queue of shared and simultaneous decisions. This would be new message types (`t`) on the same envelope: `v`, `seq`, `id`/`re`.

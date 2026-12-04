@@ -67,6 +67,10 @@ button.danger:hover:not(:disabled){background:#3a1a1d;color:#ffd6d9}
 .banner{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 [hidden]{display:none!important}
 .foot{color:var(--faint);font-size:12px;margin-top:22px;line-height:1.7}
+button.kick{padding:4px 9px;font-size:12px;flex:none}
+.seat .st.life{color:var(--gold2)}
+.seat .st.life.ready{color:var(--moss)}
+.lifebox{border-color:#6b5126}
 </style>
 </head>
 <body>
@@ -78,7 +82,7 @@ button.danger:hover:not(:disabled){background:#3a1a1d;color:#ffd6d9}
     </div>
     <a href="./" data-t="back">← 혼자 하기로</a>
   </div>
-  <p class="sub" data-t="sub">최대 7명 · 방을 만들고 코드를 친구에게 알려 주세요. (시험판: 아직 함께하는 게임 진행은 없습니다)</p>
+  <p class="sub" data-t="sub">최대 7명 · 방을 만들고 코드를 친구에게 알려 주세요.</p>
 
   <div id="notice" class="notice" hidden></div>
 
@@ -134,6 +138,15 @@ button.danger:hover:not(:disabled){background:#3a1a1d;color:#ffd6d9}
         <button id="leave" class="danger" data-t="leave" hidden>방 나가기</button>
         <button id="close" class="danger" data-t="close" hidden>방 닫기</button>
       </div>
+    </div>
+    <!-- M3: start lives (host) / go to my life -->
+    <div id="startBox" class="panel lifebox" hidden>
+      <button id="startLife" data-t="startLife">삶 시작 (모두)</button>
+      <p class="hint" data-t="startHint">누르면 더 이상 들어올 수 없습니다.</p>
+    </div>
+    <div id="lifeBox" class="panel lifebox banner" hidden>
+      <span id="lifeText"></span>
+      <button id="goLife" data-t="goLife">내 삶으로 →</button>
     </div>
     <div class="panel">
       <h2 data-t="events">소식</h2>

@@ -102,3 +102,37 @@ and the real Cloudflare network's `CF-Connecting-IP` (locally the value the clie
 - The visible game title is now "Holy Grail War" per language (ko 성배전쟁 · ja 聖杯戦争 · zh 圣杯战争 / 聖杯戰爭 · ru Война Святого Грааля).
   Internal names were kept so saves and settings survive: `cupnight.*` localStorage keys, the `cupnight-stats` D1 database, the service worker cache name, the `cupnight.workers.dev` address.
 - Not translated: the original author's one-off patch scripts and data in `dev/` (outside `dev/coop/`).
+
+## M3 — async life phase online (`coop/m3-async-life`)
+Each player lives their own life up to the Holy Grail War invitation, at any speed; the room tracks ages, the summoned class (unique per room) and READY.
+When everyone is READY the room is `war_ready` (the shared war is M4). Protocol: `src/coop/PROTOCOL.md` → "Life phase (M3)".
+
+- **Engine** (`<script id="sim">`, all behind `newLife({coop:true})` → `S.coop`; without it nothing changes — `run_all` is identical):
+  invitation age 16–30 (one RNG draw, like 17–36) · no death before the summon (health floor 1) · the refusal choices are not offered ·
+  `doSummon` skips classes in `H.coopTaken()` (recorded in `S.coop.taken`) for bond, catalyst, special, Moon and random summons ·
+  after the first meeting the life holds at READY (`coopHold`: `H.coopReady(entry)`, ticks stop, exact save point) · API `Sim.coop()`, `Sim.hooks()`.
+- **Server** (`src/coop/room.js`): `start_life` (host) · `life_progress` · `class_claim` (first wins) · `life_ready` (entry checked + whitelisted) · `kick` (host) · `all_ready {npc}`. Joining after the start → 409 `room_started`.
+- **Game page** (`public/index.html` outside the sim): `/?coop=1` opened from the lobby in the same tab → `COOP` (from the tab's lobby session).
+  Its own save · life log · save marker · play lock per room and player; no device sync, no stats/ghost API; loads `coop/lobby-core.js`, `coop/life-core.js`, `coop/bridge.js`.
+  Single-player (no `?coop=1`) never loads them.
+- **Bridge** (`public/coop/bridge.js`): connects with the tab's session, starts the life with the room's seed, wraps `Sim.resolve` (dry run → class claim → real resolve, see PROTOCOL.md), sends progress/READY, draws a small room panel and the READY banner.
+- **Lobby**: host "Start lives (everyone)", everyone "Go to my life →", ages/READY per seat, host "Kick" during the life phase.
+
+Tests:
+
+| command | what |
+|---|---|
+| `node dev/coop/m3/engine.js [html] [N]` | co-op engine: age 16–30 · no death/refusal · taken classes never summoned · READY holds and reloads |
+| `node dev/coop/m3/life.js [html] [N]` | life-core: dry run = real summon · 12 rooms × 7 players racing (stale lists force conflicts) → unique classes |
+| `node dev/coop/m3/server.js` (`--selftest`) | room server life phase, 9 tests (8 mutants) |
+| `node dev/coop/m21/run_real.js` | + R16: 7 real engine lives on wrangler dev race for classes and reach `all_ready` |
+
+Playing with friends:
+- over the internet: `node dev/coop/share.js` → prints `https://xxxx.trycloudflare.com/coop` (Cloudflare Quick Tunnel: no account, nothing deployed, works while the command runs, new address each start).
+  Needs the official `cloudflared.exe` in `%LOCALAPPDATA%\cupnight-coop-tools\cloudflared\` (or `CLOUDFLARED=<path>`).
+- same network: `node dev/coop/serve.js --lan` → `http://<LAN IP>:8787/coop`.
+
+Co-op pages do not load the original game's visit counter (GoatCounter); single-player is unchanged.
+
+ One tab = one player; the session lives in that tab
+(closing the tab loses the seat — the host can then kick it so the others are not stuck). Two players can share one browser in two tabs.

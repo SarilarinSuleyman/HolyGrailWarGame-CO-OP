@@ -330,6 +330,49 @@ test('R13 host closes the room', async () => {
   assert.equal(r.error, 'room_closed'); assert.equal(late.state.notice.code, 'room_closed');
 });
 
+test('R16 M3 life phase: 7 real engine lives race for classes, all READY', async () => {
+  // Each bot = one tab: lobby-core + life-core + its own engine (public/index.html sim). They run interleaved, so class claims race for real
+  const { load, recorder } = require('../simload');
+  const { createLife } = require(path.join(ROOT, 'public/coop/life-core.js'));
+  const { makeSim } = load(path.join(ROOT, 'public/index.html'), { ghostP: 0 });
+  const host = tab(); assert.equal((await host.create('Host')).ok, true); await open(host);
+  const bots = [host];
+  for (let i = 1; i < 7; i++) { const c = tab(); assert.equal((await c.join(host.state.session.code, 'M' + i)).ok, true); await open(c); bots.push(c); }
+  for (const c of bots) await seen(c, 7);
+  host.startLife();
+  for (const c of bots) await until(() => c.state.room.phase === 'life' && typeof c.state.you.seed === 'number', 10000, 'life_started');
+  assert.equal((await post('/api/coop/rooms/join', { v: 1, code: host.state.session.code, name: 'Late' })).j.error, 'room_started');
+  const P = bots.map(c => {
+    const sim = makeSim(), r = recorder();
+    const life = createLife({ Sim: sim, makeSim, claim: (cl, h) => c.claim(cl, h), progress: (a, y) => c.progress(a, y), ready: e => c.ready(e) });
+    sim.setHooks({ ...r.hooks, ...life.hooks });
+    sim.newLife({ seed: c.state.you.seed, len: 20, coop: true }); sim.start();
+    c.subscribe(st => { const me = c.me(); if (st.room && me) { life.server(me.life || null); life.setTaken(st.room.players.filter(p => p.playerId !== me.playerId).map(p => p.life && p.life.cls).filter(Boolean)); } });
+    return { c, sim, life };
+  });
+  const t0 = Date.now();
+  while (!P.every(p => p.sim.coop().ready)) {
+    if (Date.now() - t0 > 240000) throw new Error('lives did not reach READY');
+    for (const p of P) {
+      if (p.life.st.busy || p.sim.coop().ready) continue;
+      for (let k = 0; k < 40 && !p.sim.S.pending; k++) p.sim.tick(1);
+      if (p.sim.S.pending && !p.life.st.busy) p.life.resolve(p.sim.autoChoice(p.sim.S.pending), 'x');
+      p.life.poll();
+    }
+    await sleep(2);
+  }
+  for (const c of bots) await until(() => c.state.room.phase === 'war_ready' && c.state.events.some(e => e.t === 'all_ready'), 15000, 'all_ready');
+  const cls = P.map(p => p.sim.coop().cls), srv = host.state.room.players.map(p => p.life.cls);
+  assert.equal(new Set(cls).size, 7, 'classes unique: ' + cls);
+  assert.deepEqual([...cls].sort(), [...srv].sort(), 'server classes = engine classes');
+  assert.ok(host.state.room.players.every(p => p.life.ready && p.life.age >= 16 && p.life.age <= 31));
+  const npc = host.state.events.find(e => e.t === 'all_ready').npc;
+  const conflicts = P.reduce((a, p) => a + p.life.st.conflicts, 0), warns = P.map(p => p.life.st.warn).filter(Boolean);
+  assert.deepEqual(warns, []);
+  host.close();
+  return `classes ${cls.join(',')} · NPC ${npc.join(',') || '-'} · ${conflicts} conflict re-rolls`;
+});
+
 test('R14 tokens never reach other players', async () => {
   // No token-shaped string (43-character base64url) may appear in anything any client received (tokens reach their owner only via HTTP responses)
   const all = ALL.flatMap(w => w.got).join('\n');

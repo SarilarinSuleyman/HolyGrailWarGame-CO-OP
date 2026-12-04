@@ -1,5 +1,6 @@
 // co-op M2: 7-player room server — one Durable Object per room. Protocol in PROTOCOL.md.
-// No gameplay (events · decisions · battle · state sync) yet. Handles only rooms · seats · connections · reconnection.
+// Handles rooms · seats · connections · reconnection, and (M3) the async life phase: each player lives their own life locally;
+// the room tracks age, the summoned class (unique per room) and READY. The shared war itself comes in M4.
 // An old-style DO class that does not import 'cloudflare:workers', so it also runs as is in the Node tests (dev/coop/m2).
 
 export const PROTOCOL_VERSION = 1;
@@ -12,6 +13,10 @@ const RID_RE = /^[A-Za-z0-9_-]{43}$/; // SHA-256 base64url
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/; // 32 bytes base64url
 const ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const NAME_RE = /^[0-9A-Za-z가-힣ぁ-んァ-ヶー一-龯 .·'-]{1,20}$/;
+const PID_RE = /^p_[A-Za-z0-9_-]{16}$/;
+const HERO_RE = /^[a-z0-9_]{1,24}$/;
+// Servant classes (engine ids). Every class is unique within a room — the seven normal ones and the special 8th ones alike
+export const CLASSES = ['sword', 'bow', 'lance', 'rider', 'caster', 'shadow', 'berserk', 'avenger', 'judge', 'moon', 'ego'];
 
 // Times (ms)
 export const TIMES = {
@@ -128,7 +133,13 @@ export async function coopRoute(request, env, url, h = {}) {
 const stubOf = (env, rid) => env.COOP_ROOM.get(env.COOP_ROOM.idFromName(rid));
 
 // ---- Validation of incoming socket messages
-const SHAPE = { hello: ['token'], ping: [], sync: [], leave: [], close: [] };
+// field → type: s string · n finite number · o plain object
+const SHAPE = {
+  hello: { token: 's' }, ping: {}, sync: {}, leave: {}, close: {},
+  start_life: {}, kick: { playerId: 's' }, // host only (M3)
+  life_progress: { age: 'n', year: 'n' }, class_claim: { cls: 's', hero: 's' }, life_ready: { entry: 'o' }, // M3
+};
+const TYPE_OK = { s: x => typeof x === 'string', n: x => typeof x === 'number' && Number.isFinite(x), o: x => !!x && typeof x === 'object' && !Array.isArray(x) };
 export function parseMsg(data) {
   if (typeof data !== 'string') return { err: 'bad_message' };
   if (data.length > MSG_MAX) return { err: 'too_big' };
@@ -138,10 +149,26 @@ export function parseMsg(data) {
   if (Object.prototype.hasOwnProperty.call(m, 'id') && id === undefined) return { err: 'bad_id' };
   if (m.v !== PROTOCOL_VERSION) return { err: 'bad_version', id };
   if (typeof m.t !== 'string' || !Object.prototype.hasOwnProperty.call(SHAPE, m.t)) return { err: 'unknown_type', id };
-  const allow = ['v', 't', 'id', ...SHAPE[m.t]];
+  const spec = SHAPE[m.t], allow = ['v', 't', 'id', ...Object.keys(spec)];
   for (const k of Object.keys(m)) if (!allow.includes(k)) return { err: 'unknown_field', id };
-  for (const k of SHAPE[m.t]) if (typeof m[k] !== 'string') return { err: 'bad_field', id };
+  for (const k of Object.keys(spec)) if (!TYPE_OK[spec[k]](m[k])) return { err: 'bad_field', id };
   return { msg: m };
+}
+
+// READY entry from the client (engine coopEntry()): only known fields, bounded sizes. M4 builds the shared war from these
+const NUM = (x, lo, hi) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : null);
+const STR = (x, n) => (typeof x === 'string' ? x.slice(0, n) : null);
+export function cleanEntry(e) {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
+  if (!CLASSES.includes(e.cls) || typeof e.hero !== 'string' || !HERO_RE.test(e.hero)) return null;
+  const st = {};
+  if (e.st && typeof e.st === 'object') for (const k of ['mana', 'lore', 'will', 'bond', 'health']) { const v = NUM(e.st[k], -999, 999); if (v !== null) st[k] = v; }
+  return {
+    v: 1, cls: e.cls, hero: e.hero, name: STR(e.name, 24), sex: STR(e.sex, 4), age: NUM(e.age, 0, 150) || 0, year: NUM(e.year, 0, 9999) || 0,
+    birthYear: NUM(e.birthYear, 0, 9999), city: STR(e.city, 24), origin: STR(e.origin, 24), circuit: NUM(e.circuit, -99, 999), st,
+    wealth: NUM(e.wealth, -9999, 99999), seal: typeof e.seal === 'number' || typeof e.seal === 'string' ? STR(String(e.seal), 24) : null,
+    relic: typeof e.relic === 'string' && HERO_RE.test(e.relic) ? e.relic : null, trust: NUM(e.trust, -999, 999), fit: NUM(e.fit, -999, 999),
+  };
 }
 
 const att = ws => { try { return ws.deserializeAttachment() || {}; } catch (e) { return {}; } };
@@ -149,7 +176,9 @@ const setAtt = (ws, a) => { try { ws.serializeAttachment(a); } catch (e) {} };
 
 // ---- Room Durable Object
 // Storage ('room'): { v, rid, code, status:'open'|'closed', created, touched, closedAt, closeReason, hostId, seq,
-//                       players: { [playerId]: { seat, name, th (token SHA-256), joined, lastSeen, ever (connected at least once) } } }
+//                       players: { [playerId]: { seat, name, th (token SHA-256), joined, lastSeen, ever (connected at least once),
+//                                                life?: { seed, age, year, cls, hero, ready, entry } } },
+//                       phase?: undefined (lobby) | 'life' | 'war_ready', lifeAt? }
 // Connection state is not stored — it is computed each time from live sockets (getWebSockets + attachment).
 // Socket attachment: { st:'anon'|'auth'|'gone', pid, at (open time), w, n (rate window), k (violation count) }
 export class CoopRoom {
@@ -196,6 +225,7 @@ export class CoopRoom {
     const r = this.room;
     if (!r) return E('no_room', 404); // Nothing is written to this DO
     if (r.status !== 'open') return E('room_closed', 410);
+    if (r.phase) return E('room_started', 409); // M3: nobody joins once the lives have started
     const taken = new Set(Object.values(r.players).map(p => p.seat));
     if (taken.size >= MAX_PLAYERS) return E('room_full', 409);
     let seat = 0; while (taken.has(seat)) seat++;
@@ -266,6 +296,103 @@ export class CoopRoom {
     if (m.t === 'sync') return this.send(ws, { t: 'room_state', re: m.id, room: this.view() });
     if (m.t === 'leave') return this.leave(ws, a.pid, m.id);
     if (m.t === 'close') return this.closeRoom(ws, a.pid, m.id);
+    if (m.t === 'start_life') return this.startLife(ws, a.pid, m.id);
+    if (m.t === 'kick') return this.kick(ws, a.pid, m.playerId, m.id);
+    if (m.t === 'life_progress') return this.progress(ws, a.pid, m);
+    if (m.t === 'class_claim') return this.claim(ws, a.pid, m);
+    if (m.t === 'life_ready') return this.ready(ws, a.pid, m);
+  }
+
+  // ---- M3: life phase
+  you(pid) {
+    const r = this.room, p = r.players[pid];
+    return { playerId: pid, seat: p.seat, host: pid === r.hostId, ...(p.life ? { seed: p.life.seed } : {}) };
+  }
+  // Host: everyone in the room starts their life. Seats that never connected are dropped. Each player gets a private seed
+  async startLife(ws, pid, id) {
+    const r = this.room;
+    if (r.hostId !== pid) return this.send(ws, { t: 'error', code: 'forbidden', re: id });
+    if (r.phase) return this.send(ws, { t: 'error', code: 'already_started', re: id });
+    const now = this.now(), gone = [];
+    for (const k of Object.keys(r.players)) if (!r.players[k].ever) { gone.push({ playerId: k, seat: r.players[k].seat }); delete r.players[k]; }
+    for (const k of Object.keys(r.players)) {
+      const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 2147483647 + 1;
+      r.players[k].life = { seed, age: 0, year: 0, cls: null, hero: null, ready: false, entry: null };
+    }
+    r.phase = 'life'; r.lifeAt = now; r.touched = now; r.seq++;
+    await this.save();
+    for (const g of gone) this.broadcast({ t: 'player_left', playerId: g.playerId, seat: g.seat, reason: 'not_started' });
+    const room = this.view();
+    for (const s of this.state.getWebSockets()) { const sa = att(s); if (sa.st === 'auth' && r.players[sa.pid]) this.send(s, { t: 'life_started', re: sa.pid === pid ? id : undefined, you: this.you(sa.pid), room }); }
+    await this.schedule();
+  }
+  // Host: remove a player (e.g. a friend who left for good while the others wait). Their class becomes free
+  async kick(ws, pid, target, id) {
+    const r = this.room;
+    if (r.hostId !== pid) return this.send(ws, { t: 'error', code: 'forbidden', re: id });
+    if (!PID_RE.test(target) || !r.players[target] || target === r.hostId) return this.send(ws, { t: 'error', code: 'bad_player', re: id });
+    const p = r.players[target], socks = this.live(target);
+    delete r.players[target]; this.recent.delete(target);
+    r.seq++; r.touched = this.now();
+    const done = this.checkAllReady();
+    await this.save();
+    this.broadcast({ t: 'player_left', playerId: target, seat: p.seat, reason: 'kicked', re: id });
+    for (const s of socks) { const sa = att(s); sa.st = 'gone'; setAtt(s, sa); this.send(s, { t: 'error', code: 'kicked' }); try { s.close(CLOSE.gone, 'kicked'); } catch (e) {} }
+    if (done) this.announceAllReady();
+    await this.schedule();
+  }
+  lifeOf(ws, pid, id) {
+    const r = this.room, p = r.players[pid];
+    if (r.phase !== 'life' || !p.life) { this.send(ws, { t: 'error', code: r.phase ? 'wrong_phase' : 'not_started', re: id }); return null; }
+    return p.life;
+  }
+  takenBy(except) { const out = []; for (const [k, p] of Object.entries(this.room.players)) if (k !== except && p.life && p.life.cls) out.push(p.life.cls); return out; }
+  async progress(ws, pid, m) {
+    const L = this.lifeOf(ws, pid, m.id); if (!L) return;
+    if (L.ready) return; // READY: age is frozen
+    const age = Math.floor(m.age), year = Math.floor(m.year);
+    if (age < 0 || age > 150 || year < 0 || year > 9999) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+    if (age === L.age && year === L.year) return;
+    L.age = age; L.year = year; this.room.seq++;
+    await this.save();
+    this.broadcast({ t: 'life_progress', playerId: pid, age, year });
+  }
+  // A player is about to summon (decided by a dry run on their page). Classes are unique: the first claim wins.
+  // Before READY a player may change their claim (e.g. they restarted their life); the old class becomes free
+  async claim(ws, pid, m) {
+    const L = this.lifeOf(ws, pid, m.id); if (!L) return;
+    if (!CLASSES.includes(m.cls) || !HERO_RE.test(m.hero)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+    if (L.ready && L.cls !== m.cls) return this.send(ws, { t: 'class_result', re: m.id, ok: false, code: 'already_ready', cls: L.cls });
+    const taken = this.takenBy(pid);
+    if (taken.includes(m.cls)) return this.send(ws, { t: 'class_result', re: m.id, ok: false, code: 'class_taken', taken });
+    if (L.cls === m.cls && L.hero === m.hero) return this.send(ws, { t: 'class_result', re: m.id, ok: true, cls: m.cls });
+    L.cls = m.cls; L.hero = m.hero; this.room.seq++;
+    await this.save();
+    this.send(ws, { t: 'class_result', re: m.id, ok: true, cls: m.cls });
+    this.broadcast({ t: 'class_claimed', playerId: pid, cls: m.cls }, ws);
+  }
+  async ready(ws, pid, m) {
+    const L = this.lifeOf(ws, pid, m.id); if (!L) return;
+    const e = cleanEntry(m.entry);
+    if (!e || !L.cls || e.cls !== L.cls || e.hero !== L.hero) return this.send(ws, { t: 'error', code: 'bad_entry', re: m.id });
+    if (L.ready) return this.send(ws, { t: 'ack', re: m.id });
+    L.ready = true; L.entry = e; L.age = e.age; L.year = e.year;
+    this.room.seq++;
+    const done = this.checkAllReady();
+    await this.save();
+    this.send(ws, { t: 'ack', re: m.id });
+    this.broadcast({ t: 'player_ready', playerId: pid, cls: L.cls });
+    if (done) this.announceAllReady();
+  }
+  // Everyone invited and summoned → the war can start (M4). Classes nobody took will be NPC pairs
+  checkAllReady() {
+    const r = this.room, ps = Object.values(r.players);
+    if (r.phase === 'life' && ps.length && ps.every(p => p.life && p.life.ready)) { r.phase = 'war_ready'; r.seq++; return true; }
+    return false;
+  }
+  announceAllReady() {
+    const taken = this.takenBy(null), npc = CLASSES.slice(0, 7).filter(c => !taken.includes(c));
+    this.broadcast({ t: 'all_ready', npc });
   }
 
   async hello(ws, m) {
@@ -287,7 +414,7 @@ export class CoopRoom {
     p.ever = true; p.lastSeen = now; r.touched = now;
     if (ev) r.seq++;
     await this.save();
-    this.send(ws, { t: 'welcome', re: m.id, you: { playerId: pid, seat: p.seat, host: pid === r.hostId }, room: this.view() });
+    this.send(ws, { t: 'welcome', re: m.id, you: this.you(pid), room: this.view() });
     if (ev) this.broadcast({ t: ev, playerId: pid, seat: p.seat }, ws);
     await this.schedule();
   }
@@ -299,9 +426,11 @@ export class CoopRoom {
     const socks = this.live(pid);
     delete r.players[pid]; this.recent.delete(pid); // The token goes away too
     r.seq++; r.touched = this.now();
+    const done = this.checkAllReady(); // M3: the one everybody was waiting for left
     await this.save();
     this.broadcast({ t: 'player_left', playerId: pid, seat: p.seat, reason: 'left', re: id });
     for (const s of socks) { const sa = att(s); sa.st = 'gone'; setAtt(s, sa); try { s.close(CLOSE.left, 'left'); } catch (e) {} }
+    if (done) this.announceAllReady();
     await this.schedule();
   }
 
@@ -406,9 +535,11 @@ export class CoopRoom {
     const on = this.liveAll();
     const players = Object.keys(r.players).map(id => {
       const p = r.players[id];
-      return { playerId: id, seat: p.seat, name: p.name, host: id === r.hostId, status: on.has(id) ? 'connected' : p.ever ? 'disconnected' : 'reserved' };
+      const L = p.life, life = L ? { age: L.age, year: L.year, cls: L.cls, ready: L.ready } : undefined;
+      return { playerId: id, seat: p.seat, name: p.name, host: id === r.hostId, status: on.has(id) ? 'connected' : p.ever ? 'disconnected' : 'reserved', life };
     }).sort((x, y) => x.seat - y.seat);
-    return { code: r.code, status: r.status, max: MAX_PLAYERS, hostId: r.hostId, players, closeReason: r.closeReason || undefined };
+    const lifeV = r.phase ? { phase: r.phase, taken: this.takenBy(null) } : {};
+    return { code: r.code, status: r.status, max: MAX_PLAYERS, hostId: r.hostId, players, closeReason: r.closeReason || undefined, ...lifeV };
   }
   send(ws, msg) { try { ws.send(JSON.stringify({ v: PROTOCOL_VERSION, seq: this.room ? this.room.seq : 0, ...msg })); } catch (e) {} }
   broadcast(msg, except) {
