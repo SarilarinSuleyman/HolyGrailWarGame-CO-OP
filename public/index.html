@@ -16227,7 +16227,8 @@ function makeSim(){
   // Lay a world (or another player's report) over my pairs, keeping my own not-yet-reported changes on top
   function cwLay(list,keepMine,merge){ const w=W(), c=w.cw;
     for(const x of list||[]){ const p=w.pairs.find(q=>q.i===x.i); if(!p) continue;
-      for(const k of CW_F) if(k in x) p[k]=merge?cwMerge(k,p[k],x[k]):x[k];
+      for(const k of CW_F) if(k in x){ if(k==='revealed'&&p.alive) continue;   // C12: a true name one master learned stays theirs; only a pair that is out (the overseer names it) is public
+        p[k]=merge?cwMerge(k,p[k],x[k]):x[k]; }
       const d=keepMine&&c.pend[x.i]; if(d) for(const k in d) p[k]=cwMerge(k,p[k],d[k]); } }
   function cwHumans(list){ const c=W().cw; if(!Array.isArray(list)) return; for(const x of list){ const h=c.humans.find(y=>y.pid===x.pid); if(h) Object.assign(h,{alive:!!x.alive,hp:x.hp,dead:!!x.dead,out:!!x.out,done:!!x.done}); } }
   function cwMe(){ const w=W(); return {alive:!!(w.heroAlive&&!S.dead), hp:Math.round(w.hp||0), dead:!!S.dead, out:!!w.out, done:!!(w.ended||S.dead), hero:S.hero, seals:w.seals}; }

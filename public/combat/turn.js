@@ -311,6 +311,32 @@
     }
     emit(st, ev);
   }
+  // What a skill really does in the turn core (the kit's info text is its lore): one plain line for the command panel
+  function skillText(id) {
+    const S = KIT.SKILLS[id]; if (!S) return '';
+    const d = turnsOf(S.d || 6), T = n => n + (n === 1 ? ' turn' : ' turns'), pc = v => Math.round(v * 100) + '%';
+    const who = S.tg === 'team' ? 'Your side' : S.tg === 'enemy' ? 'The enemy servant' : 'This servant', v = S.v;
+    const x = {
+      atk: `${who}: attack +${pc(v || 0.2)} for ${T(d)}`, def: `${who}: damage taken −${pc(v || 0.2)} for ${T(d)}`,
+      eva: `${who}: evasion +${pc(v || 0.2)} for ${T(d)}`, crit: `${who}: critical chance +${pc(v || 0.2)} for ${T(d)}`,
+      spd: `${who}: speed up for ${T(d)} — acts earlier in the turn`, acc: `${who}: accuracy +${pc(v || 0.2)} for ${T(d)} — the enemy dodges less`,
+      all: `${who}: attack, defence and speed up for ${T(d)}`, npUp: `${who}: Noble Phantasm damage +${pc(v || 0.2)} for ${T(d)}`,
+      weaken: `Enemy servant: its defence −${pc(v || 0.2)} for ${T(d)}`, weakenAtk: `Enemy servant: its attack −${pc(v || 0.2)} for ${T(d)}`,
+      expose: `Enemy servant: it takes ${pc(v || 0.2)} more damage for ${T(d)}`, blind: `Enemy servant: its evasion −${pc(v || 0.2)} for ${T(d)}`,
+      heal: `${who}: heals ${pc(v > 1 ? v / 400 : v)} of max HP`, mana: `${who}: restores ${v > 1 ? v : 30} servant mana`,
+      npFast: `${who}: Noble Phantasm gauge +30%`, stun: 'Enemy servant: may be stunned for 1 turn (magic resistance lowers the chance)',
+      charm: 'Enemy servant: may be charmed and lose its next turn (magic resistance lowers the chance)',
+      dispel: 'Enemy servant: strips its attack, defence, evasion, shield and endurance buffs',
+      dash: 'Closes one step of distance to the enemy at once', disengage: 'Backs off one step of distance from the enemy',
+      shield: `${who}: a barrier that absorbs ${Math.round(v > 1 ? v : 40)} damage, for ${T(d)}`, stealth: `${who}: evasion +50% for 1 turn`,
+      regen: `${who}: heals ${v > 1 ? v * 2 : 12} HP at the end of each turn, for ${T(d)}`,
+      poison: `Enemy servant: loses ${v > 1 ? v * 2 : 12} HP at the end of each turn, for ${T(d)}`,
+      endure: `${who}: survives the next fatal hit with 1 HP (within ${T(d)})`, taunt: `${who}: damage taken −20% for ${T(d)}`,
+      multi: `${who}: critical chance +25% for ${T(d)}`, brave: `${who}: attack +${pc(v || 0.3)} and critical chance +15% for ${T(d)}`,
+      evaR: `${who}: dodges ranged attacks far more often, for ${T(d)}`,
+    }[S.e] || `${who}: ${S.e} for ${T(d)}`;
+    return `${x} · mana ${S.sm} · cooldown ${T(cdOf(S.cd))}`;
+  }
   // Distance between two sides: -1 closer, +1 farther
   function shift(st, u, other, dir) { const k = dk(u.side, other), i = RANGES.indexOf(st.dist[k] || 'mid'), j = clamp(i + dir, 0, 2); st.dist[k] = RANGES[j]; return RANGES[j]; }
   function move(st, u, P) {
@@ -388,9 +414,11 @@
   }
   const terrain = st => TERRAIN[st.env.terrain] || {};
   // Damage to a unit (shields, guts, God Hand, death); returns what landed
+  const NP_KNEE = [0.35, 0.3];   // past 35 % of max HP, an NP hit does only 30 % of the rest
   function hurt(st, by, x, d, o) {
     if (!live(x)) return 0;
     if (x.type === 'sv' && !o.raw) d /= 1 + x.P.end * 0.05 + eff(st, x).def;
+    if (x.type === 'sv' && o.np) { const knee = x.hpMax * NP_KNEE[0]; if (d > knee) d = knee + (d - knee) * NP_KNEE[1]; }   // a Noble Phantasm hurts, but one alone should not kill a healthy servant
     if (x.type === 'ms' && x.shield > 0) { const a = Math.min(x.shield, d); x.shield -= a; d -= a; }
     if (x.type === 'sv') { const sh = x.buffs.find(b => b.k === 'shield'); if (sh) { const a = Math.min(sh.v, d); sh.v -= a; d -= a; if (sh.v <= 0) x.buffs = x.buffs.filter(b => b !== sh); } }
     d = Math.max(0, Math.round(d)); if (!d) return 0;
@@ -506,7 +534,7 @@
         const p = f.includes('sure') ? clamp((x.P.luck - 2) * 0.1, 0, 0.4) : clamp(0.3 + (x.P.agi - u.P.agi) * 0.1 + eff(st, x).eva * 0.5, 0.05, 0.8);
         if (rnd(st) < p) { d *= wide ? 0.4 : 0; emit(st, { e: 'dodge', unit: x.uid, np: 1 }); } }
       else if (dP && dP.cmd === 'guard' && !hasB(x, 'stun')) d *= GUARD.np;   // no window: the turn's Guard still helps
-      if (d > 0) { const ev = { e: 'np_hit', unit: u.uid, tgt: x.uid, v: 0, re }; emit(st, ev); ev.v = hurt(st, u, x, d, { raw: 0 }); }
+      if (d > 0) { const ev = { e: 'np_hit', unit: u.uid, tgt: x.uid, v: 0, re }; emit(st, ev); ev.v = hurt(st, u, x, d, { raw: 0, np: 1 }); }
       if (live(x)) { x.gauge = clamp(x.gauge + 10, 0, 100); if (after) after(x); }
       if (live(x) && f.includes('noheal')) buff(st, x, 'noheal', 1, 3, 'np');
       if (live(x) && f.includes('dispel')) x.buffs = x.buffs.filter(b => !['atk', 'def', 'eva', 'all', 'shield', 'endure', 'npUp'].includes(b.k));
@@ -597,5 +625,5 @@
     }
     return st;
   }
-  return { RANGES, MAX_TURNS, CMDS, CARD, GUARD, SCALE, KNOW, SEALS, affinity, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
+  return { RANGES, MAX_TURNS, CMDS, CARD, GUARD, SCALE, KNOW, SEALS, affinity, skillText, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
 });

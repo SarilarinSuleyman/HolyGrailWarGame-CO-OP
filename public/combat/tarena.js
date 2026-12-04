@@ -275,7 +275,7 @@
         <div class="hint" id="tReach"></div></div>
       <div class="grp"><h3>MOVE <span class="dim">— instead of attacking</span></h3><div class="bts" id="tMoves">${['advance', 'retreat', 'escape'].map(k => btn('data-c', k, CMD[k][0], '', CMD[k][1])).join('')}</div></div>
       <div class="grp" id="tTgtG"><h3>TARGET</h3><div class="bts" id="tTgt"></div></div>
-      <div class="grp"><h3>SERVANT SKILL <span class="dim">— optional, one</span></h3><div class="bts" id="tSkills">${u.sk.map(k => btn('data-s', k, SK[k].n, '', '')).join('') || '<span class="dim">No skills</span>'}</div></div>
+      <div class="grp"><h3>SERVANT SKILL <span class="dim">— optional, one</span></h3><div class="bts" id="tSkills">${u.sk.map(k => btn('data-s', k, SK[k].n, '', '')).join('') || '<span class="dim">No skills</span>'}</div><div class="hint" id="tSkInfo"></div></div>
       <div class="grp"><h3>MASTER ACTION <span class="dim">— optional, one</span> <span class="seals" id="tSeals"></span></h3><div class="bts" id="tMaster">
         ${m.magic.map(k => btn('data-m', 'spell:' + k, MAGIC[k].n, `mana ${MAGIC[k].mp}`, SPELL[k] || MAGIC[k].info)).join('')}
         ${Object.entries(T.SEALS).map(([k, s]) => btn('data-m', 'seal:' + k, s.n, 'Command Seal', s.info, 'seal')).join('')}</div></div>
@@ -310,7 +310,9 @@
     $('tReach').textContent = u.ranged ? (d === 'close' ? 'Pressed close — a ranged servant hits a little weaker here.' : '') : d !== 'close' ? `${DISTN[d]} — out of reach for ${esc(u.name)}: advance before attacking.` : '';
     document.querySelectorAll('#tSkills [data-s]').forEach(b => { const s = o.skills.find(x => x.k === b.dataset.s) || {}, S = SK[b.dataset.s];
       b.disabled = lock || !s.ok; b.setAttribute('aria-pressed', pick.skill === b.dataset.s);
-      b.innerHTML = `${esc(S.n)}<small>${s.ok ? 'mana ' + S.sm : esc(s.why || '')}</small>`; b.title = String(S.info || '').replace(/\s*\(\d+ s\)/g, ''); });
+      b.innerHTML = `${esc(S.n)}<small>${s.ok ? 'mana ' + S.sm : esc(s.why || '')}</small>`; b.title = T.skillText(b.dataset.s) + ' — ' + String(S.info || '').replace(/\s*\(\d+ s\)/g, '').split('. ')[0];
+      b.onmouseenter = b.onfocus = () => { $('tSkInfo').textContent = `${S.n}: ${T.skillText(b.dataset.s)}`; }; });
+    { const k = pick.skill || (u.sk || [])[0]; $('tSkInfo').textContent = k && SK[k] ? `${SK[k].n}: ${T.skillText(k)}` : ''; }
     document.querySelectorAll('#tMaster [data-m]').forEach(b => { const [k, v] = b.dataset.m.split(':'), x = (k === 'spell' ? o.magic : o.seals).find(y => y.k === v) || {};
       b.disabled = lock || !x.ok; b.setAttribute('aria-pressed', !!pick.master && (pick.master.spell || pick.master.seal) === v);
       if (k === 'spell') b.querySelector('small').textContent = x.ok ? `mana ${MAGIC[v].mp}` : (x.why || 'You are down'); });
