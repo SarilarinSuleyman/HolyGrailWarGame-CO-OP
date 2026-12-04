@@ -67,7 +67,7 @@
   function kitOf(id) { return KIT.K[id] || { np: ['beam', 'B', 'army'], sk: ['manaBurst', 'instinct', 'battleCont'], mr: 2 }; }
   function params(h) { const s = h.s.map(x => (x === '?' ? 'B' : x)); return { str: RV(s[0]), agi: RV(s[1]), end: RV(s[2]), mana: RV(s[3]), luck: RV(s[4]) }; }
   function create(setup) {
-    const st = { v: 1, t: 0, tick: 0, rs: (setup.seed | 0) || 1, day: !!setup.day, windowSec: setup.windowSec || WINDOW, limit: setup.timeLimit || 240,
+    const st = { v: 1, n: 0, t: 0, tick: 0, rs: (setup.seed | 0) || 1, day: !!setup.day, windowSec: setup.windowSec || WINDOW, limit: setup.timeLimit || 240, noEscape: !!setup.noEscape,
       sides: [], units: [], inbox: [], win: null, over: null, ev: [], log: [], seq: 0, field: [] };
     const n = setup.sides.length;
     setup.sides.forEach((sd, i) => {
@@ -79,7 +79,7 @@
         range: RANGE[m.range] ? m.range : 'mid', seals: m.seals == null ? 3 : clamp(m.seals, 0, 3), magic: (m.magic || ['reinforce', 'heal', 'gandr']).filter(k => MAGIC[k]),
         cds: {}, shield: 0, alive: true, x: home - dir * 18, buffs: [],
         P: { str: 1, agi: 2, end: 1, mana: 1 + circ / 25, luck: 3 }, pa: [], mr: 0, traits: [], stance: 'normal', dmgTaken: 0, reach: 3, ranged: true };
-      mu.hp = mu.hpMax; mu.mp = mu.mpMax;
+      mu.hp = m.hpPct != null ? clamp(Math.round(mu.hpMax * m.hpPct / 100), 1, mu.hpMax) : mu.hpMax; mu.mp = mu.mpMax;
       st.units.push(mu);
       (sd.servants || []).forEach((sv, k) => {
         const h = heroOf(sv.hero), kit = kitOf(sv.hero), c = CLS[h.cls] || CLS.sword, P = params(h);
@@ -89,7 +89,7 @@
           hpMax: Math.round(250 + P.end * 50), sm: sv.sm == null ? 80 : clamp(sv.sm, 0, 100), trust: sv.trust == null ? 50 : clamp(sv.trust, 0, 100), compat: sv.compat == null ? 50 : clamp(sv.compat, 0, 100),
           x: home + dir * (k * 4), dir, alive: true, gone: false, order: { k: 'auto', tgt: null }, act: null, cdAtk: 0.5 + k * 0.3, cds: {}, buffs: [], stance: 'normal',
           dmgTaken: 0, guts: 0, refusedAt: -99, obeyUntil: 0, stealth: 0, critNext: 0, kavacha: kit.pa && kit.pa.includes('kavacha') ? 1 : 0, lives: kit.pa && kit.pa.includes('godHand') ? 1 : 0 };
-        u.hp = sv.hp == null ? u.hpMax : clamp(sv.hp, 1, u.hpMax);
+        u.hp = sv.hpPct != null ? clamp(Math.round(u.hpMax * sv.hpPct / 100), 1, u.hpMax) : sv.hp == null ? u.hpMax : clamp(sv.hp, 1, u.hpMax);
         if (u.pa.includes('presence')) u.stealth = 6;
         st.units.push(u);
       });
@@ -134,6 +134,7 @@
     if (!cmd || st.over) return false;
     const side = sideOf(st, cmd.side), m = side && masterOf(st, side.id); if (!side || side.out) return false;
     if (cmd.k === 'react') { if (!st.win || !st.win.sides.includes(side.id)) return false; if (!['defend', 'dodge', 'counter', 'seal'].includes(cmd.choice)) return false; st.win.choice[side.id] = cmd.choice; emit(st, { e: 'react', side: side.id, choice: cmd.choice }); return true; }
+    if (cmd.k === 'ai') { side.human = !cmd.on; emit(st, { e: 'ai', side: side.id, on: !!cmd.on }); return true; }   // the servant fights on its own judgement (the master left)
     if (st.win) return false;   // the battle is frozen while a reaction window is open
     const instant = ['seal', 'spell', 'range', 'transfer', 'pump'].includes(cmd.k);
     const delay = instant || !m || !m.alive ? 0 : RANGE[m.range].delay;
@@ -177,6 +178,7 @@
     const tg = c.tgt && U(st, c.tgt);
     const kind = c.k === 'order' ? (c.order === 'attack' && tg && tg.type === 'ms' ? 'master' : c.order) : c.k;
     if (c.k === 'order' && !['attack', 'defend', 'close', 'keep', 'retreat', 'auto'].includes(c.order)) return;
+    if (st.noEscape && c.k === 'order' && c.order === 'retreat') { emit(st, { e: 'reply', unit: u.uid, cmd: 'retreat', res: 'noesc', line: Lines.noEscape(u) }); return; }
     if (c.k === 'skill' && (!u.sk.includes(c.skill) || (u.cds[c.skill] || 0) > st.t)) return;
     const o = obeys(st, u, kind);
     emit(st, { e: 'reply', unit: u.uid, cmd: kind, res: o, line: Lines.say(u, kind, o, st) });
@@ -247,7 +249,7 @@
     if (id === 'ward') m.shield = 25 + m.circuits * 0.15;
   }
   function useSeal(st, m, u, id) {
-    if (!m || !m.alive || m.seals <= 0 || !SEALS[id] || !live(u) || u.side !== m.side) return;
+    if (!m || !m.alive || m.seals <= 0 || !SEALS[id] || !live(u) || u.side !== m.side || (st.noEscape && id === 'escape')) return;
     m.seals--;
     let power = 1;
     if (id === 'obey') power = u.cls === 'berserk' ? 1 : 1 - u.mr * 0.07;   // a long, vague order: Magic Resistance pushes back
@@ -501,6 +503,7 @@
   // ---- One tick
   function step(st) {
     st.ev = [];
+    st.n++;   // step calls (lockstep: a command stamped n is pushed on the state after n steps)
     if (st.over) return st.ev;
     if (st.win) { st.win.left = Math.round((st.win.left - TICK) * 10) / 10; if (st.win.left <= 0) closeWindow(st); return st.ev; }
     st.t = Math.round((st.t + TICK) * 10) / 10; st.tick++;
@@ -562,6 +565,7 @@
       noMana() { return 'Not enough mana…'; },
       npCd() { return 'I cannot use it again yet.'; },
       noTarget() { return '…I cannot see the enemy.'; },
+      noEscape() { return 'There is nowhere to run tonight.'; },
     };
   })();
 
@@ -572,5 +576,20 @@
         alive: u.alive, gone: u.gone, act: u.act && { k: u.act.k, t: u.act.t }, order: u.order, stance: u.stance, stealth: u.stealth, seals: u.seals, range: u.range, shield: u.shield,
         buffs: (u.buffs || []).map(b => b.k), cds: u.cds, npCd: u.npCd, np: u.np, sk: u.sk, magic: u.magic, P: u.P, mr: u.mr, pa: u.pa })) };
   }
-  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, create, push, step, view, npCost, eff, Lines, HER, KIT };
+  // The outcome of a battle for the war: per side, the servant's and master's HP as a percentage, mana, seals left and how it ended
+  function summary(st) {
+    const out = { winner: st.over ? st.over.winner : null, t: st.t, timeout: !!(st.over && st.over.timeout), sides: {} };
+    for (const sd of st.sides) {
+      const m = masterOf(st, sd.id), u = servantsOf(st, sd.id)[0];
+      out.sides[sd.id] = { hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0, alive: !!(u && u.alive), gone: !!(u && u.gone),
+        mhp: m ? Math.max(0, Math.round(m.hp / m.hpMax * 100)) : 0, malive: !!(m && m.alive), seals: m ? m.seals : 0 };
+    }
+    return out;
+  }
+  // Lockstep: replay a battle from its setup and stamped commands [[n, cmd], …] up to n steps (the server and every page get the same state)
+  function advance(st, cmds, n) {
+    while (st.n < n && !st.over) { for (const c of cmds) if (c[0] === st.n) push(st, c[1]); step(st); }
+    return st;
+  }
+  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, create, push, step, view, npCost, eff, summary, advance, Lines, HER, KIT };
 });

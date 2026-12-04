@@ -1,13 +1,14 @@
 # Combat C1 — the foundation of the new battle system
 
-The user's design is in [`dev/coop/COMBAT_DESIGN.md`](../coop/COMBAT_DESIGN.md). C1 lays its foundation as a **standalone test
-arena**. The original game and the co-op war do not use it yet: the M4.2 duel stays the battle of the war until the combat is
-wired in (C2+).
+The user's design is in [`dev/coop/COMBAT_DESIGN.md`](../coop/COMBAT_DESIGN.md). C1 laid its foundation as a **standalone test
+arena**. Since C2 the co-op war uses it: the room server runs every battle between players with this core, and the arena page is the
+battle window (`index.html?live=1`, see `dev/coop/README.md` → C2). The single-player game does not use it.
 
 ```powershell
 node dev/combat/serve.js        # http://127.0.0.1:8795/combat/  (static server, no wrangler)
 node dev/combat/core_test.js    # 25 checks: determinism, all 135 kits, orders, reaction window, distance, seals, obedience, mana
 node dev/combat/build_heroes.js # regenerate public/combat/heroes.js after the game's HEROES table changes
+node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server's copy) after any change in public/combat/*.js
 ```
 
 | File | What it is |
@@ -103,10 +104,7 @@ node dev/combat/build_heroes.js # regenerate public/combat/heroes.js after the g
 
 ## Ideas for the next stages
 
-- **C2 — into the co-op war.** Replace the M4.2 placeholder duel with this core.
-  - The room server runs `step` as the authority (one battle instance per meeting, 10 Hz frames).
-  - Clients only `push` commands, so a reaction window freezes only that battle.
-  - The night board and bracket of M4.2 stay as the meeting system.
+- **C2 — into the co-op war. Done:** the room server runs the battle (lockstep, 10 steps a second); pages send commands only.
 - **Life → battle.** Take the master's numbers from the life phase:
   - magic circuits and magecraft branches (`ARTS`);
   - trust and compatibility (`w.trust`);

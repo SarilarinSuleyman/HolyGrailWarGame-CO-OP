@@ -189,24 +189,41 @@ Engine side (`public/index.html`, all behind `S.war.cw`, set only by `Sim.coopWa
 
 ## Live battles between players (M4.2)
 
-Human vs human fights use a small symmetric duel (it will be replaced by the combat redesign, `dev/coop/COMBAT_DESIGN.md`). The room only stores and relays small values on a **night board**; both engines replay the duel from the board with the world's seed, so both get the same result without a referee.
+The room stores and relays small values on a **night board** (intents · duel cards · results). Since C2 the fight itself is a real-time battle that the **room server runs** (see "Real-time battles (C2)" below); the engines only put their cards on the board and read the server's result.
 
 | message | fields | who | effect |
 |---|---|---|---|
 | `war_put` | `day:n`, `slot:s`, `val:v` (string or object, ≤ 2 KB), `as:s` (`''` = my own slot) | everyone | stores `val` under `board[day][slot][player]`. **First write wins**: a second write gets `ack {dup:true, val:<stored>}`. Relayed as `war_put {day, slot, pid, val}` to the others. `war_state` gets `boards {day:{slot:{pid:val}}}` |
 
-Slots: `i` (tonight's intent `{mode:'raid'\|'scout'\|'defend'\|'hide'\|'other'\|'out', target, alive}`), `c:<key>` (a duel card `{hero, cls, P[5], hp, sm, seals, trust, rev}` or `{down:1}`), `m:<key>:<round>` (`'atk'\|'np'\|'seal'\|'flee'`). Slot names `[A-Za-z0-9:._-]{1,40}`, at most 300 slots per night, kept with the last 3 days (`war:b:<day>`).
+Slots: `i` (tonight's intent `{mode:'raid'\|'scout'\|'defend'\|'hide'\|'other'\|'out', target, alive}`), `c:<key>` (a duel card `{hero, hp, sm, seals, trust}` — hp · sm in %, the hero is ignored by the server — or `{down:1}`), `r:<key>` (C2: the battle result, written **only by the server** under the pseudo player `_`; pages get `bad_field`). Slot names `[A-Za-z0-9:._-]{1,40}`, at most 300 slots per night, kept with the last 3 days (`war:b:<day>`).
 
 Filling an absent player's slot (`as` = their player id), so one player cannot hold the others up:
 - `'down'` at once for a player already out of the war (`done`) or out of the room;
-- `'auto'` only when the writer's own value in the same slot has waited longer than the decision time + 8 s. An `'auto'` card is built by every engine from the roster alone and its moves are picked by the duel AI.
+- `'auto'` only when the writer's own value in the same slot has waited longer than the decision time + 8 s. An `'auto'` card means the absent master's servant fights on its own (60% HP, 50 mana, 1 seal).
 
 Flow:
 1. **Intents.** Every engine still in the war puts its intent when its night reaches the NPC night. The host waits until every player still on the clock has one (`coopGate('intents')`).
 2. **Pairing (host).** Raids on other masters first (a hiding target slips away 40% of the time, a defender gets the first-round bonus), then two scouts meet 35% of the time; one duel per master per night. The duels go into tonight's world: `world.pvp [{key:'<day>.<k>', d, a, b, seed, kind:'raid'\|'meet', atk, def}]`.
 3. **The first world of a night wins** (`war_world` for a key that exists gets `ack {dup:true, world:<stored>}` and is not relayed), so a host page that replays the night gets the duels everybody already has.
-4. **Duel.** Each side puts its card, then one move per round (at most 5). Both engines replay the rounds from the board. KO = the loser's servant falls (the usual servant-loss path); retreat or 5 rounds without a KO = both live on. That night has no NPC raid or war event for the two masters.
-5. **Final night.** Every master of the roster is in one bracket, in an order every engine computes alike from the roster and the day (no host needed). A master without a servant shows a `down` card; on the final night there is no retreat and 5 rounds end on the higher health. The last master standing meets the last NPC pair.
+4. **Duel.** Each side puts its card; the server runs the battle (C2) and puts the result in `r:<key>`. A servant that fell = the usual servant-loss path; a servant that retreated or a time-out = both live on. That night has no NPC raid or war event for the two masters.
+5. **Final night.** Every master of the roster is in one bracket, in an order every engine computes alike from the roster and the day (no host needed). A master without a servant shows a `down` card; on the final night there is no retreat (`noEscape`) and a time-out goes to the side with more HP. The last master standing meets the last NPC pair.
+
+## Real-time battles (C2)
+
+When both cards of `c:<key>` are on the board and neither is `{down:1}`, the room server starts a battle with the combat core
+(`src/coop/combat.gen.js`, generated from `public/combat/` by `node dev/combat/build_server.js`). The server is the authority; the pages
+run the same core in **lockstep** to show it.
+
+| message | fields | who | effect |
+|---|---|---|---|
+| `bt_start` (server) | `key`, `day`, `a`, `b` (player ids, sorted → sides `'a'` · `'b'`), `setup` (core setup: seed, `noEscape` for final-night keys `F…`, sides with the roster's heroes and the cards' HP · mana · seals · trust), `t0`, `ms`, `now` | everyone | a battle begins; step *n* of the core happens at `t0 + n·ms` on the server clock (`ms` = 100, divided by `env.COOP_BT_FAST` in tests; `t0` = now + 3 s) |
+| `bt_cmd` (client) | `key:s`, `cmd:o` (`k` ∈ order · skill · np · seal · spell · range · transfer · pump · react; string fields unit · tgt · order · skill · seal · spell · range · mode · choice, ≤ 32 chars) | the two masters of that battle | the server sets `cmd.side` from the sender, stamps it `n` = server step + 2 (never earlier than the last stamp), stores it, acks `{n}` and relays it |
+| `bt_cmd` (server) | `key`, `n`, `cmd`, `now` | everyone | a page pushes `cmd` on its core after exactly `n` steps (a page that already passed step `n` replays the battle from the start) |
+| `bt_end` (server) | `key`, `res {win: pid\|null, t, timeout, none?, sides: {pid: {hp, sm, alive, gone, mhp, malive, seals}}}` | everyone | the battle is over; the same `res` is put on the board as `r:<key>` (`war_put` with `pid:'_'`) |
+
+- An `'auto'` card makes that side AI-controlled (`human:false`). An absent human side still fights: the servant follows its last order and picks its own reactions.
+- The server keeps each battle in `war:bt:<key>` (`{day, key, a, b, setup, t0, ms, cmds:[[n, cmd]], end}`, at most 800 commands) and its core state only in memory; after a restart it is rebuilt by replay. An alarm every second while battles run checks for the end. `war_state` carries `bts` (with `now`), pruned with the old days.
+- A hero the core does not know: no fight, `res.none = 1` at once.
 
 ## Later (not implemented)
 

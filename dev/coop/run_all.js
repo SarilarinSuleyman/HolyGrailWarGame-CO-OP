@@ -42,7 +42,10 @@ function suite(file, fx) {
     ['co-op M3 engine (life phase)', () => node('m3/engine.js', [file, QUICK ? '24' : '60'])],
     ['co-op M3 life-core (dry run, class races)', () => node('m3/life.js', [file, QUICK ? '12' : '30'])],
     ['co-op M4.1 shared war (engines on one room clock)', () => node('m4/war.js', [file, QUICK ? '6' : '10', '3'])],
-    ['co-op M4.2 live battles (duels on the night board, final bracket)', () => node('m4/pvp.js', [file, QUICK ? '4' : '8', '4'])],
+    ['co-op M4.2 · C2 live battles (server battles on the night board, final bracket)', () => node('m4/pvp.js', [file, QUICK ? '4' : '8', '4'])],
+    ['combat core (dev/combat/core_test.js)', () => node('dev/combat/core_test.js', [])],
+    ['combat server bundle up to date (src/coop/combat.gen.js)', () => node('dev/combat/build_server.js', ['--check'])],
+    ['co-op C2 battle server (lockstep · results · restart)', () => node('m4/battle.js', [])],
     ...(QUICK ? [] : [
       ['dev/sim.js smoke (30 lives)', () => simSmoke(file, 30)],
       ['dev/sim.js smoke beast (15)', () => simSmoke(file, 15, { crisis: 'beast3R' })],
@@ -83,8 +86,8 @@ const MUTANTS = [
   ['co-op host ignores reports', 'if(cwHost()) for(const r of (H.coopReports', 'if(false) for(const r of (H.coopReports', ['m4war']],
   ['co-op death leaves no final report', 'if(S.coop&&S.war&&S.war.cw) cwReport();', '', ['m4war']],
   // co-op M4.2
-  ['co-op duel rolls on the engine RNG', 'const rnd=mulberry((seed^Math.imul(s.r,0x9E3779B1))|0), M={}', 'const rnd=R, M={}', ['m4pvp']],
-  ['co-op duel loser keeps the servant', 'myHeroDown({hero:oc.hero', '(x=>x)({hero:oc.hero', ['m4pvp']],
+  ['co-op battle result never read (C2)', 'const r=pvpRes(v); if(r){ pvpEnd(v,r,c); return; }', '', ['m4pvp']],
+  ['co-op battle loser keeps the servant (C2)', 'myHeroDown({hero:x?x.hero', '(x=>x)({hero:x?x.hero', ['m4pvp']],
   ['co-op final bracket skipped', 'if(br&&w.heroAlive&&!S.dead){ w.queue.push(()=>pvpBracket(1)); return; }', '', ['m4pvp']],
   ['co-op master in two duels a night', "if(x.mode!=='raid'||used.has(a)||!y||used.has(t)||t===a) continue;", "if(x.mode!=='raid'||!y||t===a) continue;", ['m4pvp']],
 ];

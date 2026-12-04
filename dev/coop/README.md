@@ -176,7 +176,26 @@ Tests:
 | `node dev/coop/m21/run_real.js` | R17 now plays raids, duels and the final bracket with 7 engines on wrangler dev |
 | `node dev/coop/run_all.js --selftest` | + 4 duel mutants (engine RNG in the duel · loser keeps the servant · bracket skipped · two duels a night) |
 
-Known limits: a duel resumes from the night's start after a page reload (the board keeps every move already made, so the replay reaches the same point); if both masters of another final-bracket duel are disconnected (not out of the war), the bracket waits for them.
+Known limits (M4.2): a duel resumes from the night's start after a page reload (the board keeps every move already made, so the replay reaches the same point); if both masters of another final-bracket duel are disconnected (not out of the war), the bracket waits for them.
+
+## C2 — the real-time battle in the co-op war (`coop/c2-live-combat`)
+The M4.2 round duel is gone: when both duel cards are on the board, the **room server runs the battle** with the combat core
+(`public/combat/core.js`, bundled into `src/coop/combat.gen.js` by `node dev/combat/build_server.js`). Both pages show it in the battle
+window (the arena page in a frame, `combat/index.html?live=1`) in lockstep with the server, and orders go to the server as `bt_cmd`.
+Protocol: `src/coop/PROTOCOL.md` → "Real-time battles (C2)".
+
+- **Engine**: `pvpCard` · `pvpStep` waits `{k:'combat'}` until `r:<key>` is on the board · `pvpEnd` applies the result (HP · mana · seals; a fallen servant → the usual servant-loss path). The round duel code (`pvpSim` · `pvpAsk` · moves) is removed.
+- **Server**: `btStart` (from `warPut`) · `btCmd` (stamping) · `btTick` (alarm, every second while battles run) · `btResult` · battles in `war_state`.
+- **Lobby client**: `state.war.bts`, `btCmd(key, cmd)`. **Bridge**: opens and feeds the battle window. **Arena**: `CombatArena.live(rec, opts)` · `feed(rec)`.
+
+Tests:
+
+| command | what |
+|---|---|
+| `node dev/coop/m4/battle.js` (`--selftest`) | 5 tests (7 mutants): start rules (roster heroes · down cards · auto sides · final night) · command stamping and who may command · lockstep (a page replay = the server result) · restart mid-battle |
+| `node dev/coop/m4/pvp.js` | the fake room now runs each battle with the core |
+| `node dev/coop/m21/run_real.js` | R17 on wrangler dev with `COOP_BT_FAST=50`: 7 engines, server battles with random orders, every stored battle replays to the server's result |
+| `node dev/combat/build_server.js --check` | the server bundle is up to date (also in `run_all.js`) |
 
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).

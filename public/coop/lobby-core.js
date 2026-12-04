@@ -1,6 +1,8 @@
 // co-op M2.1 lobby client — the part without a screen (shared by browser · Node). M3: life-phase requests (start · progress · class claim · READY · kick).
 // M4.1: the shared war — state.war { day, cfg, roster, worlds, reports (host only), done } and its requests.
 // M4.2: state.war.boards { night: { slot: { playerId: value } } } — intents · duel cards · duel moves (warPut).
+// C2: state.war.bts { key: { day, key, a, b, setup, t0, ms, cmds: [[n, cmd]], end, off } } — the real-time battles the server runs;
+// off = the server clock minus this page's clock (from each message's 'now'), so the page steps its own core in time with the server.
 // Talks to the server (src/coop/room.js, protocol src/coop/PROTOCOL.md v1) and builds state. Drawing is in lobby.js.
 // The client asserts nothing: who I am (playerId · seat · host) comes only from the server's welcome, and the room view only from the server's room snapshot.
 (function (root, factory) {
@@ -61,10 +63,11 @@
     const emit = () => { for (const f of listeners) try { f(st); } catch (e) {} };
     const note = (kind, code) => { st.notice = code ? { kind, code, at: now() } : null; };
     const nameOf = (room, pid) => { const p = room && room.players.find(x => x.playerId === pid); return p ? p.name : null; };
-    const W = () => st.war || (st.war = { day: 0, cfg: null, roster: null, worlds: {}, reports: {}, done: [], boards: {} });
+    const W = () => st.war || (st.war = { day: 0, cfg: null, roster: null, worlds: {}, reports: {}, done: [], boards: {}, bts: {} });
+    const btIn = (b, at) => { const w = W(), o = w.bts[b.key] || {}; w.bts[b.key] = { ...o, ...b, cmds: (b.cmds || o.cmds || []).slice(), off: at - now() }; };
     const bset = (n, slot, pid, val) => { const b = W().boards, B = b[n] || (b[n] = {}), S = B[slot] || (B[slot] = {}); S[pid] = val; };
     // Keep only the last few nights in memory (the engine reads the night it is on)
-    const trim = () => { const w = st.war, keep = w.day - 4; for (const k of Object.keys(w.worlds)) if (+k.replace('F', '') < keep) delete w.worlds[k]; for (const k of Object.keys(w.reports)) if (+k < keep) delete w.reports[k]; for (const k of Object.keys(w.boards)) if (+k < keep) delete w.boards[k]; };
+    const trim = () => { const w = st.war, keep = w.day - 4; for (const k of Object.keys(w.worlds)) if (+k.replace('F', '') < keep) delete w.worlds[k]; for (const k of Object.keys(w.reports)) if (+k < keep) delete w.reports[k]; for (const k of Object.keys(w.boards)) if (+k < keep) delete w.boards[k]; for (const [k, b] of Object.entries(w.bts || {})) if (b.day < keep) delete w.bts[k]; };
 
     async function post(path, body) {
       let r;
@@ -145,12 +148,16 @@
           break;
         // ---- M4.1 shared war
         case 'war_started': { const w = W(); w.day = m.day; w.cfg = m.cfg; w.roster = m.roster; w.done = []; break; }
-        case 'war_state': { const w = W(); w.day = Math.max(w.day, m.day); w.cfg = m.cfg; w.roster = m.roster; w.done = (m.done || []).slice(); Object.assign(w.worlds, m.worlds || {}); Object.assign(w.reports, m.reports || {}); for (const [n, B] of Object.entries(m.boards || {})) for (const [slot, S] of Object.entries(B || {})) for (const [pid, val] of Object.entries(S || {})) bset(n, slot, pid, val); trim(); break; }
+        case 'war_state': { const w = W(); w.day = Math.max(w.day, m.day); w.cfg = m.cfg; w.roster = m.roster; w.done = (m.done || []).slice(); Object.assign(w.worlds, m.worlds || {}); Object.assign(w.reports, m.reports || {}); for (const [n, B] of Object.entries(m.boards || {})) for (const [slot, S] of Object.entries(B || {})) for (const [pid, val] of Object.entries(S || {})) bset(n, slot, pid, val); for (const b of Object.values(m.bts || {})) btIn(b, b.now); trim(); break; }
         case 'war_day': { const w = W(); w.day = Math.max(w.day, m.day); if (m.reports) Object.assign(w.reports, m.reports); trim(); break; }
         case 'war_world': W().worlds[m.key] = m.world; break;
         case 'war_cfg': W().cfg = m.cfg; break;
         case 'war_out': { const w = W(); if (!w.done.includes(m.playerId)) w.done.push(m.playerId); break; }
         case 'war_put': bset(m.day, m.slot, m.playerId === undefined ? m.pid : m.playerId, m.val); break; // M4.2
+        // ---- C2 real-time battles (the server is the authority; pages replay the same commands at the same steps)
+        case 'bt_start': { const { t, v, seq, room, now: at, ...b } = m; btIn({ ...b, cmds: [], end: null }, at); break; }
+        case 'bt_cmd': { const b = W().bts[m.key]; if (b && !b.cmds.some(c => c[0] === m.n && JSON.stringify(c[1]) === JSON.stringify(m.cmd))) { b.cmds.push([m.n, m.cmd]); b.off = m.now - now(); } break; }
+        case 'bt_end': { const b = W().bts[m.key]; if (b) b.end = m.res; break; }
         case 'room_closed':
           end('room_closed:' + (m.reason || ''));
           break;
@@ -229,6 +236,7 @@
         return { ok: m.t === 'ack', code: m.code, val: m.val };
       },
       warCfg: (speed, timer) => !!send('war_cfg', { speed, timer }),
+      btCmd: (key, cmd) => !!send('bt_cmd', { key, cmd }), // C2: a command for my side (the side is set by the server)
       warSync: () => !!send('war_sync'),
       me() { const r = st.room, y = st.you; return r && y ? r.players.find(p => p.playerId === y.playerId) || null : null; },
       retry() { if (st.phase === 'lost' || st.phase === 'replaced') { st.tries = 0; open(); } },

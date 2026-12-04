@@ -67,17 +67,26 @@
 
   // ---------------- battle ----------------
   let st = null, raf = 0, acc = 0, last = 0, paused = false, speed = 1, tgtMode = 'sv', seenLog = 0, endShown = false;
-  const ME = 'a', FOE = 'b';
+  // ME · FOE: the sides on this page (a test battle: always a · b; a live co-op battle: the side the server gave this player)
+  let ME = 'a', FOE = 'b', MY0 = 'a:0', FO0 = 'b:0', MYM = 'a:m', FOM = 'b:m', LIVE = null;
+  const setSide = me => { ME = me; FOE = me === 'a' ? 'b' : 'a'; MY0 = ME + ':0'; FO0 = FOE + ':0'; MYM = ME + ':m'; FOM = FOE + ':m'; };
   const U = uid => st.units.find(u => u.uid === uid);
-  const nm = uid => { const u = uid && U(uid); return u ? (u.type === 'ms' ? (u.side === ME ? 'You' : 'The enemy master') : u.name) : '?'; };
-  const msName = side => side === ME ? 'You' : 'Enemy master';
+  const foeMs = () => (LIVE && LIVE.foeName) || 'Enemy master';
+  const nm = uid => { const u = uid && U(uid); return u ? (u.type === 'ms' ? (u.side === ME ? 'You' : u.side === FOE && LIVE ? foeMs() : 'The enemy master') : u.name) : '?'; };
+  const msName = side => side === ME ? 'You' : foeMs();
   function start() {
+    LIVE = null; setSide('a');
     const seed = parseInt(($('seed').value || '').trim(), 10) || (Date.now() % 2147483647);
     st = C.create({ seed, day: S.day, windowSec: S.win, sides: [
       { id: ME, human: true, master: { name: 'You', circuits: S.circ, magic: S.magic, range: S.range }, servants: [{ hero: S.a, trust: S.trust, compat: 55 }] },
       { id: FOE, human: false, master: { name: 'Enemy master', circuits: 50, magic: ['reinforce', 'heal', 'gandr'], range: 'mid' }, servants: [{ hero: S.b, trust: 60, compat: 55 }] },
     ] });
     st.seedShown = seed;
+    open1(`Seed ${seed} · ${S.day ? 'day' : 'night'} · reaction window ${S.win} s`);
+    last = performance.now(); acc = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+  }
+  // Puts the battle in st on the screen (lane tokens · command panel · log)
+  function open1(note) {
     $('setup').classList.add('hidden'); $('battle').classList.remove('hidden'); $('end').classList.add('hidden'); $('win').classList.add('hidden');
     $('log').innerHTML = ''; seenLog = 0; endShown = false; paused = false; speed = 1; tgtMode = 'sv';
     $('pause').textContent = 'Pause'; $('pause').setAttribute('aria-pressed', false); $('spd').textContent = '×1';
@@ -85,25 +94,55 @@
     $('lane').querySelectorAll('.tok,.fx,.banner').forEach(x => x.remove());
     for (const u of st.units) { const d = document.createElement('div'); d.className = 'tok ' + u.type + (u.side === FOE ? ' foe' : ''); d.id = 'tok-' + u.uid.replace(':', '_');
       d.innerHTML = u.type === 'sv' ? portrait(u.hero, u.side === FOE ? 'foe' : '') : `<b></b><small>${msName(u.side)}</small>`; $('lane').appendChild(d); }
-    line(`<span class="dim">Seed ${seed} · ${S.day ? 'day' : 'night'} · reaction window ${S.win} s</span>`);
-    line(`<span class="np">${esc(U('a:0').name)} and ${esc(U('b:0').name)} — the fight for the Grail begins.</span>`);
+    $('lane').classList.toggle('mine-right', ME === 'b');
+    $('pause').classList.toggle('hidden', !!LIVE); $('spd').classList.toggle('hidden', !!LIVE); $('back').classList.toggle('hidden', !!LIVE);
+    if (note) line(`<span class="dim">${esc(note)}</span>`);
+    line(`<span class="np">${esc(U(MY0).name)} and ${esc(U(FO0).name)} — the fight for the Grail begins.</span>`);
     buildCmd(); draw();
-    last = performance.now(); acc = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
-  function stop() { cancelAnimationFrame(raf); raf = 0; }
+  // ---- Live co-op battle (C2): the room server is the authority. This page replays the same setup and the commands the server stamped
+  // (step n at t0 + n·ms on the server clock), so it shows exactly what the server computes. Orders go to the server, never into st directly.
+  // opts: { side: 'a'|'b', foeName, send(cmd), close() } · rec: { setup, t0, ms, cmds: [[n, cmd]], off (server clock − this clock), end }
+  function live(rec, opts) {
+    stop(); LIVE = { rec, ...opts }; setSide(opts.side);
+    st = C.create(rec.setup);
+    open1(rec.setup.noEscape ? 'The final night — there is no retreat.' : 'A live battle: the other master is giving orders right now too.');
+    last = performance.now(); raf = requestAnimationFrame(loop);
+    liveIv = setInterval(() => { if (LIVE && st && !st.over) { const n = liveN(); if (n > st.n) { playTo(n, n - st.n > 30); draw(); } } }, 100); // also when the tab gets no frames
+  }
+  // New commands (or the result) from the server. A command stamped for a step this page already ran: replay from the start
+  function feed(rec) {
+    if (!LIVE) return; LIVE.rec = rec;
+    if (rec.cmds.some(c => c[0] < st.n && !(st.pushed || {})[c[0] + JSON.stringify(c[1])])) {
+      const n = st.n; st = C.create(rec.setup); playTo(n, true); $('log').innerHTML = ''; seenLog = 0;
+    }
+  }
+  const liveN = () => Math.floor((Date.now() + (LIVE.rec.off || 0) - LIVE.rec.t0) / LIVE.rec.ms);
+  function playTo(n, quiet) {
+    const cmds = LIVE.rec.cmds, P = st.pushed || (st.pushed = {});
+    for (let g = 0; st.n < n && !st.over && g < 5000; g++) {
+      for (const c of cmds) if (c[0] === st.n) { P[c[0] + JSON.stringify(c[1])] = 1; C.push(st, c[1]); }
+      C.step(st); if (!quiet) for (const e of st.ev) fx(e);
+    }
+  }
+  let liveIv = 0;
+  function stop() { cancelAnimationFrame(raf); raf = 0; clearInterval(liveIv); liveIv = 0; }
   function loop(now) {
     const dt = Math.min(0.25, (now - last) / 1000); last = now;
-    if (!paused && st && !st.over) { acc += dt * speed; while (acc >= C.TICK) { acc -= C.TICK; C.step(st); for (const e of st.ev) fx(e); if (st.over) break; } }
+    if (LIVE && st && !st.over) { const n = liveN(); playTo(n, n - st.n > 30); }
+    else if (!paused && st && !st.over) { acc += dt * speed; while (acc >= C.TICK) { acc -= C.TICK; C.step(st); for (const e of st.ev) fx(e); if (st.over) break; } }
     draw();
     raf = requestAnimationFrame(loop);
   }
   $('pause').onclick = () => { paused = !paused; $('pause').setAttribute('aria-pressed', paused); $('pause').textContent = paused ? 'Resume' : 'Pause'; };
   $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('spd').textContent = '×' + speed; $('spd').setAttribute('aria-pressed', speed !== 1); };
-  const send = cmd => { if (!st || st.over) return; const ok = C.push(st, { side: ME, ...cmd }); if (!ok && st.win) toast('No orders while a reaction window is open'); draw(); };
+  const send = cmd => { if (!st || st.over) return;
+    if (LIVE) { if (st.win && cmd.k !== 'react') { toast('No orders while a reaction window is open'); return; } LIVE.send(cmd); return; }
+    const ok = C.push(st, { side: ME, ...cmd }); if (!ok && st.win) toast('No orders while a reaction window is open'); draw(); };
 
   // command panel (built once per battle; draw() updates labels and disabled state)
   function buildCmd() {
-    const sv = U('a:0'), m = U('a:m');
+    const sv = U(MY0), m = U(MYM);
     const k = C.KIT.K[sv.hero] || {}, np = k.np || [];
     $('cmd').innerHTML = `
       <div class="grp"><h3>TARGET</h3><div class="bts" id="tgt">
@@ -118,17 +157,17 @@
       <div class="grp"><h3>COMMAND SEALS <span class="seals" id="sealsNow"></span></h3><div class="bts" id="sealBts">${Object.entries(C.SEALS).map(([k2, s]) => `<button class="btn seal" data-c="${k2}" title="${esc(s.info)}">${esc(s.n)}</button>`).join('')}</div></div>
       <div class="hint" id="cmdHint"></div>`;
     $('tgt').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tgtMode = b.dataset.t; draw(); } };
-    $('orders').onclick = e => { const b = e.target.closest('[data-o]'); if (b) send({ k: 'order', unit: 'a:0', order: b.dataset.o, tgt: b.dataset.o === 'attack' || b.dataset.o === 'close' ? tgtUid() : null }); };
-    $('skills').onclick = e => { const b = e.target.closest('[data-s]'); if (b) send({ k: 'skill', unit: 'a:0', skill: b.dataset.s, tgt: tgtUid() }); };
-    $('npBtn').onclick = () => send({ k: 'np', unit: 'a:0', tgt: tgtUid() });
+    $('orders').onclick = e => { const b = e.target.closest('[data-o]'); if (b) send({ k: 'order', unit: MY0, order: b.dataset.o, tgt: b.dataset.o === 'attack' || b.dataset.o === 'close' ? tgtUid() : null }); };
+    $('skills').onclick = e => { const b = e.target.closest('[data-s]'); if (b) send({ k: 'skill', unit: MY0, skill: b.dataset.s, tgt: tgtUid() }); };
+    $('npBtn').onclick = () => send({ k: 'np', unit: MY0, tgt: tgtUid() });
     $('ranges').onclick = e => { const b = e.target.closest('[data-r]'); if (b) send({ k: 'range', range: b.dataset.r }); };
     $('transfer').onclick = e => { const b = e.target.closest('[data-m]'); if (b) send({ k: 'transfer', mode: b.dataset.m }); };
     $('pump').onclick = () => send({ k: 'pump' });
     $('spells').onclick = e => { const b = e.target.closest('[data-sp]'); if (b) { const sp = C.MAGIC[b.dataset.sp]; send({ k: 'spell', spell: b.dataset.sp, tgt: sp.tg === 'enemy' ? tgtUid() : null }); } };
     $('sealBts').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; const s = C.SEALS[b.dataset.c];
-      if (!confirm(`Use one Command Seal — 「${s.n}」\n${s.info}\n\nCommand Seals never come back.`)) return; send({ k: 'seal', unit: 'a:0', seal: b.dataset.c }); };
+      if (!confirm(`Use one Command Seal — 「${s.n}」\n${s.info}\n\nCommand Seals never come back.`)) return; send({ k: 'seal', unit: MY0, seal: b.dataset.c }); };
   }
-  const tgtUid = () => tgtMode === 'ms' ? 'b:m' : 'b:0';
+  const tgtUid = () => tgtMode === 'ms' ? FOM : FO0;
 
   // ---------------- drawing ----------------
   function bar(cls, v, max, label) { const p = max > 0 ? Math.max(0, Math.min(100, v / max * 100)) : 0; return `<div class="bar ${cls}"><b style="width:${p}%"></b><span>${label}</span></div>`; }
@@ -153,9 +192,10 @@
   function setHTML(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
   function draw() {
     if (!st) return;
-    const a = U('a:0'), b = U('b:0'), am = U('a:m'), bm = U('b:m');
+    const a = U(MY0), b = U(FO0), am = U(MYM), bm = U(FOM);
     $('clock').textContent = sec(st.t);
-    $('state').textContent = st.win ? '— time has stopped' : paused ? '— paused' : st.over ? '— battle over' : '';
+    const wait = LIVE && !st.over && st.n === 0 ? liveN() : 0;
+    $('state').textContent = wait < 0 ? `— starting in ${Math.ceil(-wait * LIVE.rec.ms / 1000)} s` : st.win ? '— time has stopped' : paused ? '— paused' : st.over ? '— battle over' : '';
     setHTML($('uA'), unitCard(a, am)); setHTML($('uB'), unitCard(b, bm));
     // lane tokens
     for (const u of st.units) { const d = $('tok-' + u.uid.replace(':', '_')); if (!d) continue;
@@ -171,12 +211,12 @@
     npB.disabled = busy || npLeft > 0 || a.sm < cost || !!a.act && a.act.k === 'np'; npB.classList.toggle('ready', !npB.disabled); npB.querySelector('.cd').style.width = npLeft > 0 ? (npLeft / 18 * 100) + '%' : '0';
     document.querySelectorAll('#ranges [data-r]').forEach(x => { x.setAttribute('aria-pressed', am.range === x.dataset.r); x.disabled = !am.alive || !!st.over; });
     $('rangeHint').textContent = am.alive ? rangeInfo(am.range) : 'You are down — the servant holds on with the mana it has left';
-    document.querySelectorAll('#transfer [data-m]').forEach(x => { x.setAttribute('aria-pressed', st.sides[0].transfer === x.dataset.m); x.disabled = !am.alive || !!st.over; });
+    document.querySelectorAll('#transfer [data-m]').forEach(x => { x.setAttribute('aria-pressed', st.sides.find(x => x.id === ME).transfer === x.dataset.m); x.disabled = !am.alive || !!st.over; });
     $('pump').disabled = !am.alive || am.mp < 20 || !!st.over || busy;
     document.querySelectorAll('#spells [data-sp]').forEach(x => { const sp = C.MAGIC[x.dataset.sp], left = (am.cds[x.dataset.sp] || 0) - st.t; x.disabled = busy || !am.alive || left > 0 || am.mp < sp.mp; x.querySelector('.cd').style.width = left > 0 ? (left / sp.cd * 100) + '%' : '0'; });
     $('sealsNow').innerHTML = [0, 1, 2].map(i => `<i class="${i < am.seals ? '' : 'used'}"></i>`).join('');
     document.querySelectorAll('#sealBts [data-c]').forEach(x => { x.disabled = busy || !am.alive || am.seals <= 0; });
-    $('ordNow').textContent = '— now: ' + (ORDERS.find(o => o[0] === a.order.k) || ['', 'Auto'])[1] + (a.order.tgt === 'b:m' ? ' (enemy master)' : '');
+    $('ordNow').textContent = '— now: ' + (ORDERS.find(o => o[0] === a.order.k) || ['', 'Auto'])[1] + (a.order.tgt === FOM ? ' (enemy master)' : '');
     // log (new entries only)
     for (; seenLog < st.seq && st.log.length; ) { const next = st.log.filter(e => e.i > seenLog); for (const e of next) logEv(e); seenLog = st.seq; }
     drawWin(); drawEnd();
@@ -187,15 +227,15 @@
   function drawWin() {
     const w = st.win, box = $('win');
     if (!w || !w.sides.includes(ME)) { box.classList.add('hidden'); winId = 0; return; }
-    const by = U(w.by), m = U('a:m'), mine = w.choice[ME];
+    const by = U(w.by), m = U(MYM), mine = w.choice[ME];
     if (winId !== w.id) {
       winId = w.id; box.classList.remove('hidden');
       box.innerHTML = `<div class="box"><div class="dg">DANGER — NOBLE PHANTASM</div><div class="nm" id="winName">「${esc(w.n)}」</div>
-        <div class="ds">${esc(by.name)} is about to release its true name · ${npKindName(w.kind)}${w.targets.includes('a:m') ? ' · <b style="color:var(--seal)">aimed at you</b>' : ''}</div>
+        <div class="ds">${esc(by.name)} is about to release its true name · ${npKindName(w.kind)}${w.targets.includes(MYM) ? ' · <b style="color:var(--seal)">aimed at you</b>' : ''}</div>
         <div class="cnt" id="winCnt"></div><div class="tbar"><b id="winBar"></b></div>
         <div class="ch" id="winCh">${REACT.map(([k, n, t]) => `<button class="btn" data-r="${k}">${n}<small>${t}</small></button>`).join('')}</div>
         <div class="note" id="winNote">The window never closes early. If you do not choose, the servant decides for itself.</div></div>`;
-      $('winCh').onclick = e => { const b = e.target.closest('[data-r]'); if (b && !st.win.choice[ME]) { C.push(st, { side: ME, k: 'react', choice: b.dataset.r }); draw(); } };
+      $('winCh').onclick = e => { const b = e.target.closest('[data-r]'); if (b && !st.win.choice[ME] && !(LIVE && LIVE.reacted === w.id)) { if (LIVE) LIVE.reacted = w.id; send({ k: 'react', choice: b.dataset.r }); draw(); } };
       const first = $('winCh').querySelector('button'); if (first) first.focus();
     }
     $('winCnt').textContent = sec(w.left); $('winBar').style.width = (w.left / w.total * 100) + '%';
@@ -206,6 +246,14 @@
     if (!st.over || endShown) return; endShown = true;
     const won = st.over.winner === ME, draw0 = !st.over.winner;
     const box = $('end'); box.classList.remove('hidden');
+    if (LIVE) {
+      box.innerHTML = `<div class="box"><h2>${draw0 ? 'No winner' : won ? 'Victory' : 'Defeat'}</h2>
+        <p class="sub">${st.over.timeout ? 'Time ran out. ' : ''}${sec(st.t)}</p>
+        <div class="row" style="justify-content:center"><button class="btn" id="liveClose">Back to the night</button><button class="btn" id="stay">View the field</button></div></div>`;
+      $('liveClose').onclick = () => { stop(); LIVE.close && LIVE.close(); };
+      $('stay').onclick = () => box.classList.add('hidden');
+      return;
+    }
     box.innerHTML = `<div class="box"><h2>${draw0 ? 'No winner' : won ? 'Victory' : 'Defeat'}</h2>
       <p class="sub">${st.over.timeout ? 'Time ran out. ' : ''}${sec(st.t)} · seed ${st.seedShown}</p>
       <div class="row" style="justify-content:center"><button class="btn" id="again">Same matchup again</button><button class="btn" id="toSetup">Back to setup</button><button class="btn" id="stay">View the field</button></div></div>`;
@@ -233,11 +281,11 @@
   const CMDN = { attack: 'Attack', close: 'Close in', keep: 'Keep distance', defend: 'Defend', retreat: 'Retreat', auto: 'Auto', skill: 'Skill', np: 'Noble Phantasm', master: 'Strike the master' };
   function logEv(e) {
     const t = e.t, N = esc(nm(e.unit)), T = esc(nm(e.tgt || e.for || e.by)), NB = esc(nm(e.by)), NT = esc(nm(e.tgt));
-    const yours = uid => uid === 'a:m' ? 'your' : esc(nm(uid)) + '\'s';
+    const yours = uid => uid === MYM ? 'your' : esc(nm(uid)) + '\'s';
     switch (e.e) {
       case 'reply': line(`${N} <span class="dim">[${CMDN[e.cmd] || e.cmd}]</span> <q>${esc(e.line)}</q>${RES[e.res] || ''}`, 'say' + (e.res === 'no' || e.res === 'mana' ? ' no' : ''), t); break;
       case 'skill': line(`${N} uses 「${esc(e.n)}」${e.tgt ? ' → ' + T : ''}`, 'dim', t); break;
-      case 'spell': line(`${e.unit === 'a:m' ? 'Your' : 'The enemy master\'s'} ${esc(e.n)}${e.tgt && e.tgt !== e.unit ? ' → ' + T : ''} — ${e.ok ? '<span class="good">success</span>' : '<span class="bad">failed</span>'}`, '', t); break;
+      case 'spell': line(`${e.unit === MYM ? 'Your' : 'The enemy master\'s'} ${esc(e.n)}${e.tgt && e.tgt !== e.unit ? ' → ' + T : ''} — ${e.ok ? '<span class="good">success</span>' : '<span class="bad">failed</span>'}`, '', t); break;
       case 'seal': line(`<span class="np">Command Seal 「${esc(e.n)}」</span> → ${N}${e.power != null && e.power < 100 ? ` <span class="dim">(pushed back by Magic Resistance: ${e.power}%)</span>` : ''} · seals left ${e.left}${e.line ? ` <q>${esc(e.line)}</q>` : ''}`, 'say', t); break;
       case 'np_start': line(`<span class="np">${N} prepares to release its true name — 「${esc(e.n)}」 ${esc(e.rank || '')} · ${npKindName(e.kind)}</span>`, '', t); break;
       case 'window': if (e.sides && e.sides.includes(ME)) line('<span class="bad">— Reaction window: time stops —</span>', '', t); break;
@@ -245,14 +293,14 @@
       case 'interrupt': line(`<span class="good">${N} cuts in just before the release and stops ${NB}!</span>`, '', t); break;
       case 'counter_fail': line(`<span class="bad">${N} could not cut it off.</span>`, '', t); break;
       case 'np': line(`<span class="np">「${esc(e.n)}」 — released!</span>`, '', t); break;
-      case 'np_hit': line(`${NT} ${e.tgt === 'a:m' ? 'are' : 'is'} hit by the Noble Phantasm — <b>${e.v}</b>${e.re === 'defend' ? ' <span class="dim">(blocked)</span>' : ''}`, e.tgt === 'a:0' || e.tgt === 'a:m' ? 'bad' : 'good', t); break;
+      case 'np_hit': line(`${NT} ${e.tgt === MYM ? 'are' : 'is'} hit by the Noble Phantasm — <b>${e.v}</b>${e.re === 'defend' ? ' <span class="dim">(blocked)</span>' : ''}`, e.tgt === MY0 || e.tgt === MYM ? 'bad' : 'good', t); break;
       case 'dodge': line(`${N} dodged.`, 'good', t); break;
       case 'deathblow': line(`<span class="bad">A killing blow — it pierces ${yours(e.unit)} heart.</span>`, '', t); break;
       case 'endure': line(`${N} survives a fatal wound.`, 'good', t); break;
       case 'revive': line(`${N} rises again — the Labours are not over yet.`, 'good', t); break;
-      case 'guard': line(`${N} shields ${e.for === 'a:m' ? 'you' : 'its master'}.`, 'dim', t); break;
-      case 'master_hit': if (e.v >= 12) line(`${N} ${e.unit === 'a:m' ? 'are' : 'is'} wounded (${e.v}).`, e.unit === 'a:m' ? 'bad' : 'good', t); break;
-      case 'master_down': line(`<span class="bad">${N} ${e.unit === 'a:m' ? 'fall' : 'falls'}. The mana supply is cut.</span>`, '', t); break;
+      case 'guard': line(`${N} shields ${e.for === MYM ? 'you' : 'its master'}.`, 'dim', t); break;
+      case 'master_hit': if (e.v >= 12) line(`${N} ${e.unit === MYM ? 'are' : 'is'} wounded (${e.v}).`, e.unit === MYM ? 'bad' : 'good', t); break;
+      case 'master_down': line(`<span class="bad">${N} ${e.unit === MYM ? 'fall' : 'falls'}. The mana supply is cut.</span>`, '', t); break;
       case 'down': line(`<span class="bad">${N} fades away.</span>`, '', t); break;
       case 'fade': line(`<span class="bad">Out of mana — ${yours(e.unit)} body comes apart.</span>`, '', t); break;
       case 'escape': line(`${N} leaves the battlefield${e.how === 'seal' ? ' (Command Seal)' : ''}.`, 'dim', t); break;
@@ -267,8 +315,8 @@
       case 'end': line(`<span class="np">— Battle over: ${e.winner === ME ? 'victory' : e.winner ? 'defeat' : 'draw'} —</span>`, '', t); break;
     }
   }
-  drawSetup();
+  if (/[?&]live=1/.test(location.search)) { $('setup').classList.add('hidden'); document.body.classList.add('live'); } else drawSetup();
   // for tests and the console: read the state, run ticks without waiting for frames
-  window.CombatArena = { state: () => st, run(n) { for (let i = 0; i < n && st && !st.over; i++) { C.step(st); for (const e of st.ev) fx(e); } draw(); return st && st.t; } };
+  window.CombatArena = { live, feed, state: () => st, run(n) { for (let i = 0; i < n && st && !st.over; i++) { C.step(st); for (const e of st.ev) fx(e); } draw(); return st && st.t; } };
   document.addEventListener('keydown', e => { if (e.key === ' ' && st && !$('battle').classList.contains('hidden') && e.target === document.body) { e.preventDefault(); $('pause').onclick(); } });
 })();

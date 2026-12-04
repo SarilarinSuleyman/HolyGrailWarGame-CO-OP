@@ -11,7 +11,7 @@ let MOD = null, TMP = null;
 async function loadWorker() {
   if (MOD) return MOD;
   TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cupnight-m2-'));
-  for (const f of ['src/worker.js', 'src/known.js', 'src/coop/room.js']) {
+  for (const f of ['src/worker.js', 'src/known.js', 'src/coop/room.js', 'src/coop/combat.gen.js']) {
     fs.mkdirSync(path.join(TMP, path.dirname(f)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
   }
