@@ -32,6 +32,7 @@
       waitIntents: 'The other masters are choosing tonight\'s action…', waitDuel: 'The other master is choosing a move…', waitBracket: 'Final night — waiting for the other duels to end…', waitBattle: 'A battle is under way…', openBattle: 'Battle window',
       day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
+      act: { event: 'in an event', battle: 'in battle', wait: 'waiting' },
       timer: s => `⏱ auto-pick in ${s}s`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
     },
   }[lang];
@@ -163,7 +164,11 @@
           s = clsName(L.cls) + ' · ' + (!h ? '' : h.dead ? T.dead : h.done ? T.out : h.alive ? T.alive : T.down);
           if (h && (h.dead || !h.alive)) c = 's x';
           if (p.status !== 'connected') s += ' · ' + T.off;
-        } else s = p.status !== 'connected' ? T.off : L.ready ? T.ready + (L.cls ? ' · ' + clsName(L.cls) : '') : L.cls ? T.summoned : room.phase ? T.living + ' · ' + T.age(L.age || 0) : '';
+          if (p.status === 'connected' && h && !h.dead && !h.done && T.act[p.act]) s += ' · ' + T.act[p.act];   // so the others see whom they wait for
+        } else {
+          s = p.status !== 'connected' ? T.off : L.ready ? T.ready + (L.cls ? ' · ' + clsName(L.cls) : '') : L.cls ? T.summoned : room.phase ? T.living + ' · ' + T.age(L.age || 0) : '';
+          if (p.status === 'connected' && room.phase === 'life' && !L.ready && p.act !== 'wait' && T.act[p.act]) s += ' · ' + T.act[p.act];
+        }
         li.appendChild(el('span', c, s));
         list.appendChild(li);
       }
@@ -381,7 +386,24 @@
     battleView();
     draw();
   });
-  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); battleView(); flush(); draw(); }, 1000);
+  // What I am doing right now (battle · event · waiting · playing), told to the room so the others' panels show whom they wait for
+  function actNow() {
+    const S = Sim.S, v = Sim.coop ? Sim.coop() : null, wv = v && v.war, q = wv && wv.wait;
+    if (!S || S.dead) return null;
+    if (q && ['combat', 'npcbt', 'pvp'].includes(q.k)) return 'battle';
+    if (S.pending) return 'event';
+    if (q || (v && v.ready && !wv)) return 'wait';
+    return 'play';
+  }
+  let actAt = 0;
+  function actSend() {
+    const st = client.state, room = st.room;
+    if (st.phase !== 'open' || !room || !room.phase || !st.you || !client.act) return;
+    const me = room.players.find(p => p.playerId === st.you.playerId), a = actNow();
+    if (!a || !me || me.act === a || Date.now() - actAt < 1500) return;
+    actAt = Date.now(); client.act(a);
+  }
+  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); battleView(); flush(); actSend(); draw(); }, 1000);
   setInterval(warClock, 250);
   setInterval(epiClock, 250);   // co-op M5
   setInterval(() => { if (epi) epi.flush(); }, 1000);

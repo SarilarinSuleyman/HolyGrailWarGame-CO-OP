@@ -36,6 +36,7 @@ export const TIMES = {
 };
 const MSG_MAX = 4096, BODY_MAX = 1024, SOCK_MAX = 32;
 const WAR_MAX = 16384; // M4.1: war messages carry the roster · a world · a report (still bounded)
+const ACTS = new Set(['play', 'event', 'battle', 'wait']);   // the page activities a player can show
 const WAR_T = new Set(['war_start', 'war_report', 'war_world', 'war_cfg', 'war_sync', 'war_put', 'bt_cmd', 'bt_pick', 'bt_react']);
 const SLOT_RE = /^[A-Za-z0-9:._-]{1,40}$/, BOARD_MAX = 300, VAL_MAX = 2048; // M4.2 board: slot names · slots per night · one value
 const WAR_DAYS = 30, WAR_KEEP = 3; // highest day number accepted · days of worlds/reports kept in storage
@@ -163,6 +164,7 @@ const SHAPE = {
   war_report: { day: 'n', report: 'o' }, war_sync: {}, // M4.1
   war_put: { day: 'n', slot: 's', val: 'v', as: 's' }, // M4.2 (as: '' = my own slot · a player id = fill an absent player's slot with 'auto')
   bt_cmd: { key: 's', cmd: 'o' }, // C2: a command for my side of a running battle
+  act: { a: 's' }, // what my page is doing now (shown next to my name): play · event · battle · wait
   bt_pick: { key: 's', pick: 'o' }, bt_react: { key: 's', choice: 's', win: 'n' }, // C12: my choice for this turn · my answer in a reaction window
   ...EPI_SHAPE, // co-op M5: epi_ready · epi_report · epi_choice · epi_cfg · epi_sync (src/coop/epi.js)
 };
@@ -330,6 +332,7 @@ export class CoopRoom {
     if (m.t === 'close') return this.closeRoom(ws, a.pid, m.id);
     if (m.t === 'start_life') return this.startLife(ws, a.pid, m.id);
     if (m.t === 'kick') return this.kick(ws, a.pid, m.playerId, m.id);
+    if (m.t === 'act') return this.act(ws, a, m);
     if (m.t === 'life_progress') return this.progress(ws, a.pid, m);
     if (m.t === 'class_claim') return this.claim(ws, a.pid, m);
     if (m.t === 'life_ready') return this.ready(ws, a.pid, m);
@@ -880,6 +883,14 @@ export class CoopRoom {
   // ---- State
   async save() { await this.state.storage.put('room', this.room); }
   live(pid, except) { return this.state.getWebSockets().filter(s => s !== except && s.readyState !== 2 && s.readyState !== 3 && (a => a.st === 'auth' && a.pid === pid)(att(s))); }
+  // What a player's page is doing now (kept on the socket, so it is gone with the connection and survives hibernation); sent only on change
+  act(ws, a, m) {
+    if (!ACTS.has(m.a)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+    if (a.act === m.a) return;
+    a.act = m.a; setAtt(ws, a);
+    this.broadcast({ t: 'player_act', playerId: a.pid, a: m.a });
+  }
+  acts() { const out = {}; for (const s of this.state.getWebSockets()) { if (s.readyState === 2 || s.readyState === 3) continue; const a = att(s); if (a.st === 'auth' && a.act) out[a.pid] = a.act; } return out; }
   liveAll() {
     const out = new Set();
     for (const s of this.state.getWebSockets()) { if (s.readyState === 2 || s.readyState === 3) continue; const a = att(s); if (a.st === 'auth') out.add(a.pid); }
@@ -888,11 +899,11 @@ export class CoopRoom {
   // The room view sent out — never includes tokens (hashes included)
   view() {
     const r = this.room; if (!r) return null;
-    const on = this.liveAll();
+    const on = this.liveAll(), acts = this.acts();
     const players = Object.keys(r.players).map(id => {
       const p = r.players[id];
       const L = p.life, life = L ? { age: L.age, year: L.year, cls: L.cls, ready: L.ready } : undefined;
-      return { playerId: id, seat: p.seat, name: p.name, host: id === r.hostId, status: on.has(id) ? 'connected' : p.ever ? 'disconnected' : 'reserved', life };
+      return { playerId: id, seat: p.seat, name: p.name, host: id === r.hostId, status: on.has(id) ? 'connected' : p.ever ? 'disconnected' : 'reserved', life, ...(acts[id] ? { act: acts[id] } : {}) };
     }).sort((x, y) => x.seat - y.seat);
     const lifeV = r.phase ? { phase: r.phase, taken: this.takenBy(null) } : {};
     if (r.war) lifeV.war = { day: r.war.day, done: Object.keys(r.war.done), cfg: r.war.cfg };

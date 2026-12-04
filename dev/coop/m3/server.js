@@ -209,6 +209,28 @@ test('09 life state survives a DO restart', async () => {
   void host;
 });
 
+test('10 act: what a player is doing shows next to their name, validated, only on change, gone with the connection', async () => {
+  const { w, host, ps, rid } = await started(1);
+  const p = ps[0];
+  await p.c.say({ v: 1, t: 'act', a: 'battle' });
+  const pa = host.c.of('player_act');
+  assert.equal(pa.length, 1); assert.equal(pa[0].playerId, p.playerId); assert.equal(pa[0].a, 'battle');
+  assert.equal(row(pa[0].room, p.playerId).act, 'battle');
+  assert.equal(row(pa[0].room, host.playerId).act, undefined, 'no act until a player sends one');
+  await p.c.say({ v: 1, t: 'act', a: 'battle' });
+  assert.equal(host.c.of('player_act').length, 1, 'the same activity again is not broadcast');
+  for (const bad of [{ a: 'hack' }, { a: 3 }, { a: 'event', x: 1 }]) {
+    await p.c.say({ v: 1, t: 'act', ...bad, id: 'b' });
+    assert.match(p.c.last().code, /bad_field|unknown_field/);
+  }
+  await p.c.say({ v: 1, t: 'act', a: 'event' });
+  assert.equal(row(host.c.of('player_act').pop().room, p.playerId).act, 'event');
+  // a new connection starts with no activity
+  p.c.close(); await w.rt.idle();
+  const c2 = await w.connect(rid, p.token);
+  assert.equal(row(c2.of('welcome')[0].room, p.playerId).act, undefined);
+});
+
 (async () => {
   const only = process.argv.slice(2).find(a => !a.startsWith('--'));
   const list = only ? T.filter(t => t.name.includes(only)) : T;
