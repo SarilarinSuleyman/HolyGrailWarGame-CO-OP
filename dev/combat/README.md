@@ -112,7 +112,7 @@ node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server'
   - servant HP and mana from the war.
 
   After the battle, write the wounds, the seals spent and the mana back.
-- **Group battles** (raid allies, the final night all together): multi-servant sides and a target list.
+- **Group battles. Done in C4:** teams in the core, raid allies, the final night as one battle of every master (see `dev/coop/README.md` → C4).
 - **Smarter servants:**
   - read the enemy's NP charge and reposition;
   - use skills at good moments (Instinct before an NP, Battle Continuation at low HP);

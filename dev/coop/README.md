@@ -210,5 +210,21 @@ After the battle: the servant's HP and mana, the Command Seals spent, and the ma
 falls in the battle dies (`die`, the usual death path, which also leaves the shared clock).
 Tests: `m4/battle.js` 02b (card → setup, clamping) · `m4/pvp.js` counts mage / martial cards and checks that a fallen master is dead.
 
+## C4 — group battles (`coop/c4-group-battles`)
+- **Raid allies.** A master whose raid target is already being raided that night joins that raid (at most two allies): the raiders are
+  team `'1'`, the raided master team `'2'`. `world.pvp` entries get `al: [player ids]`. One battle per master per night still holds.
+- **The final night is one battle** of every master of the roster, each on their own (the M4.2 bracket is gone). Masters without a servant
+  show a `down` card and stay off the field. There is no retreat; a time-out goes to the side with the most servant HP still standing, and
+  every master outside the winning side loses their servant.
+- **Core**: sides may share a `team` (allies never strike each other, army buffs and field NPs reach allies); the battle ends when one team
+  is left; `summary` carries each side's team and the winning team. Allies stand together on the field.
+- **Server**: the cards' `with` list says who is in the meeting; the battle starts once all of them have a card; side ids `a`–`g` follow
+  the sorted player ids; fewer than two servants able to fight → no battle, the one still standing wins (`res.none`). Results carry
+  `winners` and `team`.
+- **Battle window**: with several enemies, a row of buttons picks the targeted enemy master; allies are listed under TARGET.
+
+Tests: `core_test.js` +4 (allies never hit each other · 2-vs-1 · a 4-side free-for-all ends · team in the summary) · `m4/battle.js` 02c
+(raid with an ally) and 02d (final battle, down card, no-fight win), 10 mutants · `m4/pvp.js` counts group battles and raids with allies.
+
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).

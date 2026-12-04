@@ -261,8 +261,9 @@
     const key = q && q.k === 'combat' && w && w.bts && w.bts[q.key] && !btShut[q.key] ? q.key : null;
     if (key && key !== btKey) { // a new battle: (re)load the arena in the frame
       btKey = key; btReady = false;
-      const rec = w.bts[key], side = rec.a === myPid() ? 'a' : 'b', opp = side === 'a' ? rec.b : rec.a;
-      const foe = (w.roster && w.roster.humans.find(h => h.pid === opp)) || {};
+      // side ids follow the sorted player ids of the meeting (C4: up to 7); every side gets its master's name
+      const rec = w.bts[key], ps = rec.ps || [rec.a, rec.b], side = 'abcdefg'[ps.indexOf(myPid())], names = {};
+      ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name) || 'A master'; });
       if (!btBox) {
         btBox = document.createElement('div'); btBox.id = 'coopBattle';
         btBox.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(8,6,12,.92);display:flex';
@@ -272,7 +273,7 @@
       btBox.hidden = false; btBox.style.display = 'flex';
       btFrame.onload = () => {
         try {
-          btFrame.contentWindow.CombatArena.live(w.bts[key], { side, foeName: foe.name || 'Enemy master',
+          btFrame.contentWindow.CombatArena.live(w.bts[key], { side, names,
             send: cmd => client.btCmd(key, cmd), close: () => { btShut[key] = 1; btBox.style.display = 'none'; btKey = null; } });
           btReady = true;
         } catch (e) {}

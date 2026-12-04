@@ -13,7 +13,7 @@ const Core = require('../../../public/combat/core.js');
 const file = process.argv[2] || path.join(__dirname, '../../../public/index.html');
 const ROOMS = +(process.argv[3] || 6), P = +(process.argv[4] || 4);
 const { makeSim } = load(file, { ghostP: 0, crisis: false });
-const fails = [], stat = { cards: 0, mages: 0, fighters: 0, mdead: 0, secs: [], rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fails = [], stat = { groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, secs: [], rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -29,22 +29,30 @@ function makeRoom(pids) {
   const live = () => R.pids.filter(p => !R.done.has(p));
   // The room stores a board value (first write wins)
   R.store = (n, slot, pid, val) => { const B = R.board[n] || (R.board[n] = {}), S = B[slot] || (B[slot] = {}); if (S[pid] !== undefined) return; S[pid] = JSON.parse(JSON.stringify(val)); R.firstAt[n + '|' + slot + '|' + pid] = R.it; if (val === 'auto') stat.autos++;
-    if (slot.startsWith('c:') && Object.keys(S).length === 2) R.battle(n, slot.slice(2), S); };
+    if (slot.startsWith('c:') && Object.keys(S).length >= 2) R.battle(n, slot.slice(2), S); };
   // The server's battle (the same rules as room.js btStart · btTick): sides by sorted player id, heroes from the roster, the cards' state
   R.battle = (n, key, S) => {
-    const pids = Object.keys(S).sort(), ok = v => v === 'auto' || (v && typeof v === 'object' && !v.down);
-    if (!pids.every(p => ok(S[p]))) return;
+    // C4: who is in the meeting comes from the cards' 'with' list; the battle waits for all of them; downed masters stay out
+    const wl = Object.values(S).find(v => v && typeof v === 'object' && Array.isArray(v.with)); if (!wl) return; const pids = wl.with.slice().sort();
+    if (!pids.every(p => S[p] !== undefined) || R.board[n]['r:' + key]) return;
+    const ok = v => v === 'auto' || (v && typeof v === 'object' && !v.down), live = pids.filter(p => ok(S[p]));
+    if (live.length < 2) { R.wire.push({ n, slot: 'r:' + key, pid: '_', val: { win: live[0] || null, winners: live.slice(0, 1), t: 0, none: 1, sides: {} }, at: R.it + 2 }); R.board[n]['r:' + key] = {}; return; }
+    if (pids.length > 2) stat.groups++;
+    const tm = (Object.values(S).find(v => v && typeof v === 'object' && v.team) || {}).team || {};
     const num = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
     const side = (p, id) => { const c = S[p] === 'auto' ? {} : S[p], auto = S[p] === 'auto';
       const ml = {}; for (const [k, v] of Object.entries((c.magic && typeof c.magic === 'object') ? c.magic : {}).slice(0, 3)) if (Core.MAGIC[k]) ml[k] = num(v, 1, 4, 1);
       if (!auto) { stat.cards++; if (Object.keys(ml).length) stat.mages++; if (c.body) stat.fighters++; }
       return { id, human: false, master: { name: p, seals: num(c.seals, 0, 3, auto ? 1 : 3), circuits: num(c.circ, 0, 100, 50), hpPct: num(c.mhp, 1, 100, 100), ...(auto ? {} : { magic: Object.keys(ml), magicLv: ml }), body: num(c.body, 0, 4, 0) },
         servants: [{ hero: R.heroes[p], hpPct: num(c.hp, 1, 100, auto ? 60 : 100), sm: num(c.sm, 0, 100, auto ? 50 : 80), trust: num(c.trust, 0, 100, 50), compat: num(c.fit, 0, 100, 50) }] }; };
-    const st = Core.create({ seed: (rnd() * 2147483647) | 1, noEscape: key.startsWith('F'), sides: [side(pids[0], 'a'), side(pids[1], 'b')] });
+    const ID = 'abcdefg', st = Core.create({ seed: (rnd() * 2147483647) | 1, noEscape: key.startsWith('F'), sides: live.map(p => ({ ...side(p, ID[pids.indexOf(p)]), ...(tm[p] ? { team: tm[p] } : {}) })) });
     Core.advance(st, [], 1e6);
-    const sm = Core.summary(st); let win = sm.winner;
-    if (!win && st.noEscape) { const A = sm.sides.a, Z = sm.sides.b; win = A.alive && !Z.alive ? 'a' : Z.alive && !A.alive ? 'b' : A.hp >= Z.hp ? 'a' : 'b'; }
-    const res = { win: win === 'a' ? pids[0] : win === 'b' ? pids[1] : null, t: sm.t, timeout: sm.timeout, sides: { [pids[0]]: sm.sides.a, [pids[1]]: sm.sides.b } };
+    const sm = Core.summary(st), pid = id => pids[ID.indexOf(id)]; let team = sm.team;
+    if (team == null && st.noEscape) { const sc = {}; for (const x of Object.values(sm.sides)) sc[x.team] = (sc[x.team] || 0) + (x.alive && !x.gone ? 1000 + x.hp : 0); team = Object.keys(sc).sort((p, q) => sc[q] - sc[p] || (p < q ? -1 : 1))[0]; }
+    const winners = Object.entries(sm.sides).filter(([, x]) => team != null && x.team === team).map(([id]) => pid(id)), sides = {};
+    for (const [id, x] of Object.entries(sm.sides)) sides[pid(id)] = x;
+    const res = { win: winners[0] || null, winners, team, t: sm.t, timeout: sm.timeout, sides };
+    R.board[n]['r:' + key] = R.board[n]['r:' + key] || {};
     stat.secs.push(sm.t);
     R.wire.push({ n, slot: 'r:' + key, pid: '_', val: res, at: R.it + 3 });
   };
@@ -146,7 +154,7 @@ function runRoom(ri) {
   // One duel per master per night
   for (const [n, W] of Object.entries(R.worlds)) {
     if (!W.pvp) continue; const used = new Set();
-    for (const x of W.pvp) { for (const p of [x.a, x.b]) { if (used.has(p)) fail(ri, `${p} in two duels on night ${n}`); used.add(p); } if (x.kind === 'raid') stat.raids++; else stat.meets++; }
+    for (const x of W.pvp) { if (x.al && x.al.length) stat.allies++; for (const p of [x.a, x.b, ...(x.al || [])]) { if (used.has(p)) fail(ri, `${p} in two duels on night ${n}`); used.add(p); } if (x.kind === 'raid') stat.raids++; else stat.meets++; }
   }
   // Both engines of a duel: the same winner · the loser lost the servant, the winner kept it
   const keys = new Set(E.flatMap(e => Object.keys(e.duels)));
@@ -154,15 +162,15 @@ function runRoom(ri) {
     const ds = E.map(e => ({ e, D: e.duels[k] })).filter(x => x.D && x.D.out !== undefined);
     stat.duels++; if (k.startsWith('F')) stat.finals++;
     if (ds.some(x => !x.D.out)) { fail(ri, `duel ${k}: ended on an engine but the board has no result`); continue; }
-    const wins = new Set(ds.map(x => x.D.out.win));
+    const wins = new Set(ds.map(x => (x.D.out.winners || []).slice().sort().join()));
     if (wins.size > 1) fail(ri, `duel ${k}: engines disagree on the winner ${[...wins]}`);
     const B = R.board[ds[0].D.v.d] || {}, cards = B['c:' + k] || {};
-    const fled = ds.some(x => x.D.out.win == null), res = (B['r:' + k] || {})._;
+    const fled = ds.some(x => !(x.D.out.winners || []).length), res = (B['r:' + k] || {})._;
     if (Object.values(cards).some(c => c && c.down)) stat.down++; else if (fled) stat.flee++; else stat.ko++;
     for (const { e, D } of ds) {
-      if (D.out.win == null) continue;
-      const won = D.out.win === e.pid;
-      if (won && !D.alive && !e.sim.S.dead) fail(ri, `duel ${k}: ${e.pid} won but lost the servant`);
+      if (!(D.out.winners || []).length) continue;
+      const won = D.out.winners.includes(e.pid);
+      if (won && !D.alive && !e.sim.S.dead && !(res && res.sides[e.pid] && !res.sides[e.pid].alive)) fail(ri, `duel ${k}: ${e.pid} won but lost the servant`);
       if (!won && D.alive && !(cards[e.pid] === 'auto') && !(res && res.sides[e.pid] && res.sides[e.pid].alive)) fail(ri, `duel ${k}: ${e.pid} lost but kept the servant`);
       if (res && res.sides[e.pid] && !res.sides[e.pid].alive && D.alive) fail(ri, `duel ${k}: ${e.pid}'s servant fell in the battle but the engine kept it`);
       if (res && res.sides[e.pid] && !res.sides[e.pid].malive) { stat.mdead++; if (!e.sim.S.dead) fail(ri, `duel ${k}: ${e.pid}'s master fell in the battle but lives on`); }   // C3
@@ -180,7 +188,7 @@ function runRoom(ri) {
 for (let ri = 0; ri < ROOMS; ri++) {
   try { runRoom(ri); } catch (e) { fail(ri, 'threw ' + String(e && e.stack || e).split('\n').slice(0, 4).join(' / ')); }
 }
-console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.days.join(',')} · duels ${stat.duels} (raids ${stat.raids} · meets ${stat.meets} · final ${stat.finals}) · ko ${stat.ko} · no winner ${stat.flee} · down ${stat.down} · auto fills ${stat.autos} · cards ${stat.cards} (mages ${stat.mages} · martial ${stat.fighters}) · masters fallen ${stat.mdead} · battle ${stat.secs.length ? Math.round(stat.secs.reduce((a, b) => a + b, 0) / stat.secs.length) : 0} s avg`);
+console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.days.join(',')} · duels ${stat.duels} (raids ${stat.raids} · meets ${stat.meets} · final ${stat.finals}) · ko ${stat.ko} · no winner ${stat.flee} · down ${stat.down} · auto fills ${stat.autos} · group battles ${stat.groups} (raids with allies ${stat.allies}) · cards ${stat.cards} (mages ${stat.mages} · martial ${stat.fighters}) · masters fallen ${stat.mdead} · battle ${stat.secs.length ? Math.round(stat.secs.reduce((a, b) => a + b, 0) / stat.secs.length) : 0} s avg`);
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
 if (!stat.duels || !stat.finals) { console.log('FAIL: the run had no duels or no final bracket (the test would be idle)'); process.exit(1); }
 console.log('PASS');

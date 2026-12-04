@@ -39,6 +39,7 @@ const WAR_DAYS = 30, WAR_KEEP = 3; // highest day number accepted · days of wor
 // C2 battles: one step of the core every BT_MS ms (env.COOP_BT_FAST speeds it up in tests) · a command acts BT_LEAD steps after it reached
 // the server (so every page gets it before that step) · the fight starts BT_WAIT ms after both cards are in · at most BT_CMDS commands per battle
 const BT_MS = 100, BT_LEAD = 2, BT_WAIT = 3000, BT_CMDS = 800;
+const BT_IDS = 'abcdefg'; // side ids of a battle, by the sorted player ids of the meeting
 const BT_K = new Set(['order', 'skill', 'np', 'seal', 'spell', 'range', 'transfer', 'pump', 'react']);
 const BT_F = ['unit', 'tgt', 'order', 'skill', 'seal', 'spell', 'range', 'mode', 'choice'];
 const RATE = { n: 40, win: 10e3 }; // 40 per 10 seconds per socket
@@ -567,7 +568,7 @@ export class CoopRoom {
     await this.state.storage.put('war:b:' + m.day, B);
     this.send(ws, { t: 'ack', re: m.id, val: m.val });
     this.broadcast({ t: 'war_put', day: m.day, slot: m.slot, pid: who, val: m.val }, ws);
-    if (m.slot.startsWith('c:') && Object.keys(S).length === 2) await this.btStart(m.day, m.slot.slice(2), S);
+    if (m.slot.startsWith('c:') && Object.keys(S).length >= 2) await this.btStart(m.day, m.slot.slice(2), S);
   }
 
   // ---- C2: real-time battles (lockstep). A battle is { day, key, a, b (player ids → sides 'a' · 'b'), setup, t0, ms, cmds: [[n, cmd]], end }
@@ -584,15 +585,25 @@ export class CoopRoom {
       ...(magic ? { magic, magicLv: ml } : {}), body: n(c.body, 0, 4, 0) },
       servants: [{ hero: h.hero, hpPct: n(c.hp, 1, 100, auto ? 60 : 100), sm: n(c.sm, 0, 100, auto ? 50 : 80), trust: n(c.trust, 0, 100, 50), compat: n(c.fit, 0, 100, 50) }] };
   }
+  // Who is in a meeting: the 'with' list on the cards (C4: up to 7 masters; every engine's card names the same list — a 'down' card too).
+  // 'auto' / 'down' strings written by the room carry no list. The battle starts once every one of them has a card on the board
+  btWho(S) {
+    const roster = this.wd.roster.humans.map(h => h.pid);
+    for (const v of Object.values(S)) if (TYPE_OK.o(v) && Array.isArray(v.with) && v.with.length >= 2 && v.with.length <= MAX_PLAYERS && new Set(v.with).size === v.with.length && v.with.every(p => roster.includes(p))) return v.with.slice().sort();
+    return null;
+  }
   async btStart(day, key, S) {
-    const d = this.wd; if (d.bts[key]) return;
-    const pids = Object.keys(S).sort(), hs = pids.map(p => d.roster.humans.find(h => h.pid === p));
-    const ok = v => v === 'auto' || (TYPE_OK.o(v) && !v.down);
-    if (!hs.every(Boolean) || !pids.every(p => ok(S[p]))) return; // a 'down' card: no fight (the pages settle it)
-    if (!hs.every(h => CombatCore.HER.HEROES[h.hero])) return this.btResult({ day, key, a: pids[0], b: pids[1] }, { win: null, t: 0, none: 1, sides: {} }); // the core does not know a hero
+    const d = this.wd; if (d.bts[key] || (d.boards[day] && d.boards[day].s['r:' + key])) return;
+    const pids = this.btWho(S); if (!pids || !pids.every(p => S[p] !== undefined)) return;
+    const hs = pids.map(p => d.roster.humans.find(h => h.pid === p)), ok = p => S[p] === 'auto' || (TYPE_OK.o(S[p]) && !S[p].down);
+    const live = pids.filter(ok);
+    // fewer than two servants able to fight (or a hero the core does not know): no battle, the one still standing (if any) wins
+    if (live.length < 2 || !hs.every(h => h && CombatCore.HER.HEROES[h.hero])) return this.btResult({ day, key, ps: pids }, { win: live.length === 1 ? live[0] : null, winners: live.length === 1 ? live : [], t: 0, none: 1, sides: {} });
+    const card = Object.values(S).find(v => TYPE_OK.o(v) && TYPE_OK.o(v.team)) || {}, team = p => (card.team && typeof card.team[p] === 'string' ? card.team[p].slice(0, 8) : undefined);
     const seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0 || 1;
-    const setup = { seed, noEscape: key.startsWith('F'), sides: pids.map((p, i) => ({ id: 'ab'[i], ...this.btSide(S[p], hs[i]) })) };
-    const ms = this.btMs(), b = { day, key, a: pids[0], b: pids[1], setup, t0: this.now() + BT_WAIT * ms / BT_MS, ms, cmds: [], end: null };
+    const sides = live.map(p => ({ id: BT_IDS[pids.indexOf(p)], ...(team(p) ? { team: team(p) } : {}), ...this.btSide(S[p], hs[pids.indexOf(p)]) }));
+    const setup = { seed, noEscape: key.startsWith('F'), sides };
+    const ms = this.btMs(), b = { day, key, ps: pids, a: pids[0], b: pids[1], setup, t0: this.now() + BT_WAIT * ms / BT_MS, ms, cmds: [], end: null };
     d.bts[key] = b;
     await this.state.storage.put('war:bt:' + key, b);
     this.broadcast({ t: 'bt_start', ...b, now: this.now() });
@@ -610,11 +621,12 @@ export class CoopRoom {
   async btCmd(ws, pid, m) {
     const W = this.warOf(ws, pid, m.id); if (!W) return;
     const d = await this.wload(), b = d.bts[m.key];
-    if (!b || (pid !== b.a && pid !== b.b)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+    const me = b ? (b.ps || [b.a, b.b]).indexOf(pid) : -1;
+    if (!b || me < 0 || !b.setup.sides.some(s => s.id === BT_IDS[me])) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
     const st = this.btSim(b);
     if (!st || st.over) { await this.btTick(); return this.send(ws, { t: 'error', code: 'battle_over', re: m.id }); }
     if (b.cmds.length >= BT_CMDS) return this.send(ws, { t: 'error', code: 'too_many', re: m.id });
-    const c = m.cmd, cmd = { side: pid === b.a ? 'a' : 'b', k: c.k };
+    const c = m.cmd, cmd = { side: BT_IDS[me], k: c.k };
     if (!BT_K.has(c.k)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
     for (const f of BT_F) if (c[f] !== undefined) { if (typeof c[f] !== 'string' || c[f].length > 32) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id }); cmd[f] = c[f]; }
     const last = b.cmds.length ? b.cmds[b.cmds.length - 1][0] : 0, n = Math.max(st.n + BT_LEAD, last, Math.floor((this.now() - b.t0) / b.ms) + BT_LEAD, BT_LEAD);
@@ -628,10 +640,15 @@ export class CoopRoom {
     const d = this.wd; if (!d) return;
     for (const b of Object.values(d.bts)) {
       const st = this.btSim(b); if (!st || !st.over) continue;
-      const sm = CombatCore.summary(st), pid = s => (s === 'a' ? b.a : s === 'b' ? b.b : null);
-      let win = sm.winner;
-      if (!win && b.setup.noEscape) { const A = sm.sides.a, Z = sm.sides.b; win = A.alive && !Z.alive ? 'a' : Z.alive && !A.alive ? 'b' : A.hp >= Z.hp ? 'a' : 'b'; } // the final night has a winner
-      const res = { win: pid(win), t: sm.t, timeout: sm.timeout, sides: { [b.a]: sm.sides.a, [b.b]: sm.sides.b } };
+      const ps = b.ps || [b.a, b.b], sm = CombatCore.summary(st), pid = s => (s ? ps[BT_IDS.indexOf(s)] || null : null);
+      let team = sm.team;
+      if (team == null && b.setup.noEscape) { // the final night has a winner: the team with the most servant HP still standing
+        const score = {}; for (const [id, x] of Object.entries(sm.sides)) score[x.team] = (score[x.team] || 0) + (x.alive && !x.gone ? 1000 + x.hp : 0);
+        team = Object.keys(score).sort((p, q) => score[q] - score[p] || (p < q ? -1 : 1))[0];
+      }
+      const winners = Object.entries(sm.sides).filter(([, x]) => team != null && x.team === team).map(([id]) => pid(id));
+      const sides = {}; for (const [id, x] of Object.entries(sm.sides)) sides[pid(id)] = x;
+      const res = { win: winners[0] || null, winners, team, t: sm.t, timeout: sm.timeout, sides };
       this.sims.delete(b.key);
       await this.btResult(b, res);
     }

@@ -210,7 +210,12 @@ Flow:
 
 ## Real-time battles (C2)
 
-When both cards of `c:<key>` are on the board and neither is `{down:1}`, the room server starts a battle with the combat core
+C4: every engine's card (a `{down:1}` card too) carries `with` — the sorted player ids of the meeting (2–7) — and, for a raid with allies,
+`team: {pid: '1'|'2'}`. When every player on that list has a card on the board, the room server starts a battle of the ones not `down`
+(side ids `a`–`g` by the sorted list; a final-night key `F…` means no retreat). With fewer than two servants able to fight there is no
+battle: `res = {win, winners, none:1}` at once. Results carry `winners` (the player ids of the winning team) and `team`.
+
+When the cards of `c:<key>` are on the board, the room server starts a battle with the combat core
 (`src/coop/combat.gen.js`, generated from `public/combat/` by `node dev/combat/build_server.js`). The server is the authority; the pages
 run the same core in **lockstep** to show it.
 

@@ -69,13 +69,16 @@
   function create(setup) {
     const st = { v: 1, n: 0, t: 0, tick: 0, rs: (setup.seed | 0) || 1, day: !!setup.day, windowSec: setup.windowSec || WINDOW, limit: setup.timeLimit || 240, noEscape: !!setup.noEscape,
       sides: [], units: [], inbox: [], win: null, over: null, ev: [], log: [], seq: 0, field: [] };
-    const n = setup.sides.length;
+    // C4 group battles: sides of the same team are allies (default: every side its own team). Teams are spread along the field;
+    // allied sides stand a little apart within their team's spot
+    const teams = [...new Set(setup.sides.map(sd => (sd.team == null ? sd.id : String(sd.team))))], n = teams.length, inTeam = {};
     setup.sides.forEach((sd, i) => {
-      const home = n === 1 ? 50 : 15 + (70 * i) / (n - 1), dir = home < 50 ? 1 : -1;
+      const team = sd.team == null ? sd.id : String(sd.team), ti = teams.indexOf(team), k = (inTeam[team] = (inTeam[team] || 0) + 1) - 1;
+      const spot = n === 1 ? 50 : 15 + (70 * ti) / (n - 1), dir = spot < 50 ? 1 : -1, home = clamp(spot - dir * k * 7, 3, 97);
       const m = sd.master || {}, circ = clamp(m.circuits == null ? 50 : m.circuits, 0, 100);
-      const side = { id: sd.id, human: !!sd.human, home, dir, transfer: 'normal', out: false, name: m.name || sd.id };
+      const side = { id: sd.id, team, human: !!sd.human, home, dir, transfer: 'normal', out: false, name: m.name || sd.id };
       st.sides.push(side);
-      const mu = { uid: sd.id + ':m', side: sd.id, type: 'ms', name: m.name || 'Master', circuits: circ, hpMax: 60 + circ * 0.4, mpMax: 60 + circ * 0.8, mpReg: 0.9 + circ / 70,
+      const mu = { uid: sd.id + ':m', side: sd.id, team, type: 'ms', name: m.name || 'Master', circuits: circ, hpMax: 60 + circ * 0.4, mpMax: 60 + circ * 0.8, mpReg: 0.9 + circ / 70,
         range: RANGE[m.range] ? m.range : 'mid', seals: m.seals == null ? 3 : clamp(m.seals, 0, 3), magic: (m.magic || ['reinforce', 'heal', 'gandr']).filter(k => MAGIC[k]),
         cds: {}, shield: 0, alive: true, x: home - dir * 18, buffs: [], mlv: m.magicLv || {}, body: clamp(m.body | 0, 0, 4),
         P: { str: 1 + clamp(m.body | 0, 0, 4), agi: 2 + clamp(m.body | 0, 0, 4) * 0.7, end: 1 + clamp(m.body | 0, 0, 4) * 0.5, mana: 1 + circ / 25, luck: 3 }, pa: [], mr: 0, traits: [], stance: 'normal', dmgTaken: 0, reach: 3, ranged: true };
@@ -84,7 +87,7 @@
       st.units.push(mu);
       (sd.servants || []).forEach((sv, k) => {
         const h = heroOf(sv.hero), kit = kitOf(sv.hero), c = CLS[h.cls] || CLS.sword, P = params(h);
-        const u = { uid: sd.id + ':' + k, side: sd.id, type: 'sv', hero: h.id, name: h.name, cls: h.cls, P, traits: h.traits, fem: !!h.fem,
+        const u = { uid: sd.id + ':' + k, side: sd.id, team, type: 'sv', hero: h.id, name: h.name, cls: h.cls, P, traits: h.traits, fem: !!h.fem,
           reach: c.reach, ranged: !!c.ranged, magic: !!c.magic, mr: kit.mr != null ? kit.mr : c.mr, pa: [...c.pa, ...(kit.pa || [])], sk: (kit.sk || []).slice(0, 3),
           np: { t: kit.np[0], r: RV(kit.np[1]), rank: kit.np[1], k: kit.np[2], f: kit.np[3] || [], name: h.np }, npCd: 0,
           hpMax: Math.round(250 + P.end * 50), sm: sv.sm == null ? 80 : clamp(sv.sm, 0, 100), trust: sv.trust == null ? 50 : clamp(sv.trust, 0, 100), compat: sv.compat == null ? 50 : clamp(sv.compat, 0, 100),
@@ -104,7 +107,7 @@
   const masterOf = (st, side) => st.units.find(u => u.type === 'ms' && u.side === side);
   const servantsOf = (st, side) => st.units.filter(u => u.type === 'sv' && u.side === side);
   const live = u => u && u.alive && !u.gone;
-  const foes = (st, u) => st.units.filter(x => x.side !== u.side && live(x) && !sideOf(st, x.side).out);
+  const foes = (st, u) => st.units.filter(x => x.team !== u.team && live(x) && !sideOf(st, x.side).out);
   const foeServants = (st, u) => foes(st, u).filter(x => x.type === 'sv');
   const dist = (a, b) => Math.abs(a.x - b.x);
   const has = (u, p) => u.pa && u.pa.includes(p);
@@ -186,7 +189,7 @@
     if (o === 'no') return;
     const go = () => {
       if (!live(u)) return;
-      if (c.k === 'order') { u.order = { k: c.order, tgt: tg && live(tg) && tg.side !== u.side ? tg.uid : null }; u.stance = c.order === 'defend' ? 'defend' : 'normal'; if (c.order === 'retreat') u.retreatAt = st.t; }
+      if (c.k === 'order') { u.order = { k: c.order, tgt: tg && live(tg) && tg.team !== u.team ? tg.uid : null }; u.stance = c.order === 'defend' ? 'defend' : 'normal'; if (c.order === 'retreat') u.retreatAt = st.t; }
       else if (c.k === 'skill') useSkill(st, u, c.skill, tg);
       else if (c.k === 'np') startNP(st, u, tg, false);
     };
@@ -194,12 +197,12 @@
   }
 
   // ---- Skills
-  function pickFoe(st, u, tg, any) { if (tg && live(tg) && tg.side !== u.side) return tg; const f = foeServants(st, u).filter(x => any || !x.stealth); return f.sort((a, b) => dist(a, u) - dist(b, u))[0] || null; }
+  function pickFoe(st, u, tg, any) { if (tg && live(tg) && tg.team !== u.team) return tg; const f = foeServants(st, u).filter(x => any || !x.stealth); return f.sort((a, b) => dist(a, u) - dist(b, u))[0] || null; }
   function useSkill(st, u, id, tg) {
     const s = KIT.SKILLS[id]; if (!s || (u.cds[id] || 0) > st.t || stunned(st, u)) return false;
     if (u.sm < s.sm) { emit(st, { e: 'reply', unit: u.uid, cmd: 'skill', res: 'mana', line: Lines.noMana(u) }); return false; }
     u.sm -= s.sm; u.cds[id] = st.t + s.cd;
-    const team = st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x));
+    const team = st.units.filter(x => x.team === u.team && x.type === 'sv' && live(x));
     const foe = pickFoe(st, u, tg);
     let mult = 1; if (s.sun && st.day) mult = 1.6;
     const ok = x => !(s.magic && x && rnd(st) < x.mr * 0.09);   // magic skills can be shrugged off by Magic Resistance
@@ -226,7 +229,7 @@
     emit(st, { e: 'skill', unit: u.uid, skill: id, n: s.n, tgt: foe && ['multi', 'weaken', 'weakenAtk', 'blind', 'expose', 'poison', 'stun', 'charm', 'dash', 'dispel'].includes(s.e) ? foe.uid : null });
     return true;
   }
-  function allyPick(st, u, why) { const team = st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x)); if (why === 'heal') return team.sort((a, b) => a.hp / a.hpMax - b.hp / b.hpMax)[0]; return team.find(x => x !== u) || u; }
+  function allyPick(st, u, why) { const team = st.units.filter(x => x.team === u.team && x.type === 'sv' && live(x)); if (why === 'heal') return team.sort((a, b) => a.hp / a.hpMax - b.hp / b.hpMax)[0]; return team.find(x => x !== u) || u; }
   function healU(st, x, v) { if (hasB(x, 'noheal')) { emit(st, { e: 'noheal', unit: x.uid }); return; } const was = x.hp; x.hp = clamp(x.hp + v, 0, x.hpMax); emit(st, { e: 'heal', unit: x.uid, v: Math.round(x.hp - was) }); }
 
   // ---- Master magecraft · Command Seals
@@ -236,7 +239,7 @@
     const mine = servantsOf(st, m.side).find(live), tg = tgt && U(st, tgt);
     const lv = clamp((m.mlv && m.mlv[id]) || 1, 1, 4), pw = 0.85 + lv * 0.15;
     let p = 0.6 + m.circuits * 0.003 + RANGE[m.range].spell - (m.hp < m.hpMax * 0.5 ? 0.15 : 0) + (lv - 1) * 0.05;
-    if (s.tg === 'enemy') { const t = tg && live(tg) && tg.side !== m.side ? tg : pickFoe(st, m, null); if (!t) return; if (t.type === 'sv') p -= t.mr * 0.07; p -= Math.min(0.3, dist(m, t) / 200);
+    if (s.tg === 'enemy') { const t = tg && live(tg) && tg.team !== m.team ? tg : pickFoe(st, m, null); if (!t) return; if (t.type === 'sv') p -= t.mr * 0.07; p -= Math.min(0.3, dist(m, t) / 200);
       const hit = rnd(st) < clamp(p, 0.08, 0.95);
       emit(st, { e: 'spell', unit: m.uid, spell: id, n: s.n, tgt: t.uid, ok: hit });
       if (!hit) return;
@@ -366,18 +369,18 @@
         else dmgTo(x, 26 + r * 9); } break;
       case 'revenge': for (const x of hitList) dmgTo(x, 20 + Math.min(220, u.dmgTaken * 0.75)); u.dmgTaken = 0; break;
       case 'field': {
-        const team = st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x)), d = 14 + r;
+        const team = st.units.filter(x => x.team === u.team && x.type === 'sv' && live(x)), d = 14 + r;
         st.field.push({ by: u.uid, side: u.side, n: np.name, until: st.t + d, f });
         for (const x of team) { buff(st, x, 'atk', 0.3, d, { src: 'field' }); buff(st, x, 'def', 0.15, d, { src: 'fieldD' }); if (f.includes('heal')) buff(st, x, 'regen', 5, d, { src: 'fieldH' }); }
         for (const x of hitList) { if (f.includes('curse') || f.includes('labyrinth')) buff(st, x, 'weaken', 0.25, d, { src: 'field' }); buff(st, x, 'weakenAtk', 0.15, d, { src: 'field' }); if (f.includes('ubw') || f.includes('curse')) dmgTo(x, 16 + r * 4); }
         if (f.includes('ubw')) buff(st, u, 'ubw', 1, d, { src: 'field' });   // inside the Reality Marble every attack is a rain of swords
         break; }
-      case 'guard': { const team = st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x));
+      case 'guard': { const team = st.units.filter(x => x.team === u.team && x.type === 'sv' && live(x));
         for (const x of team) buff(st, x, 'def', 0.6, 6 + r * 0.5, { src: 'guard' });
         if (f.includes('taunt')) buff(st, u, 'taunt', 1, 8, { src: 'guard' });
         const ms = masterOf(st, u.side); if (ms && ms.alive) ms.shield = Math.max(ms.shield, 30); break; }
-      case 'heal': for (const x of st.units.filter(y => y.side === u.side && y.type === 'sv' && live(y))) { x.buffs = x.buffs.filter(b => !['weaken', 'weakenAtk', 'poison', 'noheal', 'blind'].includes(b.k)); healU(st, x, 40 + r * 9); } break;
-      case 'buff': { const d = 15 + r; const team = np.k === 'army' ? st.units.filter(x => x.side === u.side && x.type === 'sv' && live(x)) : [u];
+      case 'heal': for (const x of st.units.filter(y => y.team === u.team && y.type === 'sv' && live(y))) { x.buffs = x.buffs.filter(b => !['weaken', 'weakenAtk', 'poison', 'noheal', 'blind'].includes(b.k)); healU(st, x, 40 + r * 9); } break;
+      case 'buff': { const d = 15 + r; const team = np.k === 'army' ? st.units.filter(x => x.team === u.team && x.type === 'sv' && live(x)) : [u];
         for (const x of team) { buff(st, x, 'all', 0.35, d, { src: 'npb' }); if (f.includes('reveal')) buff(st, x, 'acc', 0.3, d, { src: 'npr' }); }
         if (f.includes('lastStand')) buff(st, u, 'endure', 1, d, { src: 'npe' });
         break; }
@@ -534,8 +537,8 @@
     st.field = st.field.filter(f => f.until > st.t);
     // end: a side is out when it has no servant left on the field
     for (const side of st.sides) if (!side.out && !servantsOf(st, side.id).some(live)) { side.out = true; emit(st, { e: 'side_out', side: side.id }); }
-    const left = st.sides.filter(s => !s.out);
-    if (left.length <= 1 || st.t >= st.limit) { st.over = { winner: left.length === 1 ? left[0].id : null, t: st.t, timeout: st.t >= st.limit }; st.win = null; emit(st, { e: 'end', ...st.over }); }
+    const left = st.sides.filter(s => !s.out), lt = [...new Set(left.map(s => s.team))];
+    if (lt.length <= 1 || st.t >= st.limit) { st.over = { winner: lt.length === 1 ? left[0].id : null, team: lt.length === 1 ? lt[0] : null, t: st.t, timeout: st.t >= st.limit }; st.win = null; emit(st, { e: 'end', ...st.over }); }
     return st.ev;
   }
 
@@ -580,10 +583,10 @@
   }
   // The outcome of a battle for the war: per side, the servant's and master's HP as a percentage, mana, seals left and how it ended
   function summary(st) {
-    const out = { winner: st.over ? st.over.winner : null, t: st.t, timeout: !!(st.over && st.over.timeout), sides: {} };
+    const out = { winner: st.over ? st.over.winner : null, team: st.over ? st.over.team : null, t: st.t, timeout: !!(st.over && st.over.timeout), sides: {} };
     for (const sd of st.sides) {
       const m = masterOf(st, sd.id), u = servantsOf(st, sd.id)[0];
-      out.sides[sd.id] = { hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0, alive: !!(u && u.alive), gone: !!(u && u.gone),
+      out.sides[sd.id] = { team: sd.team, hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0, alive: !!(u && u.alive), gone: !!(u && u.gone),
         mhp: m ? Math.max(0, Math.round(m.hp / m.hpMax * 100)) : 0, malive: !!(m && m.alive), seals: m ? m.seals : 0 };
     }
     return out;

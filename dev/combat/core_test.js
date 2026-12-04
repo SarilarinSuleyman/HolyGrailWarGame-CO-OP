@@ -148,5 +148,21 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
   ok(C.eff(st, st.units.find(u => u.uid === 'a:0')).low < 1 || st.log.some(e => e.e === 'fade'), 'a starved servant weakens and fades');
 }
 
+{ // C4 group battles: allies never strike each other; two against one wins most of the time; a free-for-all ends with one side
+  let friendly = 0, two = 0, ffaOk = 0, ffaT = 0;
+  for (let s = 1; s <= 20; s++) {
+    const st = C.create({ seed: s, sides: [{ ...side('a', false, 'cuchulainn'), team: 'x' }, { ...side('c', false, 'medusa'), team: 'x' }, { ...side('b', false, 'artoria'), team: 'y' }] });
+    run(st, { ticks: 4000, each: x => { for (const e of x.ev) if ((e.e === 'hit' || e.e === 'np_hit') && e.unit && e.tgt && e.unit[0] !== 'b' && e.tgt[0] !== 'b') friendly++; } });
+    if (st.over && st.over.team === 'x') two++;
+    const f = C.create({ seed: s, sides: ['a', 'b', 'c', 'd'].map((id, i) => side(id, false, ['heracles', 'emiya', 'medea', 'cuchulainn'][i])) });
+    run(f, { ticks: 6000 }); if (f.over && (f.over.winner || f.over.timeout)) ffaOk++; ffaT += f.t;
+  }
+  ok(!friendly, 'allies never hit each other (' + friendly + ')');
+  ok(two >= 14, 'two servants beat one most of the time (' + two + '/20)');
+  ok(ffaOk === 20, 'a four-side free-for-all always ends (' + ffaOk + '/20, avg ' + Math.round(ffaT / 20) + ' s)');
+  const sm = C.summary(C.create({ seed: 1, sides: [{ ...side('a', false, 'emiya'), team: 'x' }, side('b', false, 'artoria')] }));
+  ok(sm.sides.a.team === 'x' && sm.sides.b.team === 'b', 'summary carries the team of each side');
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);

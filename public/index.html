@@ -16229,7 +16229,7 @@ function makeSim(){
   function cwMe(){ const w=W(); return {alive:!!(w.heroAlive&&!S.dead), hp:Math.round(w.hp||0), dead:!!S.dead, out:!!w.out, done:!!(w.ended||S.dead), hero:S.hero, seals:w.seals}; }
   function cwWait(k,n){ W().cw.wait={k,n}; }
   function cwPoll(){ const w=W(), q=w.cw.wait;
-    if(q.k==='pvp'||q.k==='pvpb'||q.k==='combat'){ w.cw.wait=null; if(q.k==='pvpb') pvpBracket(q.r); else pvpStep(); const nq=w.cw.wait; if(!nq||nq.k!==q.k||nq.slot!==q.slot||nq.r!==q.r) H.change(); return; }   // M4.2 · C2: the board decides
+    if(q.k==='pvp'||q.k==='pvpb'||q.k==='combat'){ w.cw.wait=null; if(q.k==='pvpb') pvpFinal(); else pvpStep(); const nq=w.cw.wait; if(!nq||nq.k!==q.k||nq.slot!==q.slot||nq.r!==q.r) H.change(); return; }   // M4.2 · C2: the board decides
     if(!H.coopGate||!H.coopGate(q.k,q.n)) return;
     w.cw.wait=null;
     if(q.k==='day') dayStart();
@@ -16275,15 +16275,15 @@ function makeSim(){
     finally { const L=CW_LOG; CW_LOG=null; if(send){ cwCollect(); w.cw.pend={}; if(H.coopSend) H.coopSend('final',w.day,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans,notices:(L||[]).slice(0,12)}); } } }
   function cwFinalIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor('F'+n); if(!x){ cwFinalFight(false); cwFinalStep(); return; } cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); for(const t of x.notices||[]) log(t,'notice');
     cwFinalStep(); }
-  // M4.2: every master of the roster is in the final bracket, in an order every engine computes alike (no host needed). A master without
-  // a servant shows a 'down' card (their own, or the room's once they are out of the war) and the other one goes through
+  // M4.2 · C4: every master of the roster is in the final battle, in an order every engine computes alike (no host needed). A master without
+  // a servant shows a 'down' card (their own, or the room's once they are out of the war)
   function cwBr(){ const w=W(), me=cwMePid(); if(!me||!H.coopBoard) return null; const all=[me,...w.cw.humans.map(h=>h.pid)].sort(); if(all.length<2) return null;
     let sd=(w.day*7919)|0; for(const p of all) for(let i=0;i<p.length;i++) sd=Math.imul(sd^p.charCodeAt(i),16777619);
     const r=mulberry(sd), o=all.slice(); for(let i=o.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [o[i],o[j]]=[o[j],o[i]]; }
     return {seed:sd|0,order:o}; }
   function cwFinalStep(){ const w=W(), br=w.cw.br=cwBr(), me=cwMePid();
-    if(br&&w.heroAlive&&!S.dead){ w.queue.push(()=>pvpBracket(1)); return; }
-    if(br&&H.coopPut){ const i=br.order.indexOf(me), pi=i-(i%2); if(pi+1<br.order.length){ const e=pvpVB(br,1,pi/2,br.order[pi],br.order[pi+1]); H.coopPut(e.d,'c:'+e.key,{down:1}); } }
+    if(br&&w.heroAlive&&!S.dead){ w.queue.push(()=>pvpFinal()); return; }
+    if(br&&H.coopPut) H.coopPut(w.day,'c:'+pvpFK(),{down:1,with:br.order.slice().sort()});
     cwFinalTail(); }
   // The last master standing meets the last NPC pair; then the war ends for this engine
   function cwFinalTail(){ const w=W(); const foes=contracted().filter(p=>!p.ally);
@@ -16314,18 +16314,21 @@ function makeSim(){
   function cwPair(){ const w=W(), B=H.coopBoard(w.day,'i')||{}, me=cwMePid(), I={}, used=new Set(), out=[];
     for(const [pid,v] of Object.entries(B)) if(v&&typeof v==='object'&&v.alive&&(pid===me||(cwH(pid)&&cwH(pid).alive))) I[pid]=v;
     const add=(a,b,kind,atk,def)=>{ used.add(a); used.add(b); out.push({key:`${w.day}.${out.length+1}`,d:w.day,a,b,seed:(R()*2147483647)|0,kind,atk:atk||'',def:def||''}); };
-    for(const a of shuffle(Object.keys(I).sort())){ const x=I[a], t=x.target, y=I[t]; if(x.mode!=='raid'||used.has(a)||!y||used.has(t)||t===a) continue;
+    for(const a of shuffle(Object.keys(I).sort())){ const x=I[a], t=x.target, y=I[t]; if(x.mode!=='raid'||used.has(a)||!y||t===a) continue;
+      if(used.has(t)){ const o=out.find(q=>q.b===t&&q.kind==='raid'&&(q.al||[]).length<2); if(o){ used.add(a); o.al=[...(o.al||[]),a]; } continue; }   // C4: joins a raid already on that master
       if(y.mode==='hide'&&ch(.4)) continue;
       add(a,t,'raid',a,y.mode==='defend'?t:''); }
     const sc=shuffle(Object.keys(I).sort().filter(p=>!used.has(p)&&I[p].mode==='scout'));
     for(let k=0;k+1<sc.length;k+=2) if(ch(.35)) add(sc[k],sc[k+1],'meet');
     return out; }
   function cwPvpQueue(list){ const w=W(), me=cwMePid(); if(!me||w.ended||S.dead) return;
-    const e=(Array.isArray(list)?list:[]).find(x=>x&&(x.a===me||x.b===me)&&typeof x.key==='string');
+    const e=(Array.isArray(list)?list:[]).find(x=>x&&(x.a===me||x.b===me||(Array.isArray(x.al)&&x.al.includes(me)))&&typeof x.key==='string');
     if(e){ w.cwPvp=w.day; w.queue.unshift(()=>pvpBegin(e)); return; }
     const i=w.cwIntent; if(i&&i.d===w.day&&i.mode==='raid'&&w.heroAlive) log(`${cwHName(i.target)}'s hideout was empty. Only traces of a bounded field were left; they had gone into hiding somewhere.`,'war'); }
-  // C2: a duel is a real-time battle the room server runs (the combat core, public/combat/). Each engine puts its card on the board; when both
-  // are in, the server starts the battle, both pages show it (coop/bridge.js) and the server puts the result on the board ('r:<key>').
+  // C2: a duel is a real-time battle the room server runs (the combat core, public/combat/). Each engine puts its card on the board; when every
+  // card is in, the server starts the battle, the pages show it (coop/bridge.js) and the server puts the result on the board ('r:<key>').
+  // C4: a meeting can hold more than two masters — raid allies (team '1' against the raided master, team '2') and the final night, where
+  // every master of the roster fights in one battle, each on their own.
   // C3: the master's life goes into the battle — magecraft branches → the battle's spells (best level of each, at most 3), martial arts,
   // magic circuits (grade + mana), health, trust and compatibility
   const ART_CB={enhance:'reinforce',heal:'heal',baptism:'heal',element:'gandr',jewel:'gandr',rune:'gandr',curse:'gandr',blackkey:'gandr',mind:'bindM',puppet:'bindM',necro:'bindM',charm:'bindM',barrier:'ward',alchemy:'ward',astro:'ward'};
@@ -16333,66 +16336,59 @@ function makeSim(){
     for(const [k,a] of Object.entries(A)){ const lv=Math.min(4,a.lv|0); if(lv<1) continue; const c=ART_CB[k]; if(c) mg[c]=Math.max(mg[c]||0,lv); else if(ARTS[k]&&ARTS[k].br==='martial') body=Math.max(body,lv); }
     const magic=Object.fromEntries(Object.entries(mg).sort((a,b)=>b[1]-a[1]).slice(0,3));
     return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body}; }
-  function pvpCard(){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1};
-    return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster()}; }
+  function pvpCard(v){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1,with:v.ps.slice().sort()};
+    return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster(),
+      with:v.ps.slice().sort(),...(v.team?{team:v.team}:{})}; }
   // A card on the board: 'auto' = an absent master (their servant fights alone) · anything that is not a live card = no servant to fight with
   const pvpDown=v=>v!=='auto'&&(!v||typeof v!=='object'||!!v.down);
   const pvpB=(d,slot)=>(H.coopBoard&&H.coopBoard(d,slot))||{};
-  function pvpCards(v){ const B=pvpB(v.d,'c:'+v.key); if(B[v.a]==null||B[v.b]==null) return null; return [B[v.a],B[v.b]]; }
+  function pvpCards(v){ const B=pvpB(v.d,'c:'+v.key); return v.ps.every(p=>B[p]!=null)?v.ps.map(p=>B[p]):null; }
   const pvpRes=v=>{ const r=pvpB(v.d,'r:'+v.key)._; return r&&typeof r==='object'?r:null; };
-  // The outcome of any duel on the board (null while it is still going) — the final bracket needs the other pairs' results too
-  function pvpOutcome(v){ const c=pvpCards(v); if(!c) return null; const da=pvpDown(c[0]), db=pvpDown(c[1]);
-    if(da||db) return {win:da&&db?null:da?v.b:v.a};
-    const r=pvpRes(v); return r?{win:r.win||null}:null; }
-  function pvpWaitOn(v,slot){ W().cw.wait={k:'pvp',n:v.d,slot,pids:[v.a,v.b]}; }
+  const pvpWin=r=>Array.isArray(r.winners)?r.winners:r.win?[r.win]:[];
+  // The outcome of any meeting on the board (null while it is still going) — for the tests
+  function pvpOutcome(v){ const r=pvpRes(v); return r?{win:r.win||null,winners:pvpWin(r)}:null; }
   function pvpBegin(e){ const w=W(), me=cwMePid(); if(w.ended||S.dead||!me||(w.pvDone||{})[e.key]) return;
-    const v={key:e.key,d:e.d|0,a:e.a,b:e.b,kind:e.kind,fin:e.fin|0,side:e.a===me?'a':'b'};
-    v.opp=v.side==='a'?v.b:v.a; w.pv=v;
-    const o=cwH(v.opp), on=cwHName(v.opp), oc=o&&H_BY[o.hero]?cwC(H_BY[o.hero]):'servant';
-    log(v.fin?`Final night · duel ${v.fin}. Your opponent: ${on}'s ${oc}.`:v.kind==='raid'?(e.atk===me?`You raided ${on}'s hideout. Beyond the bounded field, their ${oc} stood to meet you.`:`${on} raided your hideout, with their ${oc} in the lead.`):`In an alley while scouting, you ran into ${on}'s ${oc}. There is no way to avoid it.`,'war');
-    if(H.coopPut) H.coopPut(v.d,'c:'+v.key,pvpCard());
+    const ps=e.ps||[e.a,e.b,...(e.al||[])].filter(Boolean), team=e.ps?null:Object.fromEntries([...[e.a,...(e.al||[])].map(p=>[p,'1']),[e.b,'2']]);
+    const v={key:e.key,d:e.d|0,ps,team,kind:e.kind,fin:e.fin|0,raid:e.a||''};
+    v.foes=ps.filter(p=>p!==me&&(!team||team[p]!==team[me])); v.allies=ps.filter(p=>p!==me&&!v.foes.includes(p)); w.pv=v;
+    const nm=p=>{ const o=cwH(p); return `${cwHName(p)}'s ${o&&H_BY[o.hero]?cwC(H_BY[o.hero]):'servant'}`; };
+    if(v.fin) log(`Final night. Every master still in the war meets on one battlefield: ${v.foes.map(nm).join(', ')}.`,'war');
+    else if(v.kind==='raid'){ const d=e.b, on=cwHName(d);
+      log(d===me?`${v.foes.map(cwHName).join(' and ')} raided your hideout.`:e.a===me?`You raided ${on}'s hideout. Beyond the bounded field, ${nm(d)} stood to meet you.`:`You joined ${cwHName(e.a)}'s raid on ${on}'s hideout.`,'war');
+      if(v.allies.length&&d!==me) log(`Fighting at your side: ${v.allies.map(nm).join(', ')}.`,'war'); }
+    else log(`In an alley while scouting, you ran into ${nm(v.foes[0])}. There is no way to avoid it.`,'war');
+    if(H.coopPut) H.coopPut(v.d,'c:'+v.key,pvpCard(v));
     pvpStep(); }
-  // Move the duel on as far as the board allows: wait for the cards, then for the server's battle and its result
+  // Move the meeting on as far as the board allows: wait for the cards (absent masters get 'auto' / 'down'), then for the server's result
   function pvpStep(){ const w=W(), v=w.pv; if(!v) return;
-    const c=pvpCards(v); if(!c){ pvpWaitOn(v,'c:'+v.key); return; }
-    if(pvpDown(c[0])||pvpDown(c[1])){ pvpEnd(v,null,c); return; }
-    const r=pvpRes(v); if(r){ pvpEnd(v,r,c); return; }
+    if(!pvpCards(v)){ w.cw.wait={k:'pvp',n:v.d,slot:'c:'+v.key,pids:v.ps.slice()}; return; }
+    const r=pvpRes(v); if(r){ pvpEnd(v,r); return; }
     if(!v.told){ v.told=1; log('The battle begins. Give your orders in the battle window — your servant fights on its own judgement until you do.','war'); }
-    w.cw.wait={k:'combat',n:v.d,key:v.key,pids:[v.a,v.b]}; }
-  function pvpEnd(v,r,c){ const w=W(), me=cwMePid(), x=cwH(v.opp), on=cwHName(v.opp), oh=x&&H_BY[x.hero], onm=oh?cwN(oh):'servant';
+    w.cw.wait={k:'combat',n:v.d,key:v.key,pids:v.ps.slice()}; }
+  function pvpEnd(v,r){ const w=W(), me=cwMePid(), win=pvpWin(r), M=(r.sides||{})[me], sec=Math.round(r.t||0);
     (w.pvDone=w.pvDone||{})[v.key]=1; w.pv=null; if(w.cw.wait&&(w.cw.wait.k==='pvp'||w.cw.wait.k==='combat')) w.cw.wait=null;
-    const next=()=>{ if(!v.fin) return; if(w.heroAlive&&!S.dead) w.queue.unshift(()=>pvpBracket(v.fin+1)); else cwFinalTail(); };
-    if(!r){ const md=pvpDown(c[v.side==='a'?0:1]), od=pvpDown(c[v.side==='a'?1:0]);
-      if(md&&od) log('Neither servant was in any shape to fight.','war');
-      else if(od){ log(`${on}'s servant was already in no shape to fight.`,'war'); if(x){ x.alive=false; x.hp=0; } }
-      else log('Without a servant you could not face them. You slipped away into the dark.','war');
-      next(); return; }
-    const M=(r.sides||{})[me], O=(r.sides||{})[v.opp], sec=Math.round(r.t||0);
+    const nm=p=>{ const o=cwH(p), h=o&&H_BY[o.hero]; return `${cwHName(p)}'s ${h?cwN(h):'servant'}`; };
+    const next=()=>{ if(v.fin) cwFinalTail(); };   // the final battle settles the night
+    // the other masters: who fell (on the final night, everyone outside the winning side loses their servant)
+    let killed=0;
+    for(const p of v.ps){ if(p===me) continue; const x=cwH(p), O=(r.sides||{})[p]; if(!x) continue;
+      if(r.none){ if(pvpDown(pvpB(v.d,'c:'+v.key)[p])){ x.alive=false; x.hp=0; } continue; }
+      if(!O) continue; x.hp=O.hp;
+      if(!O.alive||(v.fin&&!win.includes(p))){ x.alive=false; x.hp=0; if(v.foes.includes(p)){ killed++; log(`${nm(p)} scattered into light.`,'war'); } else log(`Your ally ${nm(p)} fell.`,'loss'); } }
+    if(r.none){ log(win.includes(me)?(v.ps.length>2?'The others were in no shape to fight.':`${nm(v.foes[0])} was already in no shape to fight.`):'Without a servant you could not face them. You slipped away into the dark.','war'); next(); return; }
     if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); if(M.malive) S.st.health=Math.max(1,Math.min(S.st.health,M.mhp)); }   // C3: wounds and spent seals stay
-    if(x&&O) x.hp=O.hp;
-    const myDead=!!(M&&!M.alive), oDead=!!(O&&!O.alive);
-    if(r.none) log('The two servants never crossed blades — the night swallowed them both.','war');
-    else if(oDead){ if(x){ x.alive=false; x.hp=0; } log(`${on}'s ${onm} scattered into light. You won the battle. (${sec} s)`,'war'); wrec('mine',`Defeated ${on}'s ${onm} in battle`); }
-    else if(r.win===me) log(O&&O.gone?`${on}'s ${onm} fled from the battlefield. (${sec} s)`:`${on}'s ${onm} could fight no more. (${sec} s)`,'war');
-    else if(!myDead&&M&&M.gone) log('Your servant got away from the battlefield.','war');
-    else if(!myDead) log(r.timeout?'Neither side could finish it. Both servants withdrew into the dark.':'The battle ended without a winner.','war');
-    if(M&&!M.malive){ log(`${on}'s ${onm} broke through to you. Your Command Seals went dark.`,'loss'); S.st.health=0; S.flags.war='dead'; die(`Fell in battle against ${on}'s ${onm}`); return; }   // C3: the master fell
-    if(myDead){ log(`You were overwhelmed by ${on}'s ${onm}.`,'loss'); w.usedRevive=true; w.hp=0; myHeroDown({hero:x?x.hero:'',cls:x?x.cls:'',alive:!oDead,revealed:true,mname:on}); }
+    const myDead=!!(M&&(!M.alive||(v.fin&&!win.includes(me)))), by=v.foes.find(p=>win.includes(p))||v.foes[0], bx=cwH(by);
+    if(killed&&!myDead) wrec('mine',`Won a battle against ${v.foes.map(nm).join(', ')}`);
+    if(M&&!M.malive){ log(`${nm(by)} broke through to you. Your Command Seals went dark.`,'loss'); S.st.health=0; S.flags.war='dead'; die(`Fell in battle against ${nm(by)}`); return; }   // C3: the master fell
+    if(myDead){ log(`You were overwhelmed by ${nm(by)}. (${sec} s)`,'loss'); w.usedRevive=true; w.hp=0; myHeroDown({hero:bx?bx.hero:'',cls:bx?bx.cls:'',alive:!!(bx&&bx.alive),revealed:true,mname:cwHName(by)}); }
+    else if(win.includes(me)) log(killed?`You won the battle. (${sec} s)`:`Your enemies withdrew from the battlefield. (${sec} s)`,'war');
+    else if(M&&M.gone) log('Your servant got away from the battlefield.','war');
+    else log(r.timeout?'Neither side could finish it. Both sides withdrew into the dark.':'The battle ended without a winner.','war');
     next(); }
-  // Final night: round k of the bracket (round 1 from the host's order, then the winners in order; an odd one out waits for the next round)
-  function pvpVB(br,k,j,a,b){ return {key:`F${W().day}.${k}.${j}`,d:W().day,a,b}; }
-  function pvpBracket(k){ const w=W(), br=w.cw.br, me=cwMePid(); if(w.ended||S.dead) return; if(!br||!w.heroAlive){ cwFinalTail(); return; }
-    let L=br.order.slice();
-    for(let j=1;j<k;j++){ const nx=[];
-      for(let i=0;i<L.length;i+=2){ if(i+1>=L.length){ nx.push(L[i]); continue; } const oc=pvpOutcome(pvpVB(br,j,i/2,L[i],L[i+1]));
-        if(!oc){ w.cw.wait={k:'pvpb',n:w.day,r:k,slot:`c:F${w.day}.${j}.${i/2}`,pids:[L[i],L[i+1]],any:1}; return; } if(oc.win) nx.push(oc.win); }
-      L=nx; }
-    for(const h of w.cw.humans) if(br.order.includes(h.pid)&&!L.includes(h.pid)){ h.alive=false; h.hp=0; }
-    if(!L.includes(me)){ cwFinalTail(); return; }
-    if(L.length<=1){ log('You are the only master left.','war'); cwFinalTail(); return; }
-    const i=L.indexOf(me), pi=i-(i%2);
-    if(pi+1>=L.length){ log(`Final night · duel ${k}. No opponent — waiting for the other duels to end.`,'war'); pvpBracket(k+1); return; }
-    const e=pvpVB(br,k,pi/2,L[pi],L[pi+1]); pvpBegin({...e,kind:'final',fin:k}); }
+  // C4: the final night is one battle of every master of the roster, each on their own
+  const pvpFK=()=>`F${W().day}.all`;
+  function pvpFinal(){ const w=W(), br=w.cw.br; if(w.ended||S.dead) return; if(!br||!w.heroAlive){ cwFinalTail(); return; }
+    pvpBegin({key:pvpFK(),d:w.day,ps:br.order.slice(),kind:'final',fin:1}); }
   // The room's roster for this war: the host's NPC pairs minus classes held by players. Called on the host's engine at READY
   function coopRoster(humanCls){ const w=W(); if(!w) return null; const tk=new Set(humanCls||[]);
     return {npcs:JSON.parse(JSON.stringify(w.pairs.filter(p=>!tk.has(p.cls)))).map((p,k)=>({...p,i:k+1}))}; }

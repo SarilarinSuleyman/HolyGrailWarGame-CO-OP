@@ -374,7 +374,7 @@ test('R16 M3 life phase: 7 real engine lives race for classes, all READY', async
   return `classes ${cls.join(',')} · NPC ${npc.join(',') || '-'} · ${conflicts} conflict re-rolls`;
 });
 
-test('R17 M4.1 + M4.2 + C2 shared war: the same 7 engines play one war on the room clock to the end (raids · server battles with orders · final bracket)', async () => {
+test('R17 M4.1 + M4.2 + C2 shared war: the same 7 engines play one war on the room clock to the end (raids · server battles with orders · the final battle)', async () => {
   if (!R16) throw new Error('needs R16');
   const { P, host } = R16; R16 = null;
   // Each bot wires the engine hooks like public/coop/bridge.js (outbox resent until acked)
@@ -416,14 +416,15 @@ test('R17 M4.1 + M4.2 + C2 shared war: the same 7 engines play one war on the ro
   while (P.some(inWar) || P.some(p => p.q.length)) {
     if (Date.now() - t0 > 300000) throw new Error('war stuck: ' + P.map(p => { const v = p.sim.coop().war; return v ? `${v.day}${v.tod}${v.wait ? '/' + v.wait.k + v.wait.n : ''}` : '-'; }).join(' ') + ' · room day ' + host.state.war.day);
     for (const p of P) {
-      if (inWar(p)) for (let k = 0; k < 40 && inWar(p); k++) { if (p.sim.S.pending) p.sim.resolve(pick(p.sim), 'x'); else p.sim.tick(1); if (p.sim.S.war && p.sim.S.war.pvDone) for (const key of Object.keys(p.sim.S.war.pvDone)) duels.add(key); }
+      if (inWar(p)) for (let k = 0; k < 40 && inWar(p); k++) { if (p.sim.S.pending) p.sim.resolve(pick(p.sim), 'x'); else p.sim.tick(1); if (p.sim.S.war && p.sim.S.war.pvDone) for (const key of Object.keys(p.sim.S.war.pvDone)) duels.add(key); if (p.sim.S.war && p.sim.S.war.final && p.sim.S.war.heroAlive && !p.sim.S.dead) p.atFinal = 1; }
       { // like the bridge: a master already out of the war gets a 'down' card on the board (the final bracket holds every master)
         const v = p.sim.coop(), q = v && v.war && v.war.wait, w = p.c.state.war;
         if (q && q.slot && w) { const B = (w.boards[q.n] || {})[q.slot] || {}; for (const x of q.pids || []) if (x !== p.c.state.you.playerId && B[x] === undefined && w.done.includes(x) && !(p.asked || (p.asked = {}))[q.slot + x]) { p.asked[q.slot + x] = 1; p.c.warPut(q.n, q.slot, 'down', x); } }
       }
       { // C2: a master in a battle gives an order now and then (the side is the one the server gave this player)
         const v = p.sim.coop(), q = v && v.war && v.war.wait, b = q && q.k === 'combat' && p.c.state.war.bts[q.key];
-        if (b && !b.end && rnd() < 0.3) { const me = (b.a === p.c.state.you.playerId ? 'a' : 'b'), foe = me === 'a' ? 'b' : 'a';
+        const ps = b && (b.ps || [b.a, b.b]), me = b && 'abcdefg'[ps.indexOf(p.c.state.you.playerId)], foe = b && (b.setup.sides.find(sd => sd.id !== me && (sd.team == null || sd.team !== (b.setup.sides.find(x => x.id === me) || {}).team)) || {}).id;
+        if (b && !b.end && me && foe && rnd() < 0.3) {
           const c = [{ k: 'order', unit: me + ':0', order: ['attack', 'close', 'keep', 'defend', 'auto'][Math.floor(rnd() * 5)], tgt: foe + ':0' }, { k: 'np', unit: me + ':0', tgt: foe + ':0' }, { k: 'range', range: ['near', 'mid', 'far'][Math.floor(rnd() * 3)] }, { k: 'react', choice: 'defend' }][Math.floor(rnd() * 4)];
           p.c.btCmd(q.key, c); (p.cmds = p.cmds || 0, p.cmds++); }
       }
@@ -435,14 +436,14 @@ test('R17 M4.1 + M4.2 + C2 shared war: the same 7 engines play one war on the ro
   await until(() => host.state.room.war.done.length === 7, 15000, 'every player out of the shared clock');
   assert.deepEqual(P.map(p => p.refused || 0), [0, 0, 0, 0, 0, 0, 0], 'no report refused');
   const days = P.map(p => p.maxDay), alive = P.filter(p => p.sim.S.war.heroAlive && !p.sim.S.dead).length;
-  assert.ok([...duels].some(k => k.startsWith('F')), 'the final bracket was fought: ' + [...duels]);
+  if (P.some(p => p.atFinal)) assert.ok([...duels].some(k => k.startsWith('F')), 'the final battle was fought: ' + [...duels]);   // C4: one battle of every master still holding a servant
   assert.ok(alive <= 1, 'at most one master still has a servant after the final night: ' + alive);
   // C2: every battle has the server's result, and every page that replays it with the stamped commands gets the same result
   const Core = require('../../../public/combat/core.js'), bts = Object.values(host.state.war.bts || {});
   for (const b of bts) {
     assert.ok(b.end, 'battle ' + b.key + ' has a result');
-    const st = Core.create(b.setup); Core.advance(st, b.cmds, 1e6); const sm = Core.summary(st);
-    assert.deepEqual(b.end.sides[b.a], sm.sides.a, 'replay = server (' + b.key + ')'); assert.deepEqual(b.end.sides[b.b], sm.sides.b);
+    const st = Core.create(b.setup); Core.advance(st, b.cmds, 1e6); const sm = Core.summary(st), ps = b.ps || [b.a, b.b];
+    for (const [id, x] of Object.entries(sm.sides)) assert.deepEqual(b.end.sides[ps['abcdefg'.indexOf(id)]], x, 'replay = server (' + b.key + ')');
   }
   const ncmd = P.reduce((a, p) => a + (p.cmds || 0), 0);
   // Everyone's engine agrees on who is still standing (the humans list each engine kept)

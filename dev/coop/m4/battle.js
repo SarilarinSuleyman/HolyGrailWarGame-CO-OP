@@ -12,10 +12,12 @@ const Core = require('../../../public/combat/core.js');
 const MUTANTS = [
   ['hero taken from the card', "servants: [{ hero: h.hero,", 'servants: [{ hero: (c.hero || h.hero),'],
   ['commands act at once (no lead)', 'BT_LEAD = 2,', 'BT_LEAD = 0,'],
-  ['anyone may command a battle', "if (!b || (pid !== b.a && pid !== b.b))", 'if (!b)'],
+  ['anyone may command a battle', "if (!b || me < 0 || !b.setup.sides.some(s => s.id === BT_IDS[me]))", 'if (!b)'],
   ['clients may write results', " || m.slot.startsWith('r:')", ''],
-  ['a down card still starts a battle', '&& !v.down', ''],
+  ['a down card still starts a battle', "(TYPE_OK.o(S[p]) && !S[p].down)", '(TYPE_OK.o(S[p]))'],
   ['magecraft levels dropped (C3)', 'magic, magicLv: ml } : {})', 'magic } : {})'],
+  ['the battle starts before every card is in (C4)', "if (!pids || !pids.every(p => S[p] !== undefined)) return;", 'if (!pids) return;'],
+  ['allies are enemies (C4)', '...(team(p) ? { team: team(p) } : {}), ', ''],
   ['final night allows escape', "noEscape: key.startsWith('F')", 'noEscape: false'],
   ['result never written', "B.s[slot] = { _: res };", ''],
 ];
@@ -55,7 +57,8 @@ const cmd = (p, key, c) => p.c.say({ v: 1, t: 'bt_cmd', key, cmd: c, id: 'bc' + 
 const card = (o = {}) => ({ hero: 'heracles', hp: 90, sm: 70, seals: 3, trust: 60, ...o });
 // Both players put their cards for duel `key` → the battle starts
 async function duel(x, key = '1.1', ca = card(), cb = card()) {
-  await put(x.host, 1, 'c:' + key, ca); await put(x.ps[0], 1, 'c:' + key, cb);
+  const w = [x.host.playerId, x.ps[0].playerId].sort(), W = c => (c && typeof c === 'object' && !c.with ? { ...c, with: w } : c);
+  await put(x.host, 1, 'c:' + key, W(ca)); await put(x.ps[0], 1, 'c:' + key, W(cb));
   return x.host.c.of('bt_start').find(m => m.key === key);
 }
 // Run the room clock until the battle's result is on the board
@@ -83,9 +86,11 @@ test('01 both cards in → bt_start to everyone: sides by player id, heroes from
 
 test("02 no battle for a 'down' card; 'auto' = the servant fights alone; the final night has no escape", async () => {
   const x = await warOn(1);
-  await put(x.host, 1, 'c:1.1', card()); await put(x.ps[0], 1, 'c:1.1', { down: 1 });
+  const w2 = [x.host.playerId, x.ps[0].playerId].sort();
+  await put(x.host, 1, 'c:1.1', card({ with: w2 })); await put(x.ps[0], 1, 'c:1.1', { down: 1, with: w2 });
   assert.equal(x.host.c.of('bt_start').length, 0, 'no fight against a downed servant');
-  await put(x.host, 1, 'c:F1.1.0', card());
+  assert.equal(x.host.c.of('war_put').find(m => m.slot === 'r:1.1').val.win, x.host.playerId, 'the one still standing wins');
+  await put(x.host, 1, 'c:F1.1.0', card({ with: w2 }));
   x.w.rt.clock.t += 60e3; // the other player never answers: 'auto' after the time limit
   await put(x.host, 1, 'c:F1.1.0', 'auto', x.ps[0].playerId);
   const b = x.host.c.of('bt_start').find(m => m.key === 'F1.1.0');
@@ -105,6 +110,42 @@ test("02b C3: the master's life on the card → the battle (magecraft levels · 
   assert.deepEqual(o.master.magic, [], 'no magecraft on the card: none in battle');
   const st = Core.create(b.setup), mu = st.units.find(u => u.uid === (me.id + ':m'));
   assert.ok(mu.body === 4 && mu.mlv.gandr === 3 && mu.hp < mu.hpMax * 0.45, 'the core takes them');
+});
+
+test('02c C4: a raid with an ally — three masters, two teams; the battle waits for every card on the "with" list', async () => {
+  const x = await warOn(2), [h, p1, p2] = [x.host, x.ps[0], x.ps[1]];
+  const ps = [h.playerId, p1.playerId, p2.playerId].sort(), team = { [h.playerId]: '1', [p2.playerId]: '1', [p1.playerId]: '2' };
+  await put(h, 1, 'c:1.1', card({ with: ps, team })); await put(p1, 1, 'c:1.1', card({ with: ps, team }));
+  assert.equal(h.c.of('bt_start').length, 0, 'not before the third card');
+  await put(p2, 1, 'c:1.1', card({ with: ps, team }));
+  const b = h.c.of('bt_start').pop();
+  assert.ok(b && b.ps.join() === ps.join() && b.setup.sides.length === 3);
+  const sideOf = pid => b.setup.sides.find(sd => sd.id === 'abc'[ps.indexOf(pid)]);
+  assert.equal(sideOf(h.playerId).team, '1'); assert.equal(sideOf(p2.playerId).team, '1'); assert.equal(sideOf(p1.playerId).team, '2');
+  await x.w.advance(4000);
+  await cmd(p2, '1.1', { k: 'order', unit: 'x', order: 'attack' });
+  assert.equal(h.c.of('bt_cmd').pop().cmd.side, 'abc'[ps.indexOf(p2.playerId)], 'the third master commands their own side');
+  const e = await finish(x, '1.1');
+  const st = Core.create(b.setup); Core.advance(st, h.c.of('bt_cmd').filter(m => m.key === '1.1').map(m => [m.n, m.cmd]), 1e6); const sm = Core.summary(st);
+  assert.equal(e.res.team, sm.team, 'same winning team as a replay');
+  if (e.res.team === '1') assert.deepEqual(e.res.winners.slice().sort(), [h.playerId, p2.playerId].sort()); else if (e.res.team === '2') assert.deepEqual(e.res.winners, [p1.playerId]);
+  assert.equal(Object.keys(e.res.sides).length, 3);
+});
+
+test('02d C4: the final battle of every master; a down card stays out; one card left alive wins without a fight', async () => {
+  const x = await warOn(2), [h, p1, p2] = [x.host, x.ps[0], x.ps[1]], ps = [h.playerId, p1.playerId, p2.playerId].sort();
+  await put(h, 1, 'c:F1.all', card({ with: ps })); await put(p1, 1, 'c:F1.all', card({ with: ps })); await put(p2, 1, 'c:F1.all', { down: 1 });
+  const b = h.c.of('bt_start').pop();
+  assert.ok(b && b.setup.noEscape && b.setup.sides.length === 2, 'the downed master is not on the field');
+  assert.ok(!b.setup.sides.some(sd => sd.id === 'abc'[ps.indexOf(p2.playerId)]));
+  await x.w.advance(4000);
+  await cmd(p2, 'F1.all', { k: 'order', unit: 'x', order: 'attack' });
+  assert.equal(p2.c.last().code, 'bad_field', 'a master without a side on the field cannot command');
+  const e = await finish(x, 'F1.all');
+  assert.ok(e.res.winners.length === 1 && e.res.win, 'the final battle always has a winner');
+  await put(h, 1, 'c:F1.x', card({ with: ps })); await put(p1, 1, 'c:F1.x', { down: 1 }); await put(p2, 1, 'c:F1.x', { down: 1 });
+  const r = h.c.of('war_put').concat(p1.c.of('war_put')).find(m => m.slot === 'r:F1.x');
+  assert.ok(r && r.val.none && r.val.win === h.playerId, 'the only one left wins, no battle');
 });
 
 test('03 bt_cmd: only the two masters; stamped ahead of the server step; relayed; bad commands refused', async () => {

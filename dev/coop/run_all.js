@@ -86,10 +86,10 @@ const MUTANTS = [
   ['co-op host ignores reports', 'if(cwHost()) for(const r of (H.coopReports', 'if(false) for(const r of (H.coopReports', ['m4war']],
   ['co-op death leaves no final report', 'if(S.coop&&S.war&&S.war.cw) cwReport();', '', ['m4war']],
   // co-op M4.2
-  ['co-op battle result never read (C2)', 'const r=pvpRes(v); if(r){ pvpEnd(v,r,c); return; }', '', ['m4pvp']],
-  ['co-op battle loser keeps the servant (C2)', 'myHeroDown({hero:x?x.hero', '(x=>x)({hero:x?x.hero', ['m4pvp']],
-  ['co-op final bracket skipped', 'if(br&&w.heroAlive&&!S.dead){ w.queue.push(()=>pvpBracket(1)); return; }', '', ['m4pvp']],
-  ['co-op master in two duels a night', "if(x.mode!=='raid'||used.has(a)||!y||used.has(t)||t===a) continue;", "if(x.mode!=='raid'||!y||t===a) continue;", ['m4pvp']],
+  ['co-op battle result never read (C2)', 'const r=pvpRes(v); if(r){ pvpEnd(v,r); return; }', '', ['m4pvp']],
+  ['co-op battle loser keeps the servant (C2)', 'myHeroDown({hero:bx?bx.hero', '(x=>x)({hero:bx?bx.hero', ['m4pvp']],
+  ['co-op final battle skipped (C4)', 'if(br&&w.heroAlive&&!S.dead){ w.queue.push(()=>pvpFinal()); return; }', '', ['m4pvp']],
+  ['co-op master in two duels a night', "if(used.has(t)){ const o=out.find(", "if(false){ const o=out.find(", ['m4pvp']],
 ];
 const GATE = { golden: 0, golden_prod: 1, saves: 2, iso: 3, resume: 4, resume_kinds: 5, dt: 6, m3engine: 7, m3life: 8, m4war: 9, m4pvp: 10 };
 

@@ -69,11 +69,16 @@
   let st = null, raf = 0, acc = 0, last = 0, paused = false, speed = 1, tgtMode = 'sv', seenLog = 0, endShown = false;
   // ME · FOE: the sides on this page (a test battle: always a · b; a live co-op battle: the side the server gave this player)
   let ME = 'a', FOE = 'b', MY0 = 'a:0', FO0 = 'b:0', MYM = 'a:m', FOM = 'b:m', LIVE = null;
-  const setSide = me => { ME = me; FOE = me === 'a' ? 'b' : 'a'; MY0 = ME + ':0'; FO0 = FOE + ':0'; MYM = ME + ':m'; FOM = FOE + ':m'; };
+  // C4: with more than two sides, FOE is the enemy side currently targeted (picked in the TARGET panel); allies share my team
+  const setFoe = f => { FOE = f; FO0 = FOE + ':0'; FOM = FOE + ':m'; };
+  const setSide = me => { ME = me; MY0 = ME + ':0'; MYM = ME + ':m'; setFoe(me === 'a' ? 'b' : 'a'); };
   const U = uid => st.units.find(u => u.uid === uid);
-  const foeMs = () => (LIVE && LIVE.foeName) || 'Enemy master';
-  const nm = uid => { const u = uid && U(uid); return u ? (u.type === 'ms' ? (u.side === ME ? 'You' : u.side === FOE && LIVE ? foeMs() : 'The enemy master') : u.name) : '?'; };
-  const msName = side => side === ME ? 'You' : foeMs();
+  const myTeam = () => { const s = st && st.sides.find(x => x.id === ME); return s ? s.team : ME; };
+  const foeSides = () => st.sides.filter(s => s.team !== myTeam());
+  const allySides = () => st.sides.filter(s => s.id !== ME && s.team === myTeam());
+  const foeMs = side => (LIVE && ((LIVE.names && LIVE.names[side]) || (side === FOE && LIVE.foeName))) || 'Enemy master';
+  const nm = uid => { const u = uid && U(uid); return u ? (u.type === 'ms' ? (u.side === ME ? 'You' : LIVE ? foeMs(u.side) : 'The enemy master') : u.name) : '?'; };
+  const msName = side => side === ME ? 'You' : foeMs(side);
   function start() {
     LIVE = null; setSide('a');
     const seed = parseInt(($('seed').value || '').trim(), 10) || (Date.now() % 2147483647);
@@ -92,8 +97,9 @@
     $('pause').textContent = 'Pause'; $('pause').setAttribute('aria-pressed', false); $('spd').textContent = '×1';
     $('lane').classList.toggle('day', S.day);
     $('lane').querySelectorAll('.tok,.fx,.banner').forEach(x => x.remove());
-    for (const u of st.units) { const d = document.createElement('div'); d.className = 'tok ' + u.type + (u.side === FOE ? ' foe' : ''); d.id = 'tok-' + u.uid.replace(':', '_');
-      d.innerHTML = u.type === 'sv' ? portrait(u.hero, u.side === FOE ? 'foe' : '') : `<b></b><small>${msName(u.side)}</small>`; $('lane').appendChild(d); }
+    if (!foeSides().some(f => f.id === FOE)) { const f = foeSides()[0]; if (f) setFoe(f.id); }   // never target an ally
+    for (const u of st.units) { const foe = u.team !== myTeam(); const d = document.createElement('div'); d.className = 'tok ' + u.type + (foe ? ' foe' : '') + (u.side !== ME && !foe ? ' ally' : ''); d.id = 'tok-' + u.uid.replace(':', '_');
+      d.innerHTML = u.type === 'sv' ? portrait(u.hero, foe ? 'foe' : '') : `<b></b><small>${esc(msName(u.side))}</small>`; $('lane').appendChild(d); }
     $('lane').classList.toggle('mine-right', ME === 'b');
     $('pause').classList.toggle('hidden', !!LIVE); $('spd').classList.toggle('hidden', !!LIVE); $('back').classList.toggle('hidden', !!LIVE);
     if (note) line(`<span class="dim">${esc(note)}</span>`);
@@ -145,8 +151,9 @@
     const sv = U(MY0), m = U(MYM);
     const k = C.KIT.K[sv.hero] || {}, np = k.np || [];
     $('cmd').innerHTML = `
-      <div class="grp"><h3>TARGET</h3><div class="bts" id="tgt">
-        <button class="btn" data-t="sv">Enemy servant</button><button class="btn" data-t="ms" title="Servants with a sense of honour may refuse to strike a master">Enemy master</button></div></div>
+      <div class="grp"><h3>TARGET</h3>${foeSides().length > 1 ? `<div class="bts" id="tgtSide">${foeSides().map(f => `<button class="btn" data-fs="${f.id}">${esc(foeMs(f.id))}</button>`).join('')}</div>` : ''}<div class="bts" id="tgt">
+        <button class="btn" data-t="sv">Enemy servant</button><button class="btn" data-t="ms" title="Servants with a sense of honour may refuse to strike a master">Enemy master</button></div>
+        ${allySides().length ? `<div class="hint">Allies: ${allySides().map(s => esc(foeMs(s.id)) + "'s " + esc((U(s.id + ':0') || {}).name || 'servant')).join(', ')}</div>` : ''}</div>
       <div class="grp"><h3>ORDERS <span id="ordNow"></span></h3><div class="bts" id="orders">${ORDERS.map(([k2, n, t]) => `<button class="btn" data-o="${k2}" title="${esc(t)}">${n}</button>`).join('')}</div></div>
       <div class="grp"><h3>SKILLS</h3><div class="bts" id="skills">${sv.sk.map(id => `<button class="btn" data-s="${id}" title="${esc(SK[id].info || '')}">${esc(SK[id].n)}<small>mana ${SK[id].sm} · ${SK[id].cd} s</small><span class="cd"></span></button>`).join('')}</div></div>
       <div class="grp"><h3>NOBLE PHANTASM</h3><div class="bts"><button class="btn np" id="npBtn" title="${esc(H[sv.hero].npD || '')}">「${esc(sv.np.name)}」<small>${esc(np[1] || '')} · ${npKindName(np[2])} · mana ${C.npCost(sv)}</small><span class="cd"></span></button></div></div>
@@ -156,6 +163,7 @@
       <div class="grp"><h3>MAGECRAFT</h3><div class="bts" id="spells">${m.magic.map(id => `<button class="btn" data-sp="${id}" title="${esc(C.MAGIC[id].info)}">${esc(C.MAGIC[id].n)}<small>mana ${C.MAGIC[id].mp}</small><span class="cd"></span></button>`).join('') || '<span class="dim">No magecraft learned</span>'}</div></div>
       <div class="grp"><h3>COMMAND SEALS <span class="seals" id="sealsNow"></span></h3><div class="bts" id="sealBts">${Object.entries(C.SEALS).map(([k2, s]) => `<button class="btn seal" data-c="${k2}" title="${esc(s.info)}">${esc(s.n)}</button>`).join('')}</div></div>
       <div class="hint" id="cmdHint"></div>`;
+    if ($('tgtSide')) $('tgtSide').onclick = e => { const b = e.target.closest('[data-fs]'); if (b) { setFoe(b.dataset.fs); draw(); } };
     $('tgt').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tgtMode = b.dataset.t; draw(); } };
     $('orders').onclick = e => { const b = e.target.closest('[data-o]'); if (b) send({ k: 'order', unit: MY0, order: b.dataset.o, tgt: b.dataset.o === 'attack' || b.dataset.o === 'close' ? tgtUid() : null }); };
     $('skills').onclick = e => { const b = e.target.closest('[data-s]'); if (b) send({ k: 'skill', unit: MY0, skill: b.dataset.s, tgt: tgtUid() }); };
@@ -192,6 +200,8 @@
   function setHTML(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
   function draw() {
     if (!st) return;
+    if (!(U(FO0) && U(FO0).alive && !U(FO0).gone)) { const f = foeSides().find(s => !s.out); if (f && f.id !== FOE) setFoe(f.id); }   // the target fell: the next enemy
+    if ($('tgtSide')) $('tgtSide').querySelectorAll('[data-fs]').forEach(x => { const s = st.sides.find(y => y.id === x.dataset.fs); x.setAttribute('aria-pressed', x.dataset.fs === FOE); x.disabled = !s || s.out; });
     const a = U(MY0), b = U(FO0), am = U(MYM), bm = U(FOM);
     $('clock').textContent = sec(st.t);
     const wait = LIVE && !st.over && st.n === 0 ? liveN() : 0;
@@ -244,7 +254,7 @@
   }
   function drawEnd() {
     if (!st.over || endShown) return; endShown = true;
-    const won = st.over.winner === ME, draw0 = !st.over.winner;
+    const won = st.over.team != null ? st.over.team === myTeam() : st.over.winner === ME, draw0 = !st.over.winner;
     const box = $('end'); box.classList.remove('hidden');
     if (LIVE) {
       box.innerHTML = `<div class="box"><h2>${draw0 ? 'No winner' : won ? 'Victory' : 'Defeat'}</h2>
@@ -312,7 +322,7 @@
       case 'range': line(`You move to the ${esc(C.RANGE[e.range].n.toLowerCase())} position.`, 'dim', t); break;
       case 'transfer': line(`Mana supply: ${{ low: 'save', normal: 'normal', high: 'full' }[e.mode]}`, 'dim', t); break;
       case 'pump': line('You pour your mana in at once.', 'dim', t); break;
-      case 'end': line(`<span class="np">— Battle over: ${e.winner === ME ? 'victory' : e.winner ? 'defeat' : 'draw'} —</span>`, '', t); break;
+      case 'end': line(`<span class="np">— Battle over: ${(e.team != null ? e.team === myTeam() : e.winner === ME) ? 'victory' : e.winner ? 'defeat' : 'draw'} —</span>`, '', t); break;
     }
   }
   if (/[?&]live=1/.test(location.search)) { $('setup').classList.add('hidden'); document.body.classList.add('live'); } else drawSetup();
