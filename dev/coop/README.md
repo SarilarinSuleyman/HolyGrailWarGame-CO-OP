@@ -158,7 +158,25 @@ Tests:
 | `node dev/coop/m21/run_real.js` | + R17: the 7 READY engines of R16 play one war to the end on wrangler dev |
 | `node dev/coop/run_all.js --selftest` | + 3 co-op war mutants (day gate · host merge · final report) |
 
-Not yet (M4.2+): human vs human battles, the special scenarios / Grail-site event / ghosts in co-op, a shared epilogue, host migration.
+Not yet: the special scenarios / Grail-site event / ghosts in co-op (M4.3), a shared epilogue (M5), host migration (M6).
+
+## M4.2 — live battles between players (`coop/m4.2-live-pvp`)
+Other masters are raid targets in the night menu (「다른 마스터를 습격한다」), two scouting masters may meet, and on the final night every master is in one bracket. A duel is a small symmetric fight (attack · Noble Phantasm · Command Seal · retreat, 5 rounds) that both pages compute alike from the room's night board — a placeholder until the combat redesign ([`COMBAT_DESIGN.md`](COMBAT_DESIGN.md)). Protocol: `src/coop/PROTOCOL.md` → "Live battles between players (M4.2)".
+
+- **Engine** (behind `S.war.cw` and the hook `coopBoard`; single-player and the M4.1 fake room never reach it): intents · host pairing in the NPC night (`world.pvp`) · `pvpSim` (seeded, never the engine RNG) · waits on the board (`cw.wait` kinds `intents` · `pvp` · `pvpb`) · loser → the usual servant-loss path · final bracket.
+- **Server**: `war_put` (first write wins · `'auto'` / `'down'` fill for absent players) · `war_world` first world wins · boards in `war_state`.
+- **Bridge**: hooks `coopMe` · `coopBoard` · `coopPut` (through the outbox), waiting texts, the absent-player fill after the time limit.
+
+Tests:
+
+| command | what |
+|---|---|
+| `node dev/coop/m4/pvp.js [html] [rooms] [players]` | real engines through a fake room with network delay and a slow player: nobody stuck · both engines agree on every winner · the loser lost the servant · one duel per master per night · at most one master standing after the final night |
+| `node dev/coop/m4/server.js` (`--selftest`) | 15 tests (14 mutants): + board first-write · fills · first world wins · boards pruned |
+| `node dev/coop/m21/run_real.js` | R17 now plays raids, duels and the final bracket with 7 engines on wrangler dev |
+| `node dev/coop/run_all.js --selftest` | + 4 duel mutants (engine RNG in the duel · loser keeps the servant · bracket skipped · two duels a night) |
+
+Known limits: a duel resumes from the night's start after a page reload (the board keeps every move already made, so the replay reaches the same point); if both masters of another final-bracket duel are disconnected (not out of the war), the bracket waits for them.
 
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).

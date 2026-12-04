@@ -374,7 +374,7 @@ test('R16 M3 life phase: 7 real engine lives race for classes, all READY', async
   return `classes ${cls.join(',')} · NPC ${npc.join(',') || '-'} · ${conflicts} conflict re-rolls`;
 });
 
-test('R17 M4.1 shared war: the same 7 engines play one war on the room clock to the end', async () => {
+test('R17 M4.1 + M4.2 shared war: the same 7 engines play one war on the room clock to the end (raids · duels · final bracket)', async () => {
   if (!R16) throw new Error('needs R16');
   const { P, host } = R16; R16 = null;
   // Each bot wires the engine hooks like public/coop/bridge.js (outbox resent until acked)
@@ -384,12 +384,16 @@ test('R17 M4.1 shared war: the same 7 engines play one war on the room clock to 
     p.q = q; p.maxDay = 0;
     p.flush = async () => {
       if (p.flushing) return; p.flushing = true;
-      try { while (q.length && c.state.phase === 'open') { const x = q[0]; const r = x.t === 'report' ? await c.warReport(x.n, x.x) : await c.warWorld(x.n, x.t === 'final' ? 'f' : 'n', x.x); if (!r.ok && /network|timeout/.test(r.code || '')) break; if (!r.ok) p.refused = (p.refused || 0) + 1; q.shift(); } }
+      try { while (q.length && c.state.phase === 'open') { const x = q[0]; const r = x.t === 'report' ? await c.warReport(x.n, x.x) : x.t === 'put' ? await c.warPut(x.n, x.x.slot, x.x.val) : await c.warWorld(x.n, x.t === 'final' ? 'f' : 'n', x.x); if (!r.ok && /network|timeout/.test(r.code || '')) break; if (!r.ok) p.refused = (p.refused || 0) + 1; q.shift(); } }
       finally { p.flushing = false; }
     };
     p.sim.setHooks({
       coopHost: () => !!c.state.you.host,
-      coopGate: (k, n) => { const w = W(); if (!w || !w.roster) return false; return k === 'day' ? w.day >= n : k === 'world' ? !!w.worlds[String(n)] || hostDone() : k === 'final' ? !!w.worlds['F' + n] || hostDone() : false; },
+      coopGate: (k, n) => { const w = W(); if (!w || !w.roster) return false; return k === 'day' ? w.day >= n : k === 'world' ? !!w.worlds[String(n)] || hostDone() : k === 'final' ? !!w.worlds['F' + n] || hostDone()
+        : k === 'intents' ? w.roster.humans.map(h => h.pid).filter(x => !w.done.includes(x)).every(x => ((w.boards[n] || {}).i || {})[x] !== undefined) : false; },
+      coopMe: () => c.state.you.playerId,
+      coopBoard: (n, slot) => { const B = W() && W().boards[n] && W().boards[n][slot]; return B ? JSON.parse(JSON.stringify(B)) : null; },
+      coopPut: (n, slot, val) => { q.push({ t: 'put', n, x: { slot, val } }); p.flush(); },
       coopWorldFor: n => { const w = W(), x = w && w.worlds[String(n)]; return x ? JSON.parse(JSON.stringify(x)) : null; },
       coopReports: n => ((W() && W().reports[n]) || []).filter(r => r.pid !== c.state.you.playerId),
       coopSend: (t, n, x) => { q.push({ t, n, x }); p.flush(); },
@@ -400,12 +404,24 @@ test('R17 M4.1 shared war: the same 7 engines play one war on the room clock to 
   assert.equal((await host.warStart(ro.npcs)).ok, true);
   for (const p of P) await until(() => p.c.state.war && p.c.state.war.roster, 10000, 'war_started');
   for (const p of P) assert.equal(p.sim.coopWarStart({ npcs: p.c.state.war.roster.npcs, humans: p.c.state.war.roster.humans.filter(h => h.pid !== p.c.state.you.playerId) }), true);
-  const inWar = p => p.sim.S && !p.sim.S.dead && p.sim.S.phase === 'war' && !(p.sim.S.war && p.sim.S.war.ended);
-  const t0 = Date.now();
+  // drive each engine until the room has its final report (the Grail winner's finale sends it after the ending scenes)
+  const inWar = p => p.sim.S && !p.sim.S.dead && p.sim.S.phase === 'war' && !host.state.war.done.includes(p.c.state.you.playerId);
+  // M4.2: raid another master on some nights; duel moves are a mix
+  let rs = 99; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+  const pick = sim => { const d = sim.S.pending, cs = d.choices || [], ok = cs.map((x, i) => x.off ? -1 : i).filter(i => i >= 0);
+    const raid = cs.findIndex(x => x.t === '다른 마스터를 습격한다' && !x.off); if (raid >= 0 && rnd() < 0.4) return raid;
+    if (d.title === '어느 마스터를 칠 것인가') return 0;
+    if (/· \d합$/.test(d.title || '')) return ok[Math.floor(rnd() * ok.length)];
+    return sim.autoChoice(d); };
+  const t0 = Date.now(), duels = new Set();
   while (P.some(inWar) || P.some(p => p.q.length)) {
     if (Date.now() - t0 > 300000) throw new Error('war stuck: ' + P.map(p => { const v = p.sim.coop().war; return v ? `${v.day}${v.tod}${v.wait ? '/' + v.wait.k + v.wait.n : ''}` : '-'; }).join(' ') + ' · room day ' + host.state.war.day);
     for (const p of P) {
-      if (inWar(p)) for (let k = 0; k < 40 && inWar(p); k++) { if (p.sim.S.pending) p.sim.resolve(p.sim.autoChoice(p.sim.S.pending), 'x'); else p.sim.tick(1); }
+      if (inWar(p)) for (let k = 0; k < 40 && inWar(p); k++) { if (p.sim.S.pending) p.sim.resolve(pick(p.sim), 'x'); else p.sim.tick(1); if (p.sim.S.war && p.sim.S.war.pvDone) for (const key of Object.keys(p.sim.S.war.pvDone)) duels.add(key); }
+      { // like the bridge: a master already out of the war gets a 'down' card on the board (the final bracket holds every master)
+        const v = p.sim.coop(), q = v && v.war && v.war.wait, w = p.c.state.war;
+        if (q && q.slot && w) { const B = (w.boards[q.n] || {})[q.slot] || {}; for (const x of q.pids || []) if (x !== p.c.state.you.playerId && B[x] === undefined && w.done.includes(x) && !(p.asked || (p.asked = {}))[q.slot + x]) { p.asked[q.slot + x] = 1; p.c.warPut(q.n, q.slot, 'down', x); } }
+      }
       const d = p.sim.S.war && p.sim.S.war.day; if (d > p.maxDay) { p.maxDay = d; assert.ok(d <= p.c.state.war.day, `engine on day ${d} before the room opened it (${p.c.state.war.day})`); }
       p.flush();
     }
@@ -414,9 +430,11 @@ test('R17 M4.1 shared war: the same 7 engines play one war on the room clock to 
   await until(() => host.state.room.war.done.length === 7, 15000, 'every player out of the shared clock');
   assert.deepEqual(P.map(p => p.refused || 0), [0, 0, 0, 0, 0, 0, 0], 'no report refused');
   const days = P.map(p => p.maxDay), alive = P.filter(p => p.sim.S.war.heroAlive && !p.sim.S.dead).length;
+  assert.ok([...duels].some(k => k.startsWith('F')), 'the final bracket was fought: ' + [...duels]);
+  assert.ok(alive <= 1, 'at most one master still has a servant after the final night: ' + alive);
   // Everyone's engine agrees on who is still standing (the humans list each engine kept)
   host.close();
-  return `NPC pairs ${ro.npcs.length} · last day ${Math.max(...days)} · room day ${host.state.war.day} · servants alive at the end ${alive}/7`;
+  return `NPC pairs ${ro.npcs.length} · last day ${Math.max(...days)} · room day ${host.state.war.day} · duels ${duels.size} · servants alive at the end ${alive}/7`;
 });
 
 test('R14 tokens never reach other players', async () => {

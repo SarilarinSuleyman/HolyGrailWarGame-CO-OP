@@ -1,0 +1,164 @@
+// co-op M4.2: live battles between players — several real engines play one shared war through a fake room with the night board
+// (the same rules as src/coop/room.js: first write wins; values arrive after a small network delay; a slot an absent player never fills
+// is filled with 'auto' when someone waited on it longer than the time limit).
+//   node dev/coop/m4/pvp.js [public/index.html] [rooms] [players]
+// The driver raids other masters on purpose (half of the nights when it can) and makes one player slow in every other room.
+// Checks: nobody gets stuck (every engine leaves the war, every duel ends) · both engines of a duel compute the same winner from the board ·
+// the loser's engine lost its servant, the winner's did not (unless the Grail war went on to kill it later) · one duel per master per night ·
+// on the final night the bracket leaves at most one master standing · at most one Grail winner.
+const path = require('path');
+const { load, recorder } = require('../simload');
+const file = process.argv[2] || path.join(__dirname, '../../../public/index.html');
+const ROOMS = +(process.argv[3] || 6), P = +(process.argv[4] || 4);
+const { makeSim } = load(file, { ghostP: 0, crisis: false });
+const fails = [], stat = { rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fail = (r, m) => fails.push(`room ${r}: ${m}`);
+let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+
+function makeRoom(pids) {
+  const R = { day: 0, rep: {}, worlds: {}, done: new Set(), host: pids[0], pids, got: {}, board: {}, wire: [], it: 0, firstAt: {} };
+  R.advance = () => {
+    for (let g = 0; g < 40 && R.day > 0; g++) {
+      const live = R.pids.filter(p => !R.done.has(p));
+      if (live.some(p => !(R.rep[R.day] && R.rep[R.day][p]))) return;
+      R.day++;
+    }
+  };
+  const live = () => R.pids.filter(p => !R.done.has(p));
+  // The room stores a board value (first write wins)
+  R.store = (n, slot, pid, val) => { const B = R.board[n] || (R.board[n] = {}), S = B[slot] || (B[slot] = {}); if (S[pid] !== undefined) return; S[pid] = JSON.parse(JSON.stringify(val)); R.firstAt[n + '|' + slot + '|' + pid] = R.it; if (val === 'auto') stat.autos++; };
+  // Network: a value reaches the room a few loop turns later
+  R.deliver = () => { const keep = []; for (const m of R.wire) { if (m.at <= R.it) R.store(m.n, m.slot, m.pid, m.val); else keep.push(m); } R.wire = keep; };
+  R.hooks = pid => ({
+    coopHost: () => pid === R.host,
+    coopMe: () => pid,
+    coopGate: (k, n) => k === 'day' ? n <= R.day : k === 'world' ? (n in R.worlds) || R.done.has(R.host) : k === 'final' ? (('F' + n) in R.worlds) || R.done.has(R.host)
+      : k === 'intents' ? live().every(p => R.board[n] && R.board[n].i && R.board[n].i[p] !== undefined) : false,
+    coopWorldFor: n => { if (!R.worlds[n]) return null; (R.got[pid] = R.got[pid] || []).push(n); return JSON.parse(JSON.stringify(R.worlds[n])); },
+    coopReports: n => Object.entries(R.rep[n] || {}).filter(([p]) => p !== pid).map(([p, report]) => ({ pid: p, report: JSON.parse(JSON.stringify(report)) })),
+    coopSend: (t, n, x) => {
+      x = JSON.parse(JSON.stringify(x));
+      if (t === 'report') { (R.rep[n] = R.rep[n] || {})[pid] = x; if (x.me && x.me.done) R.done.add(pid); R.advance(); }
+      else if (t === 'world' || t === 'final') { if (pid !== R.host) fail(R.id, 'non-host sent ' + t); const k = t === 'final' ? 'F' + n : n; if (!R.worlds[k]) R.worlds[k] = x; }
+    },
+    coopBoard: (n, slot) => { const S = R.board[n] && R.board[n][slot]; return S ? JSON.parse(JSON.stringify(S)) : null; },
+    coopPut: (n, slot, val) => { R.wire.push({ n, slot, pid, val: JSON.parse(JSON.stringify(val)), at: R.it + 1 + (R.slow === pid ? 60 : Math.floor(rnd() * 3)) }); },
+  });
+  // The bridge's absent-player rule: an engine waiting on a slot it filled long ago asks the room to fill the missing ones with 'auto'
+  R.absent = (pid, q) => {
+    if (!q || !q.slot) return;
+    const S = (R.board[q.n] || {})[q.slot] || {}, at = R.firstAt[q.n + '|' + q.slot + '|' + pid];
+    for (const p of q.pids || []) if (p !== pid && S[p] === undefined && R.done.has(p)) R.store(q.n, q.slot, p, 'down');   // out of the war: at once
+    if (q.any || S[pid] === undefined || at === undefined || R.it - at < 40) return;
+    for (const p of q.k === 'intents' ? live() : (q.pids || [])) if (p !== pid && S[p] === undefined) R.store(q.n, q.slot, p, 'auto');
+  };
+  return R;
+}
+
+function toReady(seed, taken) {
+  const sim = makeSim(), r = recorder();
+  sim.setHooks({ ...r.hooks, coopTaken: () => taken.slice(), coopReady() {} });
+  sim.newLife({ seed, len: 20, coop: true }); sim.start();
+  for (let g = 0; g < 3000000 && sim.S && !sim.S.dead; g++) {
+    const v = sim.coop(); if (v && v.ready) return { sim, r };
+    if (sim.S.pending) sim.resolve(sim.autoChoice(sim.S.pending), 'x'); else sim.tick(1);
+  }
+  return null;
+}
+
+// The test driver's pick: raid another master on half of the nights it can, otherwise the auto-pick
+function pick(sim) {
+  const d = sim.S.pending, cs = d.choices || [];
+  const raid = cs.findIndex(c => c.t === '다른 마스터를 습격한다' && !c.off);
+  if (raid >= 0 && rnd() < 0.5) return raid;
+  const scout = cs.findIndex(c => c.t === '정찰을 나간다' && !c.off);
+  if (raid >= 0 && scout >= 0 && rnd() < 0.5) return scout;   // two scouts may run into each other
+  if (d.title === '어느 마스터를 칠 것인가') { const k = cs.findIndex(c => c.t !== '그만둔다'); if (k >= 0) return k; }
+  // duel moves: a mix, so Noble Phantasms, seals and retreats all happen
+  if (/· \d합$/.test(d.title || '')) { const ok = cs.map((c, i) => c.off ? -1 : i).filter(i => i >= 0); return ok[Math.floor(rnd() * ok.length)]; }
+  return sim.autoChoice(d);
+}
+
+function runRoom(ri) {
+  const pids = Array.from({ length: P }, (_, k) => 'p' + k);
+  const R = makeRoom(pids); R.id = ri;
+  if (ri % 2 === 1) R.slow = pids[P - 1];
+  const E = [], taken = [];
+  for (let k = 0; k < P; k++) {
+    const x = toReady(7000 + ri * 131 + k * 11, taken);
+    if (!x) return fail(ri, `player ${k} never reached READY`);
+    const v = x.sim.coop(); taken.push(v.cls);
+    E.push({ pid: pids[k], sim: x.sim, r: x.r, maxDay: 0, duels: {}, seen: new Set() });
+  }
+  const roster = E[0].sim.coopRoster(taken);
+  for (const e of E) {
+    e.sim.setHooks({ ...e.r.hooks, ...R.hooks(e.pid) });
+    const ok = e.sim.coopWarStart({ npcs: roster.npcs, humans: E.filter(o => o !== e).map(o => ({ pid: o.pid, name: o.sim.S.name, cls: o.sim.coop().cls, hero: o.sim.coop().hero })) });
+    if (!ok) return fail(ri, 'coopWarStart refused for ' + e.pid);
+  }
+  R.day = 1;
+  // drive an engine until it told the room it left the war (the Grail winner's finale sends it after the ending scenes)
+  const inWar = e => e.sim.S && !e.sim.S.dead && e.sim.S.phase === 'war' && !R.done.has(e.pid);
+  let g = 0;
+  for (; g < 600000 && E.some(inWar); g++) {
+    R.it = g; R.deliver();
+    const e = E[g % P]; if (!inWar(e)) continue;
+    if (R.slow === e.pid && Math.floor(g / P) % 7) continue;   // a slow player: acts on one turn in seven
+    for (let s = 0; s < 4 && inWar(e); s++) {
+      const S = e.sim.S, w = S.war;
+      if (w.pv && !e.duels[w.pv.key]) e.duels[w.pv.key] = { v: JSON.parse(JSON.stringify(w.pv)), day: w.day };
+      if (S.pending) e.sim.resolve(pick(e.sim), 'x'); else e.sim.tick(1);
+      const w2 = e.sim.S.war;
+      if (w2 && w2.pv && !e.duels[w2.pv.key]) e.duels[w2.pv.key] = { v: JSON.parse(JSON.stringify(w2.pv)), day: w2.day };
+      // a duel just ended on this engine: what it did to my servant
+      for (const k of Object.keys((w2 && w2.pvDone) || {})) if (!e.seen.has(k)) { e.seen.add(k); const D = e.duels[k]; if (D) { D.alive = !!(w2.heroAlive && !e.sim.S.dead); D.out = e.sim.coopPvpOutcome(D.v); } }
+      const v = e.sim.coop(); if (v && v.war) R.absent(e.pid, v.war.wait);
+      const d = w2 && w2.day;
+      if (d > e.maxDay) { e.maxDay = d; if (d > R.day) fail(ri, `${e.pid} on day ${d} but the room opened only ${R.day}`); }
+    }
+  }
+  const stuck = E.filter(inWar);
+  if (stuck.length) {
+    for (const e of stuck) { const v = e.sim.coop(); fail(ri, `${e.pid} stuck: day ${v && v.war && v.war.day} tod ${v && v.war && v.war.tod} wait ${JSON.stringify(v && v.war && v.war.wait)} pv ${JSON.stringify(v && v.war && v.war.pv)} room day ${R.day} done ${[...R.done]}`); }
+    return;
+  }
+  for (const e of E) if (!R.done.has(e.pid)) { const S = e.sim.S, w = S.war; fail(ri, `${e.pid} left the war without a final report: dead ${S.dead} phase ${S.phase} ended ${w && w.ended} cw ${w && JSON.stringify({ fin: w.cw.fin, sent: w.cw.sent, wait: w.cw.wait })} day ${w && w.day} flag ${S.flags.war} log ${JSON.stringify((S.log || []).slice(-4).map(x => x.t || x))}`); }
+  // One duel per master per night
+  for (const [n, W] of Object.entries(R.worlds)) {
+    if (!W.pvp) continue; const used = new Set();
+    for (const x of W.pvp) { for (const p of [x.a, x.b]) { if (used.has(p)) fail(ri, `${p} in two duels on night ${n}`); used.add(p); } if (x.kind === 'raid') stat.raids++; else stat.meets++; }
+  }
+  // Both engines of a duel: the same winner · the loser lost the servant, the winner kept it
+  const keys = new Set(E.flatMap(e => Object.keys(e.duels)));
+  for (const k of keys) {
+    const ds = E.map(e => ({ e, D: e.duels[k] })).filter(x => x.D && x.D.out !== undefined);
+    stat.duels++; if (k.startsWith('F')) stat.finals++;
+    if (ds.some(x => !x.D.out)) { fail(ri, `duel ${k}: ended on an engine but the board has no result`); continue; }
+    const wins = new Set(ds.map(x => x.D.out.win));
+    if (wins.size > 1) fail(ri, `duel ${k}: engines disagree on the winner ${[...wins]}`);
+    const B = R.board[ds[0].D.v.d] || {}, cards = B['c:' + k] || {};
+    const fled = ds.some(x => x.D.out.win == null);
+    if (Object.values(cards).some(c => c && c.down)) stat.down++; else if (fled) stat.flee++; else stat.ko++;
+    for (const { e, D } of ds) {
+      if (D.out.win == null) continue;
+      const won = D.out.win === e.pid;
+      if (won && !D.alive && !e.sim.S.dead) fail(ri, `duel ${k}: ${e.pid} won but lost the servant`);
+      if (!won && D.alive && !(cards[e.pid] === 'auto')) fail(ri, `duel ${k}: ${e.pid} lost but kept the servant`);
+    }
+  }
+  // Final night: at most one master still has a servant
+  const fin = E.filter(e => e.sim.S.war && e.sim.S.war.final && e.sim.S.war.heroAlive && !e.sim.S.dead);
+  if (fin.length > 1) fail(ri, "more than one master standing after the final night: " + fin.map(e => e.pid) + " · duels " + E.map(e => e.pid + "=" + Object.keys(e.duels)).join(" "));
+  const win = E.filter(e => ['victor', 'won', 'wish'].includes(e.sim.S.flags && e.sim.S.flags.war));
+  if (win.length > 1) fail(ri, 'two Grail winners: ' + win.map(e => e.pid));
+  stat.days.push(Math.max(...E.map(e => e.maxDay)));
+  stat.rooms++;
+}
+
+for (let ri = 0; ri < ROOMS; ri++) {
+  try { runRoom(ri); } catch (e) { fail(ri, 'threw ' + String(e && e.stack || e).split('\n').slice(0, 4).join(' / ')); }
+}
+console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.days.join(',')} · duels ${stat.duels} (raids ${stat.raids} · meets ${stat.meets} · final ${stat.finals}) · ko ${stat.ko} · no winner ${stat.flee} · down ${stat.down} · auto fills ${stat.autos}`);
+if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
+if (!stat.duels || !stat.finals) { console.log('FAIL: the run had no duels or no final bracket (the test would be idle)'); process.exit(1); }
+console.log('PASS');

@@ -7,6 +7,8 @@
 // - the host's page builds the roster (Sim.coopRoster) and sends war_start; every page then starts the war (Sim.coopWarStart)
 // - engine hooks: coopHost · coopGate (the room's clock / worlds) · coopWorldFor · coopReports · coopSend (outbox, resent until the server acks)
 // - war decisions have a time limit set by the host (auto-pick when it runs out); the host's time speed applies to everyone
+// M4.2 — live battles between players: the night board (coopMe · coopBoard · coopPut). Values go through the outbox like reports;
+// when this page waits on a board slot that an absent player never fills, it asks the room to fill it with 'auto' after the time limit
 (function () {
   'use strict';
   const COOP = window.COOP_ROOM;
@@ -23,6 +25,7 @@
       summoning: '소환진이 빛난다… 다른 마스터들과 클래스를 맞추는 중', claimFail: '방 서버에 닿지 않아 소환을 미뤘습니다. 다시 선택해 주세요.',
       clash: '경고: 다른 마스터와 클래스가 겹쳤습니다(오프라인 중 소환).', ended: '방과의 연결이 끝났습니다', conn: '방에 연결 중…', npc: n => 'NPC 조: ' + n,
       day: n => `제${n}일`, alive: '생존', down: '서번트 잃음', dead: '사망', out: '전쟁 종료', npcLeft: n => `NPC 조 ${n}`,
+      waitIntents: '다른 마스터들이 오늘 밤 할 일을 고르는 중…', waitDuel: '상대 마스터가 수를 고르는 중…', waitBracket: '최후의 밤 — 다른 맞대결이 끝나기를 기다리는 중…',
       waitDay: n => `제${n}일 — 다른 마스터들의 밤이 끝나기를 기다리는 중`, waitWorld: '방장의 세계가 밤을 지나는 중…', waitFinal: '최후의 밤 — 방장의 세계를 기다리는 중…',
       timer: s => `⏱ ${s}초 뒤 자동 선택`, cfg: '결정 시간', speedHost: '시간 속도는 방장이 정합니다', pending: n => `전송 대기 ${n}`,
     },
@@ -34,6 +37,7 @@
       youReady: 'You are READY. Time has stopped — waiting for the other masters.',
       summoning: 'The circle glows… agreeing classes with the other masters', claimFail: 'Could not reach the room server, so the summon was put off. Please choose again.',
       clash: 'Warning: your class clashes with another master (summoned while offline).', ended: 'Disconnected from the room', conn: 'Connecting to the room…', npc: n => 'NPC pairs: ' + n,
+      waitIntents: 'The other masters are choosing tonight\'s action…', waitDuel: 'The other master is choosing a move…', waitBracket: 'Final night — waiting for the other duels to end…',
       day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
       timer: s => `⏱ auto-pick in ${s}s`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
@@ -62,7 +66,7 @@
     try {
       while (outbox.length && client.state.phase === 'open') {
         const q = outbox[0];
-        const r = q.t === 'report' ? await client.warReport(q.n, q.x) : await client.warWorld(q.n, q.t === 'final' ? 'f' : 'n', q.x);
+        const r = q.t === 'report' ? await client.warReport(q.n, q.x) : q.t === 'put' ? await client.warPut(q.n, q.x.slot, q.x.val) : await client.warWorld(q.n, q.t === 'final' ? 'f' : 'n', q.x);
         if (!r.ok && (r.code === 'network' || r.code === 'timeout' || r.code === 'rate_limited')) break;   // try again later
         outbox.shift(); saveQ();   // sent (or refused for good: wrong phase · bad field — retrying would not help)
       }
@@ -78,12 +82,19 @@
       if (k === 'day') return w.day >= n;
       if (k === 'world') return !!w.worlds[String(n)] || hostDone();
       if (k === 'final') return !!w.worlds['F' + n] || hostDone();
+      if (k === 'intents') { const B = (w.boards[n] || {}).i || {}; return livePids().every(p => B[p] !== undefined); }   // M4.2 (host)
       return false;
     },
     coopWorldFor: n => { const w = W(), x = w && w.worlds[String(n)]; return x ? JSON.parse(JSON.stringify(x)) : null; },
     coopReports: n => { const w = W(); return ((w && w.reports[n]) || []).filter(r => r && r.pid !== myPid()).map(r => JSON.parse(JSON.stringify(r))); },
     coopSend: (t, n, x) => { if (t !== 'report' && t !== 'world' && t !== 'final') return; outbox.push({ t, n, x }); saveQ(); flush(); },
+    // M4.2 night board: only what the room confirmed (first write wins) — my value goes out through the outbox and shows once acked
+    coopMe: () => myPid() || null,
+    coopBoard: (n, slot) => { const w = W(), B = w && w.boards[n] && w.boards[n][slot]; return B ? JSON.parse(JSON.stringify(B)) : null; },
+    coopPut: (n, slot, val) => { if (!W() || !myPid()) return; outbox.push({ t: 'put', n, x: { slot, val } }); saveQ(); flush(); },
   };
+  // Players still on the shared clock: in the roster, still in the room, not out of the war
+  function livePids() { const w = W(), r = client.state.room; if (!w || !w.roster || !r) return []; return w.roster.humans.map(h => h.pid).filter(p => r.players.some(x => x.playerId === p) && !w.done.includes(p)); }
   Sim.setHooks(Object.assign({}, life.hooks, warHooks));
   // Every decision of the page goes through the wrapped resolve. Without a possible summon it is applied synchronously, exactly as before
   Sim.resolve = (i, txt) => {
@@ -165,7 +176,7 @@
     if (st.phase === 'ended') m = T.ended;
     else if (!room) m = T.conn;
     else if (!room.phase) m = T.notStarted;
-    else if (wv && wv.wait) m = wv.wait.k === 'day' ? T.waitDay(wv.wait.n) : wv.wait.k === 'final' ? T.waitFinal : T.waitWorld;
+    else if (wv && wv.wait) m = wv.wait.k === 'day' ? T.waitDay(wv.wait.n) : wv.wait.k === 'final' ? T.waitFinal : wv.wait.k === 'intents' ? T.waitIntents : wv.wait.k === 'pvp' ? T.waitDuel : wv.wait.k === 'pvpb' ? T.waitBracket : T.waitWorld;
     else if (room.phase === 'war_ready') m = T.allReady;
     else if (room.phase === 'life') { const n = room.players.filter(p => p.life && p.life.ready).length; if (v && v.ready) m = T.waitAll(n, room.players.length); }
     if (outbox.length > 1) m = (m ? m + ' · ' : '') + T.pending(outbox.length);
@@ -211,6 +222,24 @@
     else flash(T.speedHost);
   }, true);
   let tDec = null, tAt = 0, hidAt = 0, lastFrame = performance.now();
+  // M4.2: this page waits on a board slot it already filled; a player who never fills theirs gets 'auto' (the room checks the time too)
+  const seenAt = {}, askedAt = {};
+  function absentFill() {
+    const v = Sim.coop ? Sim.coop() : null, q = v && v.war && v.war.wait, w = W(), me = myPid();
+    if (!q || !q.slot || !w || !me || client.state.phase !== 'open') return;
+    const B = (w.boards[q.n] || {})[q.slot] || {}, key = q.n + '|' + q.slot, now = Date.now(), r = client.state.room;
+    for (const p of q.pids || []) {   // a master already out of the war (or out of the room) shows a 'down' card at once
+      if (p === me || B[p] !== undefined || !(w.done.includes(p) || (r && !r.players.some(x => x.playerId === p))) || now - (askedAt[key + p] || 0) < 4000) continue;
+      askedAt[key + p] = now; client.warPut(q.n, q.slot, 'down', p);
+    }
+    if (B[me] === undefined || q.any) return;
+    if (!seenAt[key]) seenAt[key] = now;
+    if (now - seenAt[key] < (((w.cfg && w.cfg.timer) || 15) + 9) * 1000) return;
+    for (const p of q.k === 'intents' ? livePids() : (q.pids || [])) {
+      if (p === me || B[p] !== undefined || now - (askedAt[key + p] || 0) < 4000) continue;
+      askedAt[key + p] = now; client.warPut(q.n, q.slot, 'auto', p);
+    }
+  }
   (function frame() { lastFrame = performance.now(); requestAnimationFrame(frame); })();
   function warClock() {
     const w = W();
@@ -220,6 +249,7 @@
       const now = performance.now(), dt = hidAt ? Math.min(2, (now - hidAt) / 1000) : 0.25; hidAt = now;
       try { for (let t = dt; t > 0.001; t -= 0.25) Sim.tick(Math.min(0.25, t)); } catch (e) {}
     } else hidAt = 0;
+    absentFill();
     if (inWar() && w && w.cfg && Sim.S.speed !== w.cfg.speed) { Sim.S.speed = w.cfg.speed; try { window.__coopUI.syncCtrl(); } catch (e) {} }
     const d = inWar() && Sim.S.pending;
     if (!d || life.st.busy) { tDec = null; timerEl.hidden = true; return; }

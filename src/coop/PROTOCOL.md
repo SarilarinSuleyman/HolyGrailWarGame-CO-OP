@@ -1,4 +1,4 @@
-# co-op room protocol — version 1 (M2, life phase M3, shared war M4.1)
+# co-op room protocol — version 1 (M2, life phase M3, shared war M4.1, live battles M4.2)
 
 The M2 protocol covers rooms only. It handles creating and joining rooms, seats, connection status, reconnecting, leaving and closing.
 Gameplay is not included yet: no event decisions, simulation pausing, decision queues, battles or state sync. Those come in M3/M4.
@@ -187,10 +187,31 @@ Limits: war messages may be up to 16 KB (others stay at 4 KB). Storage: the rost
 
 Engine side (`public/index.html`, all behind `S.war.cw`, set only by `Sim.coopWarStart`): other humans are kept apart in `w.cw.humans`, so no NPC logic ever picks a human (human vs human battles are M4.2). Non-hosts wait for the host's world before their night goes on; when the host has left the war (`done`) a player plays the NPC night alone so nobody is stuck (host migration is M6). The special scenarios (Black Grail, Beast, King's Game), the Grail-site event and ghosts are off in a co-op war until M4.3.
 
+## Live battles between players (M4.2)
+
+Human vs human fights use a small symmetric duel (it will be replaced by the combat redesign, `dev/coop/COMBAT_DESIGN.md`). The room only stores and relays small values on a **night board**; both engines replay the duel from the board with the world's seed, so both get the same result without a referee.
+
+| message | fields | who | effect |
+|---|---|---|---|
+| `war_put` | `day:n`, `slot:s`, `val:v` (string or object, ≤ 2 KB), `as:s` (`''` = my own slot) | everyone | stores `val` under `board[day][slot][player]`. **First write wins**: a second write gets `ack {dup:true, val:<stored>}`. Relayed as `war_put {day, slot, pid, val}` to the others. `war_state` gets `boards {day:{slot:{pid:val}}}` |
+
+Slots: `i` (tonight's intent `{mode:'raid'\|'scout'\|'defend'\|'hide'\|'other'\|'out', target, alive}`), `c:<key>` (a duel card `{hero, cls, P[5], hp, sm, seals, trust, rev}` or `{down:1}`), `m:<key>:<round>` (`'atk'\|'np'\|'seal'\|'flee'`). Slot names `[A-Za-z0-9:._-]{1,40}`, at most 300 slots per night, kept with the last 3 days (`war:b:<day>`).
+
+Filling an absent player's slot (`as` = their player id), so one player cannot hold the others up:
+- `'down'` at once for a player already out of the war (`done`) or out of the room;
+- `'auto'` only when the writer's own value in the same slot has waited longer than the decision time + 8 s. An `'auto'` card is built by every engine from the roster alone and its moves are picked by the duel AI.
+
+Flow:
+1. **Intents.** Every engine still in the war puts its intent when its night reaches the NPC night. The host waits until every player still on the clock has one (`coopGate('intents')`).
+2. **Pairing (host).** Raids on other masters first (a hiding target slips away 40% of the time, a defender gets the first-round bonus), then two scouts meet 35% of the time; one duel per master per night. The duels go into tonight's world: `world.pvp [{key:'<day>.<k>', d, a, b, seed, kind:'raid'\|'meet', atk, def}]`.
+3. **The first world of a night wins** (`war_world` for a key that exists gets `ack {dup:true, world:<stored>}` and is not relayed), so a host page that replays the night gets the duels everybody already has.
+4. **Duel.** Each side puts its card, then one move per round (at most 5). Both engines replay the rounds from the board. KO = the loser's servant falls (the usual servant-loss path); retreat or 5 rounds without a KO = both live on. That night has no NPC raid or war event for the two masters.
+5. **Final night.** Every master of the roster is in one bracket, in an order every engine computes alike from the roster and the day (no host needed). A master without a servant shows a `down` card; on the final night there is no retreat and 5 rounds end on the higher health. The last master standing meets the last NPC pair.
+
 ## Later (not implemented)
 
 - **Host authority.** `hostId` is fixed for the life of the room, and every message is tied to a server-verified `playerId` and seat. A future host-authoritative simulation can route inputs by `playerId` and run on the host client or in this DO.
-- **M4.2+.** Live human-vs-human battles (both players choose, with the time limit), the special scenarios in co-op (M4.3), the shared epilogue (M5) and host migration (M6) are new message types (`t`) on the same envelope: `v`, `seq`, `id`/`re`.
+- **M4.3+.** The special scenarios in co-op (M4.3), the shared epilogue (M5) and host migration (M6) are new message types (`t`) on the same envelope: `v`, `seq`, `id`/`re`.
 - **Versioning.** Clients and server share the version through `v`. A future version must either accept `v:1` or answer `bad_version`.
 
 ## Security notes and known limitations

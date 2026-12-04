@@ -2,6 +2,7 @@
 // Handles rooms · seats · connections · reconnection, and (M3) the async life phase: each player lives their own life locally;
 // the room tracks age, the summoned class (unique per room) and READY. (M4.1) the shared war: the room is the clock (day N opens when every
 // player still in the war reported night N-1) and relays the host's world (NPC pairs' nights) and the players' reports to the host.
+// (M4.2) live battles between players: a small per-night board (intents · duel cards · duel moves), first write wins.
 // An old-style DO class that does not import 'cloudflare:workers', so it also runs as is in the Node tests (dev/coop/m2).
 
 export const PROTOCOL_VERSION = 1;
@@ -28,7 +29,8 @@ export const TIMES = {
 };
 const MSG_MAX = 4096, BODY_MAX = 1024, SOCK_MAX = 32;
 const WAR_MAX = 16384; // M4.1: war messages carry the roster · a world · a report (still bounded)
-const WAR_T = new Set(['war_start', 'war_report', 'war_world', 'war_cfg', 'war_sync']);
+const WAR_T = new Set(['war_start', 'war_report', 'war_world', 'war_cfg', 'war_sync', 'war_put']);
+const SLOT_RE = /^[A-Za-z0-9:._-]{1,40}$/, BOARD_MAX = 300, VAL_MAX = 2048; // M4.2 board: slot names · slots per night · one value
 const WAR_DAYS = 30, WAR_KEEP = 3; // highest day number accepted · days of worlds/reports kept in storage
 const RATE = { n: 40, win: 10e3 }; // 40 per 10 seconds per socket
 const STRIKES = 5; // Disconnect after 5 invalid messages
@@ -144,8 +146,9 @@ const SHAPE = {
   life_progress: { age: 'n', year: 'n' }, class_claim: { cls: 's', hero: 's' }, life_ready: { entry: 'o' }, // M3
   war_start: { npcs: 'a' }, war_world: { day: 'n', kind: 's', world: 'o' }, war_cfg: { speed: 'n', timer: 'n' }, // M4.1 host only
   war_report: { day: 'n', report: 'o' }, war_sync: {}, // M4.1
+  war_put: { day: 'n', slot: 's', val: 'v', as: 's' }, // M4.2 (as: '' = my own slot · a player id = fill an absent player's slot with 'auto')
 };
-const TYPE_OK = { s: x => typeof x === 'string', n: x => typeof x === 'number' && Number.isFinite(x), o: x => !!x && typeof x === 'object' && !Array.isArray(x), a: x => Array.isArray(x) };
+const TYPE_OK = { s: x => typeof x === 'string', n: x => typeof x === 'number' && Number.isFinite(x), o: x => !!x && typeof x === 'object' && !Array.isArray(x), a: x => Array.isArray(x), v: x => typeof x === 'string' || (!!x && typeof x === 'object' && !Array.isArray(x)) };
 export function parseMsg(data) {
   if (typeof data !== 'string') return { err: 'bad_message' };
   if (data.length > WAR_MAX || (data.length > MSG_MAX && !data.includes('"t":"war_'))) return { err: 'too_big' };
@@ -317,6 +320,7 @@ export class CoopRoom {
     if (m.t === 'war_world') return this.warWorld(ws, a.pid, m);
     if (m.t === 'war_cfg') return this.warCfg(ws, a.pid, m);
     if (m.t === 'war_sync') return this.warSync(ws, a.pid, m.id);
+    if (m.t === 'war_put') return this.warPut(ws, a.pid, m);
   }
 
   // ---- M3: life phase
@@ -416,11 +420,12 @@ export class CoopRoom {
   // ---- M4.1: shared war
   async wload() {
     if (this.wd) return this.wd;
-    const all = await this.state.storage.list({ prefix: 'war:' }), d = { roster: null, rep: {}, worlds: {} };
+    const all = await this.state.storage.list({ prefix: 'war:' }), d = { roster: null, rep: {}, worlds: {}, boards: {} };
     for (const [k, v] of all) {
       if (k === 'war:roster') d.roster = v;
       else if (k.startsWith('war:r:')) d.rep[+k.slice(6)] = v;
       else if (k.startsWith('war:w:')) d.worlds[k.slice(6)] = v;
+      else if (k.startsWith('war:b:')) d.boards[+k.slice(6)] = v;
     }
     return (this.wd = d);
   }
@@ -440,7 +445,7 @@ export class CoopRoom {
     if (!ok) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
     const humans = Object.entries(r.players).sort((a, b) => a[1].seat - b[1].seat).map(([k, p]) => ({ pid: k, name: (p.life.entry && p.life.entry.name) || p.name, cls: p.life.cls, hero: p.life.hero }));
     const roster = { npcs: m.npcs, humans };
-    this.wd = { roster, rep: {}, worlds: {} };
+    this.wd = { roster, rep: {}, worlds: {}, boards: {} };
     r.phase = 'war'; r.war = { day: 1, done: {}, cfg: { speed: 1, timer: 15 } }; r.touched = this.now(); r.seq++;
     await this.state.storage.put('war:roster', roster);
     await this.save();
@@ -489,6 +494,7 @@ export class CoopRoom {
     const W = this.room.war, d = this.wd, keep = W.day - WAR_KEEP;
     for (const n of Object.keys(d.rep)) if (+n < keep) { delete d.rep[n]; this.state.storage.delete('war:r:' + n); }
     for (const k of Object.keys(d.worlds)) if (+k.replace('F', '') < keep) { delete d.worlds[k]; this.state.storage.delete('war:w:' + k); }
+    for (const n of Object.keys(d.boards)) if (+n < keep) { delete d.boards[n]; this.state.storage.delete('war:b:' + n); }
   }
   // Days from+1 … day are open: everyone learns the day; the host also gets the reports of the nights before (to merge into the world)
   warOpened(from) {
@@ -506,6 +512,7 @@ export class CoopRoom {
     if (this.room.hostId !== pid) return this.send(ws, { t: 'error', code: 'forbidden', re: m.id });
     if (!Number.isInteger(m.day) || m.day < 1 || m.day > W.day || (m.kind !== 'n' && m.kind !== 'f') || !Array.isArray(m.world.pairs)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
     const d = await this.wload(), key = (m.kind === 'f' ? 'F' : '') + m.day;
+    if (d.worlds[key]) return this.send(ws, { t: 'ack', re: m.id, dup: true, world: d.worlds[key] }); // M4.2: first world wins (duels were drawn from it)
     d.worlds[key] = m.world;
     await this.state.storage.put('war:w:' + key, m.world);
     this.send(ws, { t: 'ack', re: m.id });
@@ -525,7 +532,27 @@ export class CoopRoom {
     const W = this.warOf(ws, pid, id); if (!W) return;
     const d = await this.wload(), r = this.room, reports = {};
     if (pid === r.hostId) for (const n of Object.keys(d.rep)) reports[n] = Object.entries(d.rep[n]).filter(([k]) => k !== pid).map(([k, report]) => ({ pid: k, report }));
-    this.send(ws, { t: 'war_state', re: id, day: W.day, cfg: W.cfg, done: Object.keys(W.done), roster: d.roster, worlds: d.worlds, ...(pid === r.hostId ? { reports } : {}), room: this.view() });
+    const boards = {}; for (const [n, B] of Object.entries(d.boards)) boards[n] = B.s;
+    this.send(ws, { t: 'war_state', re: id, day: W.day, cfg: W.cfg, done: Object.keys(W.done), roster: d.roster, worlds: d.worlds, boards, ...(pid === r.hostId ? { reports } : {}), room: this.view() });
+  }
+  // M4.2: the night board — small per-player values everyone sees: intents ('i'), duel cards ('c:<key>'), duel moves ('m:<key>:<round>').
+  // First write wins: a page that replays the night gets its earlier value back. as = another player's slot (an absent player must not hold
+  // the others up): 'down' for a player already out of the war (or out of the room), at once; otherwise only 'auto', and only after the
+  // writer's own value in that slot waited longer than the decision time + 8 s
+  async warPut(ws, pid, m) {
+    const W = this.warOf(ws, pid, m.id); if (!W) return;
+    const who = m.as || pid, d = await this.wload(), inRoster = !!(d.roster && d.roster.humans.some(h => h.pid === who));
+    if (!Number.isInteger(m.day) || m.day < 1 || m.day > W.day || !SLOT_RE.test(m.slot) || JSON.stringify(m.val).length > VAL_MAX || !inRoster || (who === pid && m.val === 'down')) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+    const B = d.boards[m.day] || { s: {}, t: {} }, S = B.s[m.slot] || {}, T = B.t[m.slot] || {};
+    if (S[who] !== undefined) return this.send(ws, { t: 'ack', re: m.id, dup: true, val: S[who] });
+    const gone = W.done[who] || !this.room.players[who];
+    if (who !== pid && !(m.val === 'down' && gone) && (m.val !== 'auto' || T[pid] === undefined || this.now() - T[pid] < (W.cfg.timer + 8) * 1000)) return this.send(ws, { t: 'error', code: 'too_early', re: m.id });
+    if (!B.s[m.slot] && Object.keys(B.s).length >= BOARD_MAX) return this.send(ws, { t: 'error', code: 'board_full', re: m.id });
+    S[who] = m.val; T[who] = this.now(); B.s[m.slot] = S; B.t[m.slot] = T; d.boards[m.day] = B;
+    this.room.touched = this.now();
+    await this.state.storage.put('war:b:' + m.day, B);
+    this.send(ws, { t: 'ack', re: m.id, val: m.val });
+    this.broadcast({ t: 'war_put', day: m.day, slot: m.slot, pid: who, val: m.val }, ws);
   }
 
   async hello(ws, m) {

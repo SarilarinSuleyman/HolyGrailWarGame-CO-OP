@@ -1,5 +1,6 @@
 // co-op M2.1 lobby client — the part without a screen (shared by browser · Node). M3: life-phase requests (start · progress · class claim · READY · kick).
 // M4.1: the shared war — state.war { day, cfg, roster, worlds, reports (host only), done } and its requests.
+// M4.2: state.war.boards { night: { slot: { playerId: value } } } — intents · duel cards · duel moves (warPut).
 // Talks to the server (src/coop/room.js, protocol src/coop/PROTOCOL.md v1) and builds state. Drawing is in lobby.js.
 // The client asserts nothing: who I am (playerId · seat · host) comes only from the server's welcome, and the room view only from the server's room snapshot.
 (function (root, factory) {
@@ -50,7 +51,7 @@
       events: [], // { t, playerId, name, seat, reason, at }
       notice: null, // { kind:'error'|'info', code }
       endReason: null, tries: 0, busy: false,
-      war: null, // M4.1 { day, cfg:{speed,timer}, roster:{npcs,humans}, worlds:{key:world}, reports:{night:[{pid,report}]} (host), done:[pid] }
+      war: null, // M4.1 { day, cfg:{speed,timer}, roster:{npcs,humans}, worlds:{key:world}, reports:{night:[{pid,report}]} (host), done:[pid], boards:{night:{slot:{pid:val}}} (M4.2) }
     };
     let ws = null, token = null, timer = null, pinger = null, nid = 0, welcomed = false;
     const pend = new Map(); // request id → { res, t } (M3: replies matched by 're')
@@ -60,9 +61,10 @@
     const emit = () => { for (const f of listeners) try { f(st); } catch (e) {} };
     const note = (kind, code) => { st.notice = code ? { kind, code, at: now() } : null; };
     const nameOf = (room, pid) => { const p = room && room.players.find(x => x.playerId === pid); return p ? p.name : null; };
-    const W = () => st.war || (st.war = { day: 0, cfg: null, roster: null, worlds: {}, reports: {}, done: [] });
+    const W = () => st.war || (st.war = { day: 0, cfg: null, roster: null, worlds: {}, reports: {}, done: [], boards: {} });
+    const bset = (n, slot, pid, val) => { const b = W().boards, B = b[n] || (b[n] = {}), S = B[slot] || (B[slot] = {}); S[pid] = val; };
     // Keep only the last few nights in memory (the engine reads the night it is on)
-    const trim = () => { const w = st.war, keep = w.day - 4; for (const k of Object.keys(w.worlds)) if (+k.replace('F', '') < keep) delete w.worlds[k]; for (const k of Object.keys(w.reports)) if (+k < keep) delete w.reports[k]; };
+    const trim = () => { const w = st.war, keep = w.day - 4; for (const k of Object.keys(w.worlds)) if (+k.replace('F', '') < keep) delete w.worlds[k]; for (const k of Object.keys(w.reports)) if (+k < keep) delete w.reports[k]; for (const k of Object.keys(w.boards)) if (+k < keep) delete w.boards[k]; };
 
     async function post(path, body) {
       let r;
@@ -143,11 +145,12 @@
           break;
         // ---- M4.1 shared war
         case 'war_started': { const w = W(); w.day = m.day; w.cfg = m.cfg; w.roster = m.roster; w.done = []; break; }
-        case 'war_state': { const w = W(); w.day = Math.max(w.day, m.day); w.cfg = m.cfg; w.roster = m.roster; w.done = (m.done || []).slice(); Object.assign(w.worlds, m.worlds || {}); Object.assign(w.reports, m.reports || {}); trim(); break; }
+        case 'war_state': { const w = W(); w.day = Math.max(w.day, m.day); w.cfg = m.cfg; w.roster = m.roster; w.done = (m.done || []).slice(); Object.assign(w.worlds, m.worlds || {}); Object.assign(w.reports, m.reports || {}); for (const [n, B] of Object.entries(m.boards || {})) for (const [slot, S] of Object.entries(B || {})) for (const [pid, val] of Object.entries(S || {})) bset(n, slot, pid, val); trim(); break; }
         case 'war_day': { const w = W(); w.day = Math.max(w.day, m.day); if (m.reports) Object.assign(w.reports, m.reports); trim(); break; }
         case 'war_world': W().worlds[m.key] = m.world; break;
         case 'war_cfg': W().cfg = m.cfg; break;
         case 'war_out': { const w = W(); if (!w.done.includes(m.playerId)) w.done.push(m.playerId); break; }
+        case 'war_put': bset(m.day, m.slot, m.playerId === undefined ? m.pid : m.playerId, m.val); break; // M4.2
         case 'room_closed':
           end('room_closed:' + (m.reason || ''));
           break;
@@ -218,7 +221,13 @@
       // ---- M4.1 shared war
       async warStart(npcs) { const m = await request('war_start', { npcs }); return { ok: m.t === 'war_started', code: m.code }; },
       async warReport(day, report) { const m = await request('war_report', { day, report }); return { ok: m.t === 'ack', code: m.code }; },
-      async warWorld(day, kind, world) { const m = await request('war_world', { day, kind, world }); if (m.t === 'ack') W().worlds[(kind === 'f' ? 'F' : '') + day] = world; return { ok: m.t === 'ack', code: m.code }; },
+      async warWorld(day, kind, world) { const m = await request('war_world', { day, kind, world }); if (m.t === 'ack') W().worlds[(kind === 'f' ? 'F' : '') + day] = m.world || world; return { ok: m.t === 'ack', code: m.code }; },
+      // M4.2: a value on the night board (first write wins: the stored value comes back). as: another player's slot ('auto' only)
+      async warPut(day, slot, val, as) {
+        const m = await request('war_put', { day, slot, val, as: as || '' });
+        if (m.t === 'ack') bset(day, slot, as || (st.you && st.you.playerId), m.val);
+        return { ok: m.t === 'ack', code: m.code, val: m.val };
+      },
       warCfg: (speed, timer) => !!send('war_cfg', { speed, timer }),
       warSync: () => !!send('war_sync'),
       me() { const r = st.room, y = st.you; return r && y ? r.players.find(p => p.playerId === y.playerId) || null : null; },
