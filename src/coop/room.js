@@ -6,7 +6,7 @@
 // (C2) real-time battles between players: when both duel cards are on the board the server starts the battle and is its authority —
 // the combat core (src/coop/combat.gen.js, built from public/combat/) runs here in lockstep with the pages; the result goes on the board.
 // (C12) turn-based battles between players (the default): every turn the server collects the masters' choices (hidden until the turn
-// resolves, 30 s), resolves the turn with the turn core and sends the inputs; pages replay them. COOP_BT_MODE=rt keeps the real-time C2 battles.
+// resolves, 15 s), resolves the turn with the turn core and sends the inputs; pages replay them. COOP_BT_MODE=rt keeps the real-time C2 battles.
 // An old-style DO class that does not import 'cloudflare:workers', so it also runs as is in the Node tests (dev/coop/m2).
 
 import CombatCore, { CombatTurn } from './combat.gen.js';
@@ -44,7 +44,7 @@ const WAR_DAYS = 30, WAR_KEEP = 3; // highest day number accepted · days of wor
 // the server (so every page gets it before that step) · the fight starts BT_WAIT ms after both cards are in · at most BT_CMDS commands per battle
 const BT_MS = 100, BT_LEAD = 2, BT_WAIT = 3000, BT_CMDS = 800;
 // C12 turn battles: time to choose · time in a reaction window · time the pages need to play a turn out (added to the next deadline)
-const BT_TURN_MS = 30000, BT_WIN_MS = 10000, BT_PLAY_MS = 6000;
+const BT_TURN_MS = 15000, BT_WIN_MS = 10000, BT_PLAY_MS = 6000;
 const BT_IDS = 'abcdefg'; // side ids of a battle, by the sorted player ids of the meeting
 const BT_K = new Set(['order', 'skill', 'np', 'seal', 'spell', 'range', 'transfer', 'pump', 'react']);
 const BT_F = ['unit', 'tgt', 'order', 'skill', 'seal', 'spell', 'range', 'mode', 'choice'];

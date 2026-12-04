@@ -73,7 +73,7 @@ test('01 bt_start: a turn battle (mode, no inputs yet, a deadline after the coun
   assert.ok(b && b.mode === 'turn', 'turn mode by default');
   assert.deepEqual(b.inputs, []); assert.deepEqual(b.chosen, []);
   assert.ok(!('pend' in b), 'no pending choices on the wire');
-  assert.ok(b.dl > b.t0 && b.t0 > b.now, 'a short countdown, then 30 s to choose');
+  assert.ok(b.dl > b.t0 && b.t0 > b.now, 'a short countdown, then 15 s to choose');
   const me = b.setup.sides.find(s => s.id === sideOf(b, x.host.playerId)), o = b.setup.sides.find(s => s.id === sideOf(b, x.ps[0].playerId));
   assert.equal(me.know[o.id], 90, 'what the card says this master knows');
   assert.equal(o.know[me.id], 45, 'no intel on the card: the class everyone sees');
@@ -105,7 +105,7 @@ test('02 choices: hidden until both are in; then one bt_turn with both and the r
   assert.equal(mine[3].cmd, 'buster'); assert.ok(!mine[3].skill, 'what the core would not allow is dropped');
   const st = pageState(b, x.ps[1]);
   assert.ok(st.t === 2 || st.over, 'the page is on the next turn');
-  assert.ok(tt.dl > tt.now + 30000, 'the next deadline leaves time to watch the turn');
+  assert.ok(tt.dl > tt.now + 15000 && tt.dl < tt.now + 25000, 'the next deadline: time to watch the turn, then 15 s to choose');
 });
 
 test('03 time is up: the servants decide for the masters who did not choose', async () => {
@@ -113,9 +113,9 @@ test('03 time is up: the servants decide for the masters who did not choose', as
   const b = await duel(x);
   await x.w.advance(3500);
   await pickM(x.host, '1.1', { cmd: 'guard' });
-  await x.w.advance(20000);
-  assert.equal(x.host.c.of('bt_turn').length, 0, 'still waiting at 20 s');
-  await x.w.advance(15000);
+  await x.w.advance(10000);
+  assert.equal(x.host.c.of('bt_turn').length, 0, 'still waiting at 10 s');
+  await x.w.advance(8000);
   const tt = x.host.c.of('bt_turn').pop();
   assert.ok(tt && tt.inputs.length === 2, 'my choice and the resolve; the other side was chosen by its servant');
   assert.ok(pageState(b, x.host).t >= 2 || pageState(b, x.host).over);

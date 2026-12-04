@@ -96,5 +96,16 @@ if (saved && sim.load) {
   ok(!W({ key: 'k8', ps: ['p1', 'p2'], stage: 'start' }) && !W({ key: 'k8', ps: ['p1', 'p2'], stage: 'turn', t: 4, hp: {}, np: ['p1'], down: [] }), 'after a reload the start and the told turns are not repeated');
 } else ok(!!sim.S.war.cw.watch.k8, 'the told battles are kept in the war state (saved with it)');
 
+// watching a battle: a familiar learns a little about both servants, once a battle; without one, nothing
+{ const A = sim.S.arts || (sim.S.arts = {}); delete A.familiar; if (sim.S.flags) delete sim.S.flags.familiar;
+  ok(sim.coopFamiliar() === 0 && sim.coopScout('w1', ['p1', 'p2']) === null, 'no familiar magecraft: no scouting');
+  A.familiar = { lv: 2, q: 1, xp: 0 }; kn({ p1: 10, p2: 50 });
+  ok(sim.coopFamiliar() === 2, 'the familiar level is read from the life');
+  let r; s = lines(() => { r = sim.coopScout('w1', ['p1', 'p2']); });
+  ok(r && r.p1 === 19 && r.p2 === 59 && sim.S.war.cw.kn.p1 === 19, 'a level-2 familiar: +9 on both servants — ' + JSON.stringify(r));
+  ok(/familiar watched/.test(s) && has(s, A.name || E[1].name), 'the life record says so — ' + s);
+  ok(sim.coopScout('w1', ['p1', 'p2']) === null, 'once a battle');
+  ok(sim.coopScout('w2', ['p0', 'p1']) === null && sim.coopScout('w3', ['p1', 'zz']) === null, 'not my own battle, not a stranger'); }
+
 console.log(`${fails ? 'FAIL' : 'PASS'}  co-op battle news: ${n - fails}/${n} checks`);
 process.exit(fails ? 1 : 0);

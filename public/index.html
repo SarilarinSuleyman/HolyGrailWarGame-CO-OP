@@ -16333,6 +16333,15 @@ function makeSim(){
      80+ the servant's true name, its Noble Phantasm's name and about how much health is left. Each battle: one start, one line per turn
      at most, one end (kept in w.cw.watch, so a reload does not repeat them). The digest: {key, ps, stage:'start'|'turn'|'end', t,
      hp:{pid:%}, np:[pid], down:[pid], win, npc} — npc: a battle against an NPC pair seen only from the players panel (no record) */
+  // co-op: watching another battle — a master with a familiar can send it once a battle and learns a little about both servants
+  function cwFamLv(){ const w=W(); return S&&S.coop&&w&&w.cw&&!S.dead&&!w.ended?Math.max(0,artLv('familiar')|0):0; }
+  function cwScout(key,ps){ const w=W(), me=cwMePid(), lv=cwFamLv(); if(!lv||typeof key!=='string'||!Array.isArray(ps)) return null;
+    const box=w.cw.scouted||(w.cw.scouted={}); if(box[key]) return null;
+    const ok=ps.filter(p=>typeof p==='string'&&p!==me&&cwH(p)); if(!ok.length||ok.length!==ps.length) return null;
+    box[key]=1; const kn=w.cw.kn||(w.cw.kn={}), add=5+lv*2, out={};
+    for(const p of ok){ kn[p]=Math.min(100,(kn[p]|0)+add); out[p]=kn[p]; }
+    log(`Your familiar watched the battle of ${ok.map(cwHName).join(' and ')} from the shadows. You learned a little more about their servants.`,'war');
+    return out; }
   function cwWatch(d){ const w=W(), me=cwMePid(); if(!d||typeof d.key!=='string'||!Array.isArray(d.ps)||!me||w.ended||S.dead) return false;
     const ps=d.ps.filter(p=>typeof p==='string'&&p!==me&&cwH(p)); if(!ps.length||ps.length!==d.ps.length) return false;   // a battle of mine: never
     const box=w.cw.watch||(w.cw.watch={}), seen=box[d.key]||{t:-1,lo:{}};
@@ -16687,6 +16696,8 @@ function makeSim(){
     coop:()=>S&&S.coop?coopView():null, hooks:()=>Object.assign({},H),   // co-op M3
     coopRoster:c=>S&&S.coop?coopRoster(c):null, coopWarStart:o=>S&&S.coop?coopWarStart(o):false,   // co-op M4.1
     coopPvpOutcome:v=>S&&S.war&&S.war.cw?pvpOutcome(v):null,
+    coopFamiliar:()=>{ try{ return cwFamLv(); }catch(e){ return 0; } },   // co-op: the level of my familiar magecraft (0: none) — watching a battle
+    coopScout:(key,ps)=>{ try{ return cwScout(key,ps); }catch(e){ return null; } },   // co-op: send it once to a battle I watch → { pid: what I know now }
     coopWatch:d=>{ try{ return !!(S&&S.war&&S.war.cw&&!S.dead&&cwWatch(d)); }catch(e){ return false; } },   // co-op: news of a battle I am not in
     coopNpcResult:(key,sum)=>{ const w=S&&S.war; if(!w||!w.npcBt||w.npcBt.key!==key||w.npcRes) return false; w.npcRes={key,sum:sum&&typeof sum==='object'?sum:{error:1}}; H.change(); return true; },   // co-op C11   // co-op M4.2 (tests: a duel's result from the board)
     coopEpi:()=>S&&S.coop?cxView():null,   // co-op M5

@@ -32,7 +32,7 @@
       waitIntents: 'The other masters are choosing tonight\'s action…', waitDuel: 'The other master is choosing a move…', waitBracket: 'Final night — waiting for the other duels to end…', waitBattle: 'A battle is under way…', openBattle: 'Battle window',
       day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
-      act: { event: 'in an event', battle: 'in battle', npc: 'in battle', wait: 'waiting' },
+      act: { event: 'in an event', battle: 'in battle', npc: 'in battle', wait: 'waiting' }, watch: 'Watch', watchT: 'Watch this battle (you are not in it)',
       timer: s => `⏱ auto-pick in ${s}s`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
     },
   }[lang];
@@ -118,6 +118,8 @@
   #coopPanel li{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
   #coopPanel li.me{color:#e3c98d}
   #coopPanel li .s{color:#9c94a9;white-space:nowrap}
+  #coopPanel li button.watch{margin-left:6px;padding:0 7px;font:inherit;font-size:11px;color:#e3c98d;background:#2a2433;border:1px solid #4a4058;border-radius:6px;cursor:pointer}
+  #coopPanel li button.watch:hover{background:#3a3146}
   #coopPanel li .s.r{color:#86ab92}
   #coopPanel li .s.x{color:#c98a8a}
   #coopPanel .msg{padding:6px 10px;border-top:1px solid #2e2a3b;color:#d9c9a6}
@@ -169,7 +171,10 @@
           s = p.status !== 'connected' ? T.off : L.ready ? T.ready + (L.cls ? ' · ' + clsName(L.cls) : '') : L.cls ? T.summoned : room.phase ? T.living + ' · ' + T.age(L.age || 0) : '';
           if (p.status === 'connected' && room.phase === 'life' && !L.ready && p.act !== 'wait' && T.act[p.act]) s += ' · ' + T.act[p.act];
         }
-        li.appendChild(el('span', c, s));
+        const sp = el('span', c, s);
+        const wk = wv && p.act === 'battle' ? watchable(p.playerId) : null;   // a battle of other masters I can watch
+        if (wk) { const b = el('button', 'watch', T.watch); b.type = 'button'; b.title = T.watchT; b.onclick = e => { e.stopPropagation(); watchOpen(wk); }; sp.appendChild(b); }
+        li.appendChild(sp);
         list.appendChild(li);
       }
       if (wv) { const li = el('li'); li.append(el('span', null, T.npcLeft(wv.npcs.filter(x => x.alive).length + '/' + wv.npcs.length)), el('span', 's', T.day(wv.day))); list.appendChild(li); }
@@ -278,6 +283,29 @@
       btBox.appendChild(btFrame); document.body.appendChild(btBox);
     }
     btBox.hidden = false; btBox.style.display = 'flex';
+  }
+  // Watching a turn battle of other masters: the same arena in spectator mode, fed from the room's record like my own battles
+  function watchable(pid) {
+    const w = W(), me = myPid(); if (!w || !w.bts || !me || btKey) return null;
+    for (const [k, b] of Object.entries(w.bts)) { const ps = b.ps || [b.a, b.b];
+      if (b.mode === 'turn' && !b.end && ps.includes(pid) && !ps.includes(me) && !btShut['w:' + k]) return k; }
+    return null;
+  }
+  function watchOpen(key) {
+    const w = W(), rec = w && w.bts && w.bts[key]; if (!rec || btKey) return;
+    btKey = key; btReady = false; btOpen();
+    const ps = rec.ps || [rec.a, rec.b], names = {};
+    ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name) || 'A master'; });
+    btFrame.onload = () => {
+      try {
+        const cw = btFrame.contentWindow, close = () => { btBox.style.display = 'none'; btKey = null; };
+        cw.TurnArena.watch(w.bts[key], { names, famLv: Sim.coopFamiliar ? Sim.coopFamiliar() : 0, close,
+          scout: () => { const r = Sim.coopScout ? Sim.coopScout(key, ps) : null; return r ? Object.fromEntries(ps.map((p, i) => ['abcdefg'[i], r[p] | 0])) : null; } });
+        btReady = true;
+      } catch (e) { btBox.style.display = 'none'; btKey = null; }
+    };
+    btFrame.src = 'combat/index.html?live=1&watch=1&k=' + encodeURIComponent(key);
+    draw();
   }
   // C11: a battle against an NPC pair — the engine holds its setup (S.war.npcBt); the arena runs it by itself and hands the result back
   function npcView(q) {
