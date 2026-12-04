@@ -33,6 +33,7 @@
       day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
       act: { event: 'in an event', battle: 'in battle', npc: 'in battle', wait: 'waiting' }, watch: 'Watch', watchT: 'Watch this battle (you are not in it)',
+      bout: (d, a, b) => `Night ${d}: ${a} vs ${b}`, boutT: 'Watch a replay of this fight between two NPC pairs', boutNo: 'That fight could not be shown.',
       timer: s => `⏱ auto-pick in ${s}s`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
     },
   }[lang];
@@ -177,6 +178,7 @@
         li.appendChild(sp);
         list.appendChild(li);
       }
+      if (wv) boutRows(wv);   // last night's fights of two NPC pairs: watchable as a replay
       if (wv) { const li = el('li'); li.append(el('span', null, T.npcLeft(wv.npcs.filter(x => x.alive).length + '/' + wv.npcs.length)), el('span', 's', T.day(wv.day))); list.appendChild(li); }
     }
     let m = '';
@@ -305,6 +307,41 @@
       } catch (e) { btBox.style.display = 'none'; btKey = null; }
     };
     btFrame.src = 'combat/index.html?live=1&watch=1&k=' + encodeURIComponent(key);
+    draw();
+  }
+  // Last night's fights between two NPC pairs (the host noted them in the world): a replay in the turn arena. The engine decided each fight by
+  // itself; the replay is a turn battle of the same two servants (their health before it) whose seed gives the same winner.
+  const svCls = id => { const T0 = window.CombatTurn, h = T0 && T0.HER && T0.HER.HEROES[id]; return h ? clsName(h.cls) : 'Servant'; };
+  function boutRows(wv) {
+    const L = wv.bouts || []; if (!L.length || (wv.boutsD | 0) < wv.day - 1 || btKey) return;
+    L.forEach((b, k) => { const li = el('li'), sp = el('span', 's'), bt = el('button', 'watch', T.watch);
+      bt.type = 'button'; bt.title = T.boutT; bt.onclick = e => { e.stopPropagation(); boutOpen(b, k, wv.boutsD | 0); };
+      sp.appendChild(bt); li.append(el('span', null, T.bout(wv.boutsD | 0, svCls(b.a.hero), svCls(b.b.hero))), sp); list.appendChild(li); });
+  }
+  function boutRec(b, day, k) {
+    const C = window.CombatTurn; if (!C || !b || !b.a || !b.b) return null;
+    const sd = (id, x) => ({ id, human: false, master: { name: x.m || 'A master', seals: 1, circuits: Math.max(20, Math.min(90, x.pw || 50)), hpPct: 100, magic: ['gandr', 'reinforce', 'heal'], magicLv: { gandr: 1, reinforce: 1, heal: 1 } },
+      servants: [{ hero: x.hero, hpPct: Math.max(1, Math.min(100, x.hp | 0)), sm: 80, trust: 60, compat: 55 }] });
+    for (let s = 0; s < 80; s++) {
+      const seed = (Math.imul(day + 1, 7919) + Math.imul(k + 1, 104729) + Math.imul(s, 15485863)) | 1;
+      const setup = { seed, env: { terrain: ['street', 'park', 'forest', 'river'][(seed >>> 0) % 4] }, sides: [sd('a', b.a), sd('b', b.b)] };
+      let st; try { st = C.create(JSON.parse(JSON.stringify(setup))); } catch (e) { return null; }
+      let n = 0; while (!st.over && n < 80) { C.resolve(st); n++; }
+      const win = st.over ? (st.over.winner || null) : null;
+      if (st.over && win === (b.win || null)) return { setup, inputs: Array.from({ length: n }, (_, i) => [i, 'done']), t0: 0, dl: 0, off: 0, mode: 'turn' };
+    }
+    return null;
+  }
+  function boutOpen(b, k, day) {
+    if (btKey) return; const rec = boutRec(b, day, k); if (!rec) { flash(T.boutNo); return; }
+    btKey = 'bout:' + day + ':' + k; btReady = false; btOpen();
+    const names = { a: b.a.m || 'A master', b: b.b.m || 'A master' };
+    btFrame.onload = () => {
+      try { const cw = btFrame.contentWindow, close = () => { btBox.style.display = 'none'; btKey = null; draw(); };
+        cw.TurnArena.watch(rec, { names, famLv: 0, close, replay: 1 }); btReady = true; }
+      catch (e) { btBox.style.display = 'none'; btKey = null; }
+    };
+    btFrame.src = 'combat/index.html?live=1&watch=1&k=' + encodeURIComponent(btKey);
     draw();
   }
   // C11: a battle against an NPC pair — the engine holds its setup (S.war.npcBt); the arena runs it by itself and hands the result back

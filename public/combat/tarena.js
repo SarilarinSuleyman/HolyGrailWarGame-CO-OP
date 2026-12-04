@@ -135,7 +135,7 @@
   // Watching a battle of other masters (co-op): the same replay, no choices. opts: { names, famLv, scout() → { side: what I know } | null, close() }
   function watch(rec, opts) {
     const first = (rec.setup.sides[0] || {}).id || 'a';
-    open(rec.setup, { live: 1, spec: 1, side: first, names: opts.names, close: opts.close, rec, ap: 0, wasWaiting: 1, know: {}, famLv: opts.famLv | 0, scoutFn: opts.scout });
+    open(rec.setup, { live: 1, spec: 1, side: first, names: opts.names, close: opts.close, rec, ap: 0, wasWaiting: 1, know: {}, famLv: opts.famLv | 0, scoutFn: opts.scout, replay: !!opts.replay });   // replay: a finished fight, played turn by turn
     pump();
   }
   function scout() {
@@ -167,7 +167,7 @@
         }
         if (x[1] === 'r') { if (st.win && st.win.id === x[4]) T.react(st, x[2], x[3]); continue; }
         if (x[1] !== 'done') continue;
-        const quiet = ins.slice(MODE.ap).some(y => y[1] === 'done');   // more steps already waiting: catch up without the show
+        const quiet = !MODE.replay && ins.slice(MODE.ap).some(y => y[1] === 'done');   // more steps already waiting: catch up without the show (a replay shows every step)
         $('win').classList.add('hidden'); stop();
         playing = true; disp = snapshot(); draw();
         T.resolve(st);
@@ -233,7 +233,7 @@
     down: 800, master_down: 800, revive: 800, endure: 600, leak: 700, reveal: 700, escape: 700, escape_fail: 500, react_res: 500, deathblow: 900, cover: 450, poison: 350, bound: 400, resist: 400 };
   async function play(evs, quiet) {
     for (const e of evs) {
-      apply(e); if (!quiet) try { fx(e); } catch (err) { console.warn('turn fx', err); }
+      track(e); apply(e); if (!quiet) try { fx(e); } catch (err) { console.warn('turn fx', err); }
       logEv(e); if (quiet) continue; draw();
       const ms0 = DELAY[e.e] || 0;
       if (ms0 && !skip) await wait(ms0 / speed);
@@ -276,7 +276,8 @@
     else if (e.e === 'react_res' && e.choice === 'block') sprite(e.unit, 'guard');
     else if (e.e === 'down' || e.e === 'fade' || e.e === 'deathblow') sprite(e.unit, 'down');
     else if (e.e === 'revive') sprite(e.unit, 'idle_force');
-    else if (e.e === 'spell') { if (e.v && e.spell !== 'alchemy') floater(e.tgt, (e.spell === 'heal' ? '+' : '') + e.v, e.spell === 'heal' ? 'heal' : ''); else floater(e.tgt, e.ok ? e.n : 'resisted', e.ok ? 'heal' : 'miss'); }
+    else if (e.e === 'spell') { const sd = (U(e.unit) || {}).side; if (sd && (sd !== ME || SPEC())) banner(`✦ ${cap(foeMs(sd))} casts ${e.n}`, 'cast');
+      if (e.v && e.spell !== 'alchemy') floater(e.tgt, (e.spell === 'heal' ? '+' : '') + e.v, e.spell === 'heal' ? 'heal' : ''); else floater(e.tgt, e.ok ? e.n : 'resisted', e.ok ? 'heal' : 'miss'); }
     else if (e.e === 'decoy') floater(e.unit, 'a doll', 'miss');
     else if (e.e === 'bond') { floater(e.unit, e.n, 'heal'); if (mine(e.unit)) banner(e.n); }
     else if (e.e === 'parry') floater(e.unit, 'parried', 'miss');
@@ -308,14 +309,22 @@
     d.style.left = laneX(xOf(uid)); d.style.top = (u.type === 'ms' ? 92 : 18 + Math.random() * 14) + 'px';
     $('tLane').appendChild(d); setTimeout(() => d.remove(), 1000);
   }
-  function banner(text) { const d = document.createElement('div'); d.className = 'banner'; d.textContent = text; $('tLane').appendChild(d); setTimeout(() => d.remove(), 1800); }
+  function banner(text, cls) { const d = document.createElement('div'); d.className = 'banner' + (cls ? ' ' + cls : ''); d.textContent = text; $('tLane').appendChild(d); setTimeout(() => d.remove(), 1800); }
+  // what the screen remembers of the battle so far: the cards each side has played (shown once a turn resolves) and the spells cast this turn
+  function track(e) {
+    const H = MODE.hist || (MODE.hist = {}), C = MODE.cast || (MODE.cast = {});
+    if (e.e === 'chosen' && e.picks) for (const [sd, p] of Object.entries(e.picks)) if (p && p.cmd) (H[sd] = H[sd] || []).push(p.cmd);
+    if (e.e === 'spell') { const sd = (U(e.unit) || {}).side; if (sd) C[sd] = { t: st.t, n: e.n }; }
+  }
+  const castNowOf = sd => { const c = (MODE.cast || {})[sd]; return c && c.t === st.t && st.phase === 'choose' && !st.over ? c.n : ''; };
+  const LOSES = k => Object.keys(T.BEATS).find(x => T.BEATS[x] === k);
 
   // ---------------- the command panel ----------------
   function buildCmd() {
     if (SPEC()) {   // a spectator: no choices; a master with a familiar may send it once
       $('tCmd').innerHTML = `<div class="grp"><h3>WATCHING <span class="dim">— you are not in this battle</span></h3>
-        <div class="hint">Both servants are strangers to you. What you see here stays here, unless your familiar watches.</div>
-        <div class="bts" id="tSpec">${MODE.famLv ? `<button class="btn" id="tScout" title="Once a battle: your familiar watches both servants — you learn a little about each">Send your familiar<small>once · familiar magecraft lv ${MODE.famLv}</small></button>` : '<span class="dim">Without familiar magecraft you can only watch.</span>'}</div></div>
+        <div class="hint">${MODE.replay ? 'A replay of a fight between two other pairs, as the familiars of the overseer saw it.' : 'Both servants are strangers to you. What you see here stays here, unless your familiar watches.'}</div>
+        <div class="bts" id="tSpec">${MODE.replay ? '' : MODE.famLv ? `<button class="btn" id="tScout" title="Once a battle: your familiar watches both servants — you learn a little about each">Send your familiar<small>once · familiar magecraft lv ${MODE.famLv}</small></button>` : '<span class="dim">Without familiar magecraft you can only watch.</span>'}</div></div>
         <div class="tsum" id="tSum"></div>`;
       if ($('tScout')) $('tScout').onclick = scout;
       return;
@@ -324,9 +333,9 @@
     const btn = (attr, k, name, sub, title, cls = '') => `<button class="btn ${cls}" ${attr}="${k}" title="${esc(title || '')}">${esc(name)}${sub ? `<small>${sub}</small>` : ''}</button>`;
     $('tCmd').innerHTML = `
       <div class="grp"><h3>COMMAND <span class="dim">— one per turn</span></h3><div class="bts" id="tCards">
-        ${['quick', 'arts', 'buster', 'guard'].map(k => btn('data-c', k, CMD[k][0], T.BEATS[k] ? 'beats ' + CMD[T.BEATS[k]][0] : '', CMD[k][1], 'card ' + k)).join('')}
+        ${['quick', 'arts', 'buster', 'guard'].map(k => btn('data-c', k, CMD[k][0], T.BEATS[k] ? `beats ${CMD[T.BEATS[k]][0]} · loses to ${CMD[LOSES(k)][0]}` : 'halves the damage', CMD[k][1], 'card ' + k)).join('')}
         <button class="btn np card" data-c="np" title="${esc(CMD.np[1])}">「${esc(u.np.name)}」<small id="tGauge"></small></button></div>
-        <div class="hint" id="tReach"></div></div>
+        <div class="hint" id="tReach"></div><div class="hint read" id="tRead"></div></div>
       <div class="grp"><h3>MOVE <span class="dim">— instead of attacking</span></h3><div class="bts" id="tMoves">${['advance', 'retreat', 'escape'].map(k => btn('data-c', k, CMD[k][0], '', CMD[k][1])).join('')}</div></div>
       <div class="grp" id="tTgtG"><h3>TARGET</h3><div class="bts" id="tTgt"></div></div>
       <div class="grp"><h3>SERVANT SKILL <span class="dim">— optional, one</span></h3><div class="bts" id="tSkills">${u.sk.map(k => btn('data-s', k, SK[k].n, '', '')).join('') || '<span class="dim">No skills</span>'}</div><div class="hint" id="tSkInfo"></div></div>
@@ -354,7 +363,7 @@
   const npReady = () => { const o = T.options(st, ME), c = o.cmds.find(x => x.k === 'np'); return (c && c.ok) || (pick.master && pick.master.seal === 'np'); };
   function drawCmd() {
     if (SPEC()) { const b = $('tScout'); if (b) { b.disabled = !!MODE.scouted || !!st.over; if (MODE.scouted) b.querySelector('small').textContent = 'sent'; }
-      $('tSum').innerHTML = `<span class="dim">${st.over ? 'The battle is over.' : playing ? 'The turn is playing out…' : (MODE.rec && MODE.rec.chosen || []).length ? 'A master has chosen…' : 'The masters are choosing…'}</span>`; return; }
+      $('tSum').innerHTML = `<span class="dim">${st.over ? 'The battle is over.' : playing ? 'The turn is playing out…' : MODE.replay ? 'Next turn…' : (MODE.rec && MODE.rec.chosen || []).length ? 'A master has chosen…' : 'The masters are choosing…'}</span>`; return; }
     const u = sv(ME), m = ms(ME), o = T.options(st, ME), sent = !!MODE.live && MODE.sent === st.t, early = !!MODE.live && MODE.rec && MODE.rec.t0 > srvNow();
     const lock = playing || !!st.over || !u.alive || u.gone || sent || early || st.phase !== 'choose';
     const tg = $('tTgt'), fs = foes();
@@ -367,6 +376,11 @@
     });
     $('tGauge').textContent = `${npKind(u.np.k)} · gauge ${Math.floor(D(u.uid) ? D(u.uid).gauge : u.gauge)}%`;
     $('tCards').querySelector('[data-c=np]').classList.toggle('ready', npReady() && !lock);
+    { const fh = (MODE.hist || {})[FOE] || [], mh = (MODE.hist || {})[ME] || [], last = fh[fh.length - 1], mine = mh[mh.length - 1], nm = k => CMD[k] ? CMD[k][0] : '—';
+      let r = fh.length ? `Their cards so far: ${['quick', 'arts', 'buster'].map(k => `${nm(k)} ${fh.filter(x => x === k).length}`).join(' · ')} · last turn: <b>${nm(last)}</b>.` : 'They have not shown a card yet.';
+      if (pick.cmd && T.BEATS[pick.cmd] && T.BEATS[last]) r += T.BEATS[pick.cmd] === last ? ` <span class="w">Your ${nm(pick.cmd)} wins if they repeat it.</span>` : T.BEATS[last] === pick.cmd ? ` <span class="l">Your ${nm(pick.cmd)} loses if they repeat it.</span>` : '';
+      if (T.BEATS[mine]) r += ` <span class="dim">Servants often answer the card you played last (${nm(mine)}) with ${nm(LOSES(mine))}${pick.cmd === T.BEATS[LOSES(mine)] ? ' — your ' + nm(pick.cmd) + ' would catch that' : pick.cmd === mine ? ' — playing it again is a risk' : ''}.</span>`;
+      setHTML($('tRead'), r); }
     const d = dist(ME, FOE);
     $('tReach').textContent = u.ranged ? (d === 'close' ? 'Pressed close — a ranged servant hits a little weaker here.' : '') : d !== 'close' ? `${DISTN[d]} — out of reach for ${esc(u.name)}: advance before attacking.` : '';
     document.querySelectorAll('#tSkills [data-s]').forEach(b => { const s = o.skills.find(x => x.k === b.dataset.s) || {}, S = SK[b.dataset.s];
@@ -412,6 +426,7 @@
     for (const [k, t] of Object.entries(seen)) { const [n, c] = BUFFN[k]; out.push(`<span class="tag ${c}" title="${t} turn${t > 1 ? 's' : ''} left">${n} ${t}</span>`); }
     if (u.hero === 'heracles' && !u.usedRevive && know(u.side) >= T.KNOW.name) out.push('<span class="tag up">God Hand</span>');
     if (u.bond && u.side === ME && !SPEC()) out.push(`<span class="tag bond" title="${esc(bondInfo(u.bond))}">${u.bond.t === 'love' ? '♥' : '★'} ${esc(T.BOND[u.bond.t][u.bond.s])}${u.bondUsed ? ' ✓' : ''}</span>`);   // your bond
+    { const c = castNowOf(u.side); if (c && (u.side !== ME || SPEC())) out.push(`<span class="tag cast" title="Their master cast this spell this turn">✦ ${esc(c)}</span>`); }   // the spell their master cast this turn
     if (u.gone) out.push('<span class="tag">Left the field</span>');
     return out.join('');
   }
@@ -440,10 +455,14 @@
     if (!sv(FOE) || !sv(FOE).alive || sv(FOE).gone) { const f = foes().find(s => sv(s.id) && sv(s.id).alive && !sv(s.id).gone); if (f) FOE = f.id; }
     $('tTurn').textContent = `Turn ${Math.min(st.t, st.maxTurns)} / ${st.maxTurns}`;
     $('tState').textContent = st.over ? '— battle over' : playing ? '— the turn plays out' : st.win ? '— reaction window' : '— choose';
-    const timed = MODE.limit || MODE.live;
+    const timed = MODE.limit || (MODE.live && !MODE.replay);
     $('tTimer').classList.toggle('hidden', !timed || playing || !!st.over); $('tTime').classList.toggle('hidden', !timed || playing || !!st.over);
     $('tSkip').classList.toggle('hidden', !playing);
     setHTML($('tA'), card(sv(ME), ms(ME))); setHTML($('tB'), card(sv(FOE), ms(FOE)));
+    { const open = !!MODE.live && !MODE.replay && !playing && !st.over && st.phase === 'choose', ch = open ? (MODE.rec && MODE.rec.chosen) || [] : [];
+      const meIn = open && (ch.includes(ME) || (!SPEC() && MODE.sent === st.t)), foeIn = open && ch.includes(FOE);
+      $('tA').classList.toggle('chosen', meIn); $('tB').classList.toggle('chosen', foeIn);
+      if (foeIn && !SPEC() && MODE.foeSeen !== st.t) { MODE.foeSeen = st.t; if (MODE.sent !== st.t) banner('The other master has chosen', 'chose'); } }
     const d = dist(ME, FOE); $('tDist').textContent = DISTN[d];
     for (const u of st.units) { const el = tok(u.uid); if (!el) continue; const x = D(u.uid) || u;
       el.style.left = laneX(xOf(u.uid));
