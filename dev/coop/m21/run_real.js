@@ -427,7 +427,11 @@ test('R17 M4.1 + M4.2 + C2 shared war: the same 7 engines play one war on the ro
       { // C2: a master in a battle gives an order now and then (the side is the one the server gave this player)
         const v = p.sim.coop(), q = v && v.war && v.war.wait, b = q && q.k === 'combat' && p.c.state.war.bts[q.key];
         const ps = b && (b.ps || [b.a, b.b]), me = b && 'abcdefg'[ps.indexOf(p.c.state.you.playerId)], foe = b && (b.setup.sides.find(sd => sd.id !== me && (sd.team == null || sd.team !== (b.setup.sides.find(x => x.id === me) || {}).team)) || {}).id;
-        if (b && !b.end && me && foe && rnd() < 0.3) {
+        if (b && !b.end && me && b.mode === 'turn') {   // C12: a turn battle — choose like a player would (the servant's own pick), once per step
+          const TC = require('../../../public/combat/turn.js'), st = TC.replay(b.setup, b.inputs || []), step = st.t + ':' + (st.win ? st.win.id : st.phase);
+          if (!st.over && p.btStep !== q.key + step && TC.waiting(st).includes(me)) { p.btStep = q.key + step;
+            if (st.phase === 'window' && st.win) p.c.btReact(q.key, TC.aiReact(st, me) || 'block', st.win.id); else p.c.btPick(q.key, TC.ai(st, me)); (p.cmds = p.cmds || 0, p.cmds++); }
+        } else if (b && !b.end && me && foe && rnd() < 0.3) {
           const c = [{ k: 'order', unit: me + ':0', order: ['attack', 'close', 'keep', 'defend', 'auto'][Math.floor(rnd() * 5)], tgt: foe + ':0' }, { k: 'np', unit: me + ':0', tgt: foe + ':0' }, { k: 'range', range: ['near', 'mid', 'far'][Math.floor(rnd() * 3)] }, { k: 'react', choice: 'defend' }][Math.floor(rnd() * 4)];
           p.c.btCmd(q.key, c); (p.cmds = p.cmds || 0, p.cmds++); }
       }
