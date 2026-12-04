@@ -76,6 +76,9 @@ test('01 bt_start: a turn battle (mode, no inputs yet, a deadline after the coun
   const me = b.setup.sides.find(s => s.id === sideOf(b, x.host.playerId)), o = b.setup.sides.find(s => s.id === sideOf(b, x.ps[0].playerId));
   assert.equal(me.know[o.id], 90, 'what the card says this master knows');
   assert.equal(o.know[me.id], 45, 'no intel on the card: the class everyone sees');
+  assert.ok(!b.setup.maxTurns, 'a chance meeting keeps the usual 12 turns');
+  const r = await duel(x, '1.2', card({ raid: 1 }), card({ raid: 1 }));
+  assert.equal(r && r.setup.maxTurns, 15, 'a raid lasts 15 turns');
   assert.ok(pa && pb);
 });
 

@@ -16398,7 +16398,7 @@ function makeSim(){
     // C12: what I know about each other master's servant (its class is seen unless it is an extra class; more after a battle)
     const know={}; for(const p of v.ps){ if(p===cwMePid()) continue; const o=cwH(p), oh=o&&H_BY[o.hero]; know[p]=Math.max((w.cw.kn||{})[p]|0,oh&&!(CLS[oh.cls]&&CLS[oh.cls].sp)?45:0); }
     return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster(),...(S.relic&&S.relic===h.id?{relic:1}:{}),
-      know,with:v.ps.slice().sort(),...(v.team?{team:v.team}:{})}; }
+      know,with:v.ps.slice().sort(),...(v.team?{team:v.team}:{}),...(v.kind==='raid'?{raid:1}:{})}; }   // co-op: a raid is fought over 15 turns
   // A card on the board: 'auto' = an absent master (their servant fights alone) · anything that is not a live card = no servant to fight with
   const pvpDown=v=>v!=='auto'&&(!v||typeof v!=='object'||!!v.down);
   const pvpB=(d,slot)=>(H.coopBoard&&H.coopBoard(d,slot))||{};
@@ -16462,7 +16462,7 @@ function makeSim(){
     // C12: what each side knows about the other servant (turn combat: class ≥45 opens a reaction window, true name ≥80 lets it answer with a Noble Phantasm)
     const clsSeen=x=>!(CLS[x.cls]&&CLS[x.cls].sp), kFoe=e.revealed?100:Math.round(clsSeen(e)||e.clsKnown?Math.max(45,Math.min(79,e.intel||0)):Math.min(44,e.intel||0));
     const kMe=Math.round(Math.max(kOf(e,'S'),clsSeen(h)?45:0));
-    const setup={seed,env,noEscape:!!ctx.final,sides:[
+    const setup={seed,env,noEscape:!!ctx.final,...(ctx.attack||ctx.defend||ctx.ambushed?{maxTurns:(typeof CombatTurn!=="undefined"&&CombatTurn.RAID_TURNS)||15}:{}),sides:[   // a raid (mine or theirs): 15 turns
       {id:'a',human:true,know:{b:kFoe},master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(m.kill?{kill:m.kill}:{}),...(S.relic&&S.relic===h.id?{relic:1}:{})},
         servants:[{hero:h.id,hpPct:Math.max(1,Math.round(w.hp)),sm:Math.round(w.sm),trust:Math.round(w.trust),compat:Math.round(w.fit==null?50:w.fit)}]},
       {id:'b',human:false,know:{a:kMe},master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0,...(NPC_KILL[e.aid]?{kill:{k:NPC_KILL[e.aid],lv:2}}:{})},

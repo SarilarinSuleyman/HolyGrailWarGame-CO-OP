@@ -147,6 +147,9 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   const st = duel(1, 'leonidas', 'leonidas', { a: { human: 1 }, b: { human: 1 } });
   for (let i = 0; i < 20 && !st.over; i++) turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
   ok(st.over && st.over.timeout && st.t === 12, 'after 12 turns both sides withdraw');
+  const rd = duel(1, 'leonidas', 'leonidas', { a: { human: 1 }, b: { human: 1 }, setup: { maxTurns: T.RAID_TURNS } });
+  for (let i = 0; i < 25 && !rd.over; i++) turn(rd, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
+  ok(T.RAID_TURNS === 15 && rd.over && rd.over.timeout && rd.t === 15, 'a raid lasts 15 turns');
   const sm = T.summary(st);
   ok(['hp', 'sm', 'alive', 'malive', 'mhp', 'seals', 'gone', 'trust', 'breach', 'know'].every(k => k in sm.sides.a), 'the summary carries what the engines read');
 }

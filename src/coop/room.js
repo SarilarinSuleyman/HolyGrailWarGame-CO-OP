@@ -628,7 +628,8 @@ export class CoopRoom {
     const def = card.team ? live.find(p => team(p) === '2') : null, dh = def && CombatCore.HER.HEROES[hs[pids.indexOf(def)].hero];
     const env = key.startsWith('F') ? { terrain: 'grail' } : def ? { terrain: 'hideout', ...(dh && dh.cls === 'caster' ? { workshop: BT_IDS[pids.indexOf(def)] } : {}) }
       : { terrain: ['street', 'park', 'forest', 'river'][(seed >>> 0) % 4] };
-    const setup = { seed, noEscape: key.startsWith('F'), env, sides };
+    const raid = !key.startsWith('F') && Object.values(S).some(v => TYPE_OK.o(v) && v.raid === 1);   // a raid on a master's hideout: more turns
+    const setup = { seed, noEscape: key.startsWith('F'), env, sides, ...(raid ? { maxTurns: CombatTurn.RAID_TURNS } : {}) };
     const ms = this.btMs(), b = { day, key, ps: pids, a: pids[0], b: pids[1], setup, t0: this.now() + BT_WAIT * ms / BT_MS, ms, cmds: [], end: null };
     if (this.btTurns()) Object.assign(b, { mode: 'turn', inputs: [], pend: {}, dl: b.t0 + this.btSpan(BT_TURN_MS) });   // C12
     d.bts[key] = b;

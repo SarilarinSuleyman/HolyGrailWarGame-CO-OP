@@ -1177,7 +1177,7 @@ const G = {};
   const { RV, CLS, MAGIC, NP_KIND, TERRAIN } = CORE;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const RANGES = ['close', 'mid', 'far'];
-  const MAX_TURNS = 12;
+  const MAX_TURNS = 12, RAID_TURNS = 15;   // a raid on another master's hideout lasts longer than a chance meeting
   const CMDS = ['quick', 'arts', 'buster', 'guard', 'advance', 'retreat', 'escape', 'np'];
   // Cards: rock-paper-scissors — Quick beats Arts, Arts beats Buster, Buster beats Quick. The three are equally strong (damage · crit);
   // when two cards meet, the winner strikes first and harder, the loser later and softer. Every hit fills the gauge the same
@@ -1903,7 +1903,7 @@ const G = {};
     }
     return st;
   }
-  return { RANGES, MAX_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
+  return { RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
 });
 
 }).call(G);
