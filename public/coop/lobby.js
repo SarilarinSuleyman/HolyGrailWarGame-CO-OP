@@ -4,53 +4,9 @@
   const L = window.CoopLobby;
   const $ = id => document.getElementById(id);
 
-  // ---- Strings: follow the language the game chose (cupnight.lang), but only Korean · English
-  let lang = 'ko';
-  try {
-    const v = JSON.parse(localStorage.getItem('cupnight.lang') || 'null');
-    lang = v ? (v === 'ko' ? 'ko' : 'en') : ((navigator.language || 'ko').toLowerCase().startsWith('ko') ? 'ko' : 'en');
-  } catch (e) {}
+  // ---- Strings: the co-op screens are English only
+  const lang = 'en';
   const S = {
-    ko: {
-      title: '협동 대기실', back: '← 혼자 하기로', sub: '최대 7명 · 방을 만들고 코드를 친구에게 알려 주세요. 시험판: 각자 성배전쟁 초대까지 삶을 살고(속도 자유), 모두 준비되면 함께 성배전쟁을 치릅니다(사람끼리의 싸움은 다음 단계).',
-      startLife: '삶 시작 (모두)', startHint: '누르면 더 이상 들어올 수 없습니다. 접속하지 않은 자리는 빠집니다.', goLife: '내 삶으로 →', kick: '내보내기',
-      confirmStart: '모두의 삶을 시작할까요? 이후로는 새 플레이어가 들어올 수 없습니다.', confirmKick: n => `${n} 님을 내보낼까요? 소환한 클래스가 비게 됩니다.`,
-      lifeAge: a => a + '세', lifeReady: c => '준비 완료' + (c ? ' · ' + c : ''), lifeSummoned: '소환함', lifeLiving: '살아가는 중',
-      phaseLife: (a, b) => `삶 진행 중 · 준비 완료 ${a}/${b}`, phaseReady: '모든 마스터 준비 완료! 곧 성배전쟁이 시작됩니다 — 「내 삶으로 →」', phaseWar: d => `성배전쟁 진행 중 · 제${d}일`,
-      cls: { sword: '세이버', bow: '아처', lance: '랜서', rider: '라이더', caster: '캐스터', shadow: '어새신', berserk: '버서커', avenger: '어벤저', judge: '룰러', moon: '문 캔서', ego: '얼터 에고' },
-      name: '마스터 이름', nameHint: '1–20자 · 한글 · 영문 · 숫자', createH: '새 방 만들기', createHint: '내가 방장(자리 0)이 됩니다.', create: '방 만들기',
-      joinH: '코드로 들어가기', code: '방 코드', join: '들어가기', retry: '다시 연결', forget: '이 방 잊기', roomCode: '방 코드',
-      connected: '접속', seatsTaken: '자리', copyCode: '코드 복사', copyLink: '초대 링크 복사', leave: '방 나가기', close: '방 닫기', events: '소식', again: '처음으로',
-      foot: '접속 정보(재접속 토큰)는 이 탭에만 저장되며 탭을 닫으면 사라집니다. 같은 브라우저의 다른 탭은 다른 플레이어로 들어갑니다.',
-      seat: n => '자리 ' + n, empty: '빈 자리', host: '방장', you: '나',
-      st: { connected: '접속 중', disconnected: '연결 끊김', reserved: '들어오는 중' },
-      phase: { connecting: '연결 중…', open: '연결됨', reconnecting: '다시 연결 중…', lost: '연결 안 됨', replaced: '다른 곳에서 접속', idle: '' },
-      lostText: '서버에 닿지 않습니다. 방이 닫혔거나 서버가 꺼졌을 수 있습니다.', replacedText: '다른 탭이나 창에서 이 자리로 접속해 여기 연결은 닫혔습니다.',
-      reconnecting: n => `연결이 끊겨 다시 연결하는 중… (${n}번째)`,
-      ev: {
-        player_joined: n => `${n} 님이 자리를 잡았습니다`, player_connected: n => `${n} 님이 접속했습니다`, player_reconnected: n => `${n} 님이 다시 접속했습니다`,
-        player_disconnected: n => `${n} 님의 연결이 끊겼습니다`, player_left: (n, r) => (r === 'expired' ? `${n} 님이 제때 접속하지 않아 자리가 비었습니다` : r === 'kicked' ? `${n} 님을 내보냈습니다` : r === 'not_started' ? `${n} 님은 접속하지 않아 빠졌습니다` : `${n} 님이 나갔습니다`),
-        life_started: () => '삶이 시작되었습니다', player_ready: n => `${n} 님이 서번트를 소환하고 준비를 마쳤습니다`, all_ready: () => '모든 마스터가 준비되었습니다',
-      },
-      end: {
-        kicked: ['방에서 내보내졌습니다', '방장이 이 자리를 비웠습니다.'],
-        left: ['방에서 나왔습니다', '자리가 비었습니다. 다시 들어가려면 코드로 새로 들어가세요.'],
-        'room_closed:host_closed': ['방장이 방을 닫았습니다', '이 방은 끝났습니다.'],
-        'room_closed:host_absent': ['방이 닫혔습니다', '방장이 접속하지 않아 방이 닫혔습니다.'],
-        'room_closed:': ['방이 닫혔습니다', '이 방은 끝났습니다.'],
-        bad_token: ['자리를 잃었습니다', '이 탭의 접속 정보가 더 이상 맞지 않습니다(자리가 만료되었거나 방이 바뀌었습니다).'],
-        not_member: ['자리를 잃었습니다', '더 이상 이 방의 플레이어가 아닙니다.'],
-      },
-      err: {
-        bad_name: '이름은 1–20자, 한글 · 영문 · 숫자로 해 주세요(쓸 수 없는 말이 들어 있을 수도 있습니다).', bad_code: '방 코드는 8자입니다(0 · O · 1 · I · L 없음).',
-        no_room: '그 코드의 방이 없습니다.', room_full: '방이 가득 찼습니다(7명).', room_closed: '이미 닫힌 방입니다.', slow_down: '너무 자주 시도했습니다. 1분 뒤 다시 해 주세요.',
-        coop_disabled: '이 서버에서는 협동 모드가 꺼져 있습니다.', network: '서버에 연결할 수 없습니다.', server: '서버 오류가 났습니다.', busy: '잠시 뒤 다시 해 주세요.',
-        forbidden: '방장만 할 수 있습니다.', already_started: '이미 시작했습니다.', room_started: '이미 시작한 방이라 들어갈 수 없습니다.', host_cannot_leave: '방장은 나갈 수 없습니다. 방을 닫아 주세요.', bad_origin: '다른 주소에서 온 요청이라 거절되었습니다.',
-        _: c => '오류: ' + c,
-      },
-      confirmClose: '방을 닫을까요? 모든 플레이어의 연결이 끊기고 되돌릴 수 없습니다.', confirmLeave: '방에서 나갈까요? 자리가 비고, 다시 들어오면 새 자리를 받습니다.',
-      copied: '복사했습니다', copyFail: '복사하지 못했습니다',
-    },
     en: {
       title: 'Co-op Lobby', back: '← Single player', sub: 'Up to 7 players · create a room and share the code. Prototype: everyone lives their own life up to the Holy Grail War invitation (any speed); once all are READY everyone plays the same Holy Grail War (human-vs-human battles come next).',
       startLife: 'Start lives (everyone)', startHint: 'After this nobody can join. Seats that never connected are dropped.', goLife: 'Go to my life →', kick: 'Kick',
@@ -93,7 +49,7 @@
     },
   }[lang];
   document.documentElement.lang = lang;
-  document.title = (lang === 'ko' ? '성배전쟁 · ' : 'Holy Grail War · ') + S.title;
+  document.title = 'Holy Grail War · ' + S.title;
   for (const el of document.querySelectorAll('[data-t]')) { const v = S[el.dataset.t]; if (typeof v === 'string') el.textContent = v; }
 
   const client = L.createClient({ base: location.origin, WebSocket, fetch: (u, i) => fetch(u, i), storage: sessionStorage });

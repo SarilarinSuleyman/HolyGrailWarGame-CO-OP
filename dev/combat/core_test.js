@@ -135,7 +135,7 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
   ok(twice === 0, 'never two refusals in a row');
   const st = duel(1, 'heracles', 'medusa'); C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: 'attack' }); run(st, { ticks: 6 });
   const line = (st.log.find(e => e.e === 'reply') || {}).line || '';
-  ok(/■|으르|…|\(/.test(line), 'a berserker only growls (' + line + ')');
+  ok(/■|Grrr|…|\(/.test(line), 'a berserker only growls (' + line + ')');
 }
 
 // 8) Mana: high transfer drains the master faster; a starved servant weakens and fades

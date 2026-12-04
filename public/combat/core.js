@@ -34,25 +34,25 @@
   // Master's distance from their servant: commands arrive later and are trusted less from far away; spells land better up close;
   // but up close the enemy reaches the master more easily
   const RANGE = {
-    near: { off: 7,  delay: 0.1, obey: 0.08,  spell: 0.2,   hitMe: 1.35, n: '근접' },
-    mid:  { off: 18, delay: 0.4, obey: 0,     spell: 0,     hitMe: 1.0,  n: '중간' },
-    far:  { off: 34, delay: 0.9, obey: -0.1,  spell: -0.25, hitMe: 0.55, n: '원거리' },
+    near: { off: 7,  delay: 0.1, obey: 0.08,  spell: 0.2,   hitMe: 1.35, n: 'Near' },
+    mid:  { off: 18, delay: 0.4, obey: 0,     spell: 0,     hitMe: 1.0,  n: 'Mid' },
+    far:  { off: 34, delay: 0.9, obey: -0.1,  spell: -0.25, hitMe: 0.55, n: 'Far' },
   };
   // Master magecraft in battle (the branches a master learned in life). mp = master mana · cd = seconds
   const MAGIC = {
-    reinforce: { n: '강화 마술', mp: 14, cd: 12, tg: 'ally', info: '내 서번트의 근력·내구 ↑ (8초)' },
-    heal:      { n: '치유 마술', mp: 18, cd: 15, tg: 'ally', info: '내 서번트의 상처를 메운다' },
-    gandr:     { n: '간드', mp: 10, cd: 6, tg: 'enemy', info: '저주의 탄환. 서번트는 방어 ↓, 마스터는 직접 다친다' },
-    bindM:     { n: '속박 술식', mp: 22, cd: 20, tg: 'enemy', info: '적 서번트를 잠시 묶는다(대마력에 약하다)' },
-    ward:      { n: '결계', mp: 14, cd: 18, tg: 'self', info: '마스터 자신을 지키는 결계(피해 흡수)' },
+    reinforce: { n: 'Reinforcement', mp: 14, cd: 12, tg: 'ally', info: 'My servant\'s strength · endurance up (8 s)' },
+    heal:      { n: 'Healing', mp: 18, cd: 15, tg: 'ally', info: 'Closes my servant\'s wounds' },
+    gandr:     { n: 'Gandr', mp: 10, cd: 6, tg: 'enemy', info: 'A cursed bullet. A servant\'s defence drops; a master is wounded directly' },
+    bindM:     { n: 'Binding Spell', mp: 22, cd: 20, tg: 'enemy', info: 'Briefly binds the enemy servant (weak against Magic Resistance)' },
+    ward:      { n: 'Bounded Field', mp: 14, cd: 18, tg: 'self', info: 'A barrier that protects the master (absorbs damage)' },
   };
   // Command Seals: three absolute orders. A clear, short order is strongest; a long vague one ('obey') is resisted by Magic Resistance
   const SEALS = {
-    power:  { n: '전력을 다하라', info: '모든 능력 ↑ · 서번트 마력 회복 (10초)' },
-    np:     { n: '보구를 해방하라', info: '마력 없이 곧바로 보구 충전 · 위력 ↑' },
-    escape: { n: '돌아와라', info: '공간을 넘어 마스터 곁으로. 전장에서 이탈한다' },
-    endure: { n: '버텨라', info: '15초 동안 치명상을 한 번 버티고 받는 피해 ↓' },
-    obey:   { n: '내 명령에 따르라', info: '30초 동안 모든 명령을 듣는다(대마력이 높으면 약해진다)' },
+    power:  { n: 'Give it everything', info: 'All stats up · restores servant mana (10 s)' },
+    np:     { n: 'Release your Noble Phantasm', info: 'Charges the Noble Phantasm at once, without mana · more power' },
+    escape: { n: 'Come back', info: 'Crosses space to the master\'s side. Leaves the battle' },
+    endure: { n: 'Endure', info: 'For 15 s: survives one fatal blow · damage taken down' },
+    obey:   { n: 'Obey me', info: 'Follows every order for 30 s (weaker against high Magic Resistance)' },
   };
   // NP numbers by type: base damage + per rank · charge seconds by kind · mana cost
   const NP_KIND = { unit: { m: 1.25, ch: 1.6, sm: 0 }, army: { m: 1.0, ch: 2.4, sm: 10 }, fort: { m: 1.15, ch: 3.0, sm: 20 }, world: { m: 1.4, ch: 3.4, sm: 30 } };
@@ -75,7 +75,7 @@
       const m = sd.master || {}, circ = clamp(m.circuits == null ? 50 : m.circuits, 0, 100);
       const side = { id: sd.id, human: !!sd.human, home, dir, transfer: 'normal', out: false, name: m.name || sd.id };
       st.sides.push(side);
-      const mu = { uid: sd.id + ':m', side: sd.id, type: 'ms', name: m.name || '마스터', circuits: circ, hpMax: 60 + circ * 0.4, mpMax: 60 + circ * 0.8, mpReg: 0.9 + circ / 70,
+      const mu = { uid: sd.id + ':m', side: sd.id, type: 'ms', name: m.name || 'Master', circuits: circ, hpMax: 60 + circ * 0.4, mpMax: 60 + circ * 0.8, mpReg: 0.9 + circ / 70,
         range: RANGE[m.range] ? m.range : 'mid', seals: m.seals == null ? 3 : clamp(m.seals, 0, 3), magic: (m.magic || ['reinforce', 'heal', 'gandr']).filter(k => MAGIC[k]),
         cds: {}, shield: 0, alive: true, x: home - dir * 18, buffs: [],
         P: { str: 1, agi: 2, end: 1, mana: 1 + circ / 25, luck: 3 }, pa: [], mr: 0, traits: [], stance: 'normal', dmgTaken: 0, reach: 3, ranged: true };
@@ -151,13 +151,13 @@
     if (st.t < u.obeyUntil) return 'ok';
     if (st.t - u.refusedAt < 6) return 'ok';
     let p = 0.84 + (u.trust - 50) * 0.004 + (u.compat - 50) * 0.003 + (m && m.alive ? RANGE[m.range].obey : -0.15);
-    if (kind === 'retreat') p -= (t.includes('명예') ? 0.15 : 0) + (t.includes('야망') ? 0.08 : 0) + (u.cls === 'berserk' ? 0.2 : 0);
-    if (kind === 'defend' || kind === 'keep') p -= (u.cls === 'berserk' ? 0.2 : 0) + (t.includes('야망') ? 0.05 : 0);
-    if (kind === 'master') p -= (t.includes('명예') ? 0.2 : 0) + (t.includes('연민') ? 0.1 : 0);
-    if (kind === 'np') p += t.includes('명예') ? 0.05 : 0;
+    if (kind === 'retreat') p -= (t.includes('honor') ? 0.15 : 0) + (t.includes('ambition') ? 0.08 : 0) + (u.cls === 'berserk' ? 0.2 : 0);
+    if (kind === 'defend' || kind === 'keep') p -= (u.cls === 'berserk' ? 0.2 : 0) + (t.includes('ambition') ? 0.05 : 0);
+    if (kind === 'master') p -= (t.includes('honor') ? 0.2 : 0) + (t.includes('mercy') ? 0.1 : 0);
+    if (kind === 'np') p += t.includes('honor') ? 0.05 : 0;
     if (kind === 'skill' && has(u, 'madEnh')) p -= 0.25;   // Mad Enhancement: complex orders do not get through
-    if (t.includes('충성')) p += 0.06;
-    if (t.includes('자유')) p -= 0.04;
+    if (t.includes('loyalty')) p += 0.06;
+    if (t.includes('freedom')) p -= 0.04;
     if (m && m.alive && m.hp < m.hpMax * 0.5) p -= 0.08;
     const r = rnd(st);
     if (r < p) return 'ok';
@@ -304,7 +304,7 @@
       let ch = side.human ? w.choice[x.side] : null;
       if (ch === 'seal' && !(m && m.alive && m.seals > 0)) ch = null;
       if (!ch) ch = aiReact(st, x, by);
-      if (ch === 'seal') { m.seals--; emit(st, { e: 'seal', unit: x.uid, seal: 'evade', n: '피하라', left: m.seals, line: Lines.seal(x, 'escape') }); }
+      if (ch === 'seal') { m.seals--; emit(st, { e: 'seal', unit: x.uid, seal: 'evade', n: 'Evade', left: m.seals, line: Lines.seal(x, 'escape') }); }
       by.act.react[x.uid] = ch;
       emit(st, { e: 'react_res', unit: x.uid, choice: ch, auto: !(side.human && w.choice[x.side]) });
       if (ch === 'counter') { // try to cut the release short
@@ -534,34 +534,34 @@
     return st.ev;
   }
 
-  // ---- Servant lines: how they answer an order (by nature; the berserker only growls). Korean like the game
+  // ---- Servant lines: how they answer an order (by nature; the berserker only growls)
   const Lines = (function () {
     const T = {
-      명예: { ok: { attack: ['정면으로 간다.', '맡겨라. 이 검에 부끄러움은 없다.'], defend: ['지키는 것도 기사의 일이다.'], close: ['거리를 좁힌다.'], keep: ['좋다, 간격을 둔다.'], retreat: ['…물러나지. 이번만이다.'], skill: ['보아라.'], np: ['진명을 개방한다!'], master: ['…마스터를 노리라는 건가. 좋다, 명령이라면.'], auto: ['내 판단으로 싸운다.'] },
-        grudge: ['납득은 안 되지만, 따르지.', '…알겠다.'], no: { retreat: ['등을 보이라고? 거절한다.'], master: ['싸울 수 없는 자를 베라는 명령은 듣지 않는다.'], any: ['지금은 그럴 때가 아니다.'] } },
-      충성: { ok: { attack: ['명을 받들겠습니다.', '마스터의 뜻대로.'], defend: ['당신을 지키겠습니다.'], close: ['파고들겠습니다.'], keep: ['간격을 두겠습니다.'], retreat: ['물러나겠습니다.'], skill: ['지금입니다.'], np: ['이 일격을 마스터께!'], master: ['명이라면, 저 마스터를.'], auto: ['제 판단에 맡겨 주십시오.'] },
-        grudge: ['…예. 따르겠습니다.', '조금만 기다려 주십시오.'], no: { any: ['죄송합니다, 지금은 그 명을 따를 수 없습니다.'] } },
-      자유: { ok: { attack: ['좋아, 놀아 주지.', '그래야 재밌지.'], defend: ['쳇, 지키기만 하라고? 뭐, 좋아.'], close: ['붙는다!'], keep: ['거리 좀 둘게.'], retreat: ['빠지자고? 오케이.'], skill: ['이거라도 받아라.'], np: ['한 방 크게 간다!'], master: ['마스터부터? 영리한데.'], auto: ['알아서 할게.'] },
-        grudge: ['하아… 알았다고.', '내 방식대로 할 거야. 조금 늦게.'], no: { any: ['싫어. 지금은 내 감을 믿을래.'] } },
-      야망: { ok: { attack: ['짓밟아 주지.', '이 몸의 힘을 보아라.'], defend: ['흥, 버티는 것도 전략이겠지.'], close: ['다가간다.'], keep: ['멀리서 요리해 주지.'], retreat: ['…다음엔 내가 이긴다.'], skill: ['내 힘의 일부다.'], np: ['경배하라!'], master: ['머리부터 치는 게 정석이지.'], auto: ['내게 맡겨라.'] },
-        grudge: ['명령하는 건 마음에 안 들지만.', '…좋다, 이번만.'], no: { retreat: ['물러나라고? 웃기지 마라.'], any: ['내 판단이 옳다.'] } },
-      연민: { ok: { attack: ['…가겠습니다.', '최대한 빨리 끝내겠습니다.'], defend: ['지킬게요.'], close: ['다가갈게요.'], keep: ['떨어질게요.'], retreat: ['네, 물러나요.'], skill: ['지금이에요.'], np: ['…용서하세요.'], master: ['사람을… 정말 노려야 하나요.'], auto: ['제가 볼게요.'] },
-        grudge: ['…알겠어요.', '마음은 내키지 않지만요.'], no: { master: ['그 사람은 다치게 하고 싶지 않아요.'], any: ['지금은 안 돼요. 저를 믿어 주세요.'] } },
+      honor: { ok: { attack: ['I go in head on.', 'Leave it to me. This blade knows no shame.'], defend: ['Guarding is a knight\'s duty too.'], close: ['Closing the distance.'], keep: ['Very well, I keep my distance.'], retreat: ['…I will withdraw. Just this once.'], skill: ['Behold.'], np: ['I release its true name!'], master: ['…Strike the master? Very well, if that is the order.'], auto: ['I fight by my own judgement.'] },
+        grudge: ['I do not agree, but I will obey.', '…Understood.'], no: { retreat: ['Show my back? I refuse.'], master: ['I will not cut down one who cannot fight.'], any: ['This is not the time for that.'] } },
+      loyalty: { ok: { attack: ['As you command.', 'By your will, Master.'], defend: ['I will protect you.'], close: ['I will press in.'], keep: ['I will keep my distance.'], retreat: ['Falling back.'], skill: ['Now.'], np: ['This strike is for you, Master!'], master: ['If you command it — that master.'], auto: ['Leave it to my judgement.'] },
+        grudge: ['…Yes. I will obey.', 'Give me a moment.'], no: { any: ['Forgive me, I cannot follow that order right now.'] } },
+      freedom: { ok: { attack: ['Alright, let\'s play.', 'Now this is fun.'], defend: ['Tch, just guard? Fine, whatever.'], close: ['Going in!'], keep: ['I\'ll back off a bit.'], retreat: ['Pull out? Okay.'], skill: ['Take this, then.'], np: ['Here comes the big one!'], master: ['The master first? Smart.'], auto: ['I\'ll handle it.'] },
+        grudge: ['Haah… fine, fine.', 'I\'ll do it my way. A bit later.'], no: { any: ['Nope. Right now I trust my gut.'] } },
+      ambition: { ok: { attack: ['I shall crush them.', 'Witness my power.'], defend: ['Hmph. Holding out is a strategy too, I suppose.'], close: ['Approaching.'], keep: ['I will deal with them from afar.'], retreat: ['…Next time, I win.'], skill: ['A fraction of my power.'], np: ['Bow before me!'], master: ['Strike the head first. Naturally.'], auto: ['Leave it to me.'] },
+        grudge: ['I dislike being ordered around, but…', '…Fine. Just this once.'], no: { retreat: ['Retreat? Don\'t make me laugh.'], any: ['My judgement is right.'] } },
+      mercy: { ok: { attack: ['…I\'m going.', 'I\'ll end this as fast as I can.'], defend: ['I\'ll protect you.'], close: ['I\'ll get closer.'], keep: ['I\'ll stay back.'], retreat: ['Yes, falling back.'], skill: ['Now!'], np: ['…Forgive me.'], master: ['Do I really… have to aim at a person?'], auto: ['I\'ll watch for it.'] },
+        grudge: ['…Alright.', 'My heart isn\'t in it, but…'], no: { master: ['I don\'t want to hurt that person.'], any: ['Not now. Please trust me.'] } },
     };
-    const growl = { ok: ['■■■■──!', '……!!'], grudge: ['■■…', '으르르…'], no: ['■■■■■■!!', '(명령을 듣지 않는다)'] };
+    const growl = { ok: ['■■■■──!', '……!!'], grudge: ['■■…', 'Grrr…'], no: ['■■■■■■!!', '(ignores the order)'] };
     const pick = (a, st) => a[Math.floor(rnd(st) * a.length)];
     return {
       say(u, cmd, res, st) {
         if (u.cls === 'berserk' && !['lancelot', 'spartacus', 'tamamocat'].includes(u.hero)) return pick(growl[res] || growl.ok, st);
-        const tr = (u.traits || []).find(x => T[x]) || '충성', L = T[tr];
+        const tr = (u.traits || []).find(x => T[x]) || 'loyalty', L = T[tr];
         if (res === 'ok') return pick(L.ok[cmd] || L.ok.attack, st);
         if (res === 'grudge') return pick(L.grudge, st);
         return pick((L.no[cmd] || L.no.any), st);
       },
-      seal(u, id) { return { power: '…몸에 힘이 차오른다!', np: '령주의 명, 받았다!', escape: '(빛이 되어 마스터 곁으로)', endure: '아직 쓰러질 수 없다.', obey: '…령주로 묶겠다는 건가.' }[id] || ''; },
-      noMana() { return '마력이 모자라다…'; },
-      npCd() { return '아직 다시 쓸 수 없다.'; },
-      noTarget() { return '…적이 보이지 않는다.'; },
+      seal(u, id) { return { power: '…Strength is flooding into me!', np: 'The Command Seal\'s order — received!', escape: '(turns to light and returns to the master)', endure: 'I cannot fall yet.', obey: '…So you bind me with a Command Seal.' }[id] || ''; },
+      noMana() { return 'Not enough mana…'; },
+      npCd() { return 'I cannot use it again yet.'; },
+      noTarget() { return '…I cannot see the enemy.'; },
     };
   })();
 

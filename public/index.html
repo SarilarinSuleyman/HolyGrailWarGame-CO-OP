@@ -16262,8 +16262,8 @@ function makeSim(){
     w.ended=true; w.queue=[];
     if(w.heroAlive&&n===1) return finale(null);
     if(npcs.length) return npcWin(npcs[0]);
-    if(hs.length){ log(`감독관의 통지: 성배전쟁 종료. ${hs[0].name}의 ${cn(H_BY[hs[0].hero])} 조가 마지막까지 남았다.`,'notice'); cwReport(); return warOver(); }
-    log('오늘 밤 승부가 나지 않으면 성배는 빈 채로 가라앉는다.','war'); cwReport(); warOver(); }
+    if(hs.length){ log(`Notice from the overseer: the Holy Grail War is over. ${hs[0].name}'s ${cwC(H_BY[hs[0].hero])} pair was the last one standing.`,'notice'); cwReport(); return warOver(); }
+    log('If no one wins tonight, the Grail sinks back down empty.','war'); cwReport(); warOver(); }
   // Final night: the host fights out the NPC pairs; everyone applies it; a surviving human then meets the last NPC pair
   function cwFinalNight(){ const w=W(); w.final=true; w.cw.finalGo=1;
     if(!cwHost()){ cwWait('final',w.day); return; }
@@ -16271,7 +16271,7 @@ function makeSim(){
   function cwFinalFight(send){ const w=W(); CW_LOG=send?[]:null;
     try { for(let g=0; g<20; g++){ const foes=contracted().filter(p=>!p.ally); if(foes.length<=1) break; const [a,b]=shuffle(foes); const {win,lose}=npcFight(a,b,true);
       if(H_BY[lose.hero].sp==='revive'&&!lose.usedRevive){ lose.usedRevive=true; lose.hp=40; continue; }
-      lose.alive=false; lose.revealed=true; pairOut(lose,'최후의 밤에 쓰러졌다',win); log(`감독관의 통지: ${cn(lose)} 조 탈락. 최후의 밤에.`,'notice'); } }
+      lose.alive=false; lose.revealed=true; pairOut(lose,'최후의 밤에 쓰러졌다',win); log(`Notice from the overseer: the ${cwT(cn(lose))} pair is out. On the final night.`,'notice'); } }
     finally { const L=CW_LOG; CW_LOG=null; if(send){ cwCollect(); w.cw.pend={}; if(H.coopSend) H.coopSend('final',w.day,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans,notices:(L||[]).slice(0,12)}); } } }
   function cwFinalIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor('F'+n); if(!x){ cwFinalFight(false); cwFinalStep(); return; } cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); for(const t of x.notices||[]) log(t,'notice');
     cwFinalStep(); }
@@ -16288,7 +16288,7 @@ function makeSim(){
   // The last master standing meets the last NPC pair; then the war ends for this engine
   function cwFinalTail(){ const w=W(); const foes=contracted().filter(p=>!p.ally);
     if(w.heroAlive&&!S.dead&&foes.length===1){ w.queue.push(()=>battle(foes[0],{final:true})); }
-    w.queue.push(()=>{ checkEnd(); if(!w.ended){ w.ended=true; log('오늘 밤 승부가 나지 않으면 성배는 빈 채로 가라앉는다.','war'); cwReport(); warOver(); } }); }
+    w.queue.push(()=>{ checkEnd(); if(!w.ended){ w.ended=true; log('If no one wins tonight, the Grail sinks back down empty.','war'); cwReport(); warOver(); } }); }
   /* ---------- co-op M4.2: live battles between human masters ----------
      A small symmetric duel (until the combat redesign, dev/coop/COMBAT_DESIGN.md): each round both masters pick attack / Noble Phantasm /
      Command Seal / retreat. Both engines replay the same rounds from the room's board (cards · moves) and the world's seed with their own
@@ -16297,15 +16297,18 @@ function makeSim(){
      Hooks (coop/bridge.js): coopMe() · coopBoard(night,slot) → {playerId:value} · coopPut(night,slot,value). A slot an absent master
      never fills is filled with 'auto' by the room after the decision time (their servant then fights on its own). */
   const PVP_R=5, PVP_M=['atk','np','seal','flee'];
+  // Co-op texts are English only. Names from the game's Korean tables go through the page's dictionary (tr) when it is there
+  const cwT=x=>{ try{ return H.coopTr?H.coopTr(String(x)):String(x); }catch(e){ return String(x); } };
+  const cwN=h=>cwT(h.name), cwC=h=>cwT(cn(h)), cwNP=h=>cwT(h.art.n), cwHp=v=>v>70?'unhurt':v>40?'wounded':'badly wounded';
   const cwMePid=()=>H.coopMe?H.coopMe():null;
   const cwH=pid=>W().cw.humans.find(h=>h.pid===pid);
-  const cwHName=pid=>{ const x=cwH(pid); return x&&x.name?x.name:'다른 마스터'; };
+  const cwHName=pid=>{ const x=cwH(pid); return x&&x.name?x.name:'another master'; };
   const cwMode=t=>/정찰/.test(t)?'scout':t==='진지를 지킨다'?'defend':t==='숨죽이고 지낸다'?'hide':'other';
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
-    ch_.push({t:'다른 마스터를 습격한다',d:w.sm<20?`서번트 마력 ${Math.round(w.sm)} · 싸울 힘이 모자라다`:w.halt>0?'감독자의 령주에 묶여 있다':'같은 전쟁의 다른 마스터를 친다. 상대가 숨어 있으면 헛걸음일 수 있다',off:w.sm<20||w.halt>0,f:()=>cwRaidPick()}); }
+    ch_.push({t:'Raid another master',d:w.sm<20?`Servant mana ${Math.round(w.sm)} · not enough strength to fight`:w.halt>0?'Bound by the overseer\'s Command Seal':'Strike another master of this war. If they are hiding, it may come to nothing',off:w.sm<20||w.halt>0,f:()=>cwRaidPick()}); }
   function cwRaidPick(){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
-    decide({title:'어느 마스터를 칠 것인가',body:'상대도 사람이다. 맞대결이 되면 서로 수를 고른다.',war:true,choices:[...hs.map(h=>({t:`${h.name}의 ${cn(H_BY[h.hero])}`,d:hpWord(h.hp==null?100:h.hp),auto:true,f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
+    decide({title:'Which master will you strike?',body:'The other side is a person too. In a duel, both of you choose your moves.',war:true,choices:[...hs.map(h=>({t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:cwHp(h.hp==null?100:h.hp),auto:true,f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
   // My intent for tonight (every engine still in the war sends one; the host draws the duels from them)
   function cwIntentSend(){ const w=W(); if(!H.coopPut||!cwMePid()) return; const i=w.cwIntent&&w.cwIntent.d===w.day?w.cwIntent:{mode:'other',target:''}, up=!!(w.heroAlive&&!S.dead&&!w.out);
     H.coopPut(w.day,'i',{mode:up?i.mode:'out',target:up&&i.target||'',alive:up}); }
@@ -16322,7 +16325,7 @@ function makeSim(){
   function cwPvpQueue(list){ const w=W(), me=cwMePid(); if(!me||w.ended||S.dead) return;
     const e=(Array.isArray(list)?list:[]).find(x=>x&&(x.a===me||x.b===me)&&typeof x.key==='string');
     if(e){ w.cwPvp=w.day; w.queue.unshift(()=>pvpBegin(e)); return; }
-    const i=w.cwIntent; if(i&&i.d===w.day&&i.mode==='raid'&&w.heroAlive) log(`${cwHName(i.target)}의 거처는 비어 있었다. 결계의 흔적만 남기고 어디론가 몸을 숨긴 뒤였다.`,'war'); }
+    const i=w.cwIntent; if(i&&i.d===w.day&&i.mode==='raid'&&w.heroAlive) log(`${cwHName(i.target)}'s hideout was empty. Only traces of a bounded field were left; they had gone into hiding somewhere.`,'war'); }
   function pvpCard(){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1};
     return {hero:h.id,cls:h.cls,P:myParams().p.map(PV).map(x=>Math.round(x*10)/10),hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),rev:h.sp==='revive'&&!w.usedRevive?1:0}; }
   const pvpN=(v,a,b,d)=>{ v=+v; return Number.isFinite(v)?Math.max(a,Math.min(b,v)):d; };
@@ -16367,8 +16370,8 @@ function makeSim(){
     const sd=x=>x===e.a?'a':x===e.b?'b':'';
     const v={key:e.key,d:e.d|0,a:e.a,b:e.b,seed:e.seed|0,kind:e.kind,fin:e.fin|0,side:e.a===me?'a':'b',r:0,x:{atk:sd(e.atk),def:sd(e.def),fin:!!e.fin}};
     v.opp=v.side==='a'?v.b:v.a; w.pv=v;
-    const o=cwH(v.opp), on=cwHName(v.opp), oc=o&&H_BY[o.hero]?cn(H_BY[o.hero]):'서번트';
-    log(v.fin?`최후의 밤 · ${v.fin}번째 맞대결. 상대는 ${on}의 ${oc}.`:v.kind==='raid'?(e.atk===me?`${on}의 거처를 덮쳤다. 결계 너머에서 ${oc}${J(oc,이)} 마주 섰다.`:`${on}${J(on,이)} ${oc}${J(oc,을)} 앞세워 거처를 덮쳐 왔다.`):`정찰 중이던 골목에서 ${on}의 ${oc}${J(oc,과)} 마주쳤다. 피할 틈이 없다.`,'war');
+    const o=cwH(v.opp), on=cwHName(v.opp), oc=o&&H_BY[o.hero]?cwC(H_BY[o.hero]):'servant';
+    log(v.fin?`Final night · duel ${v.fin}. Your opponent: ${on}'s ${oc}.`:v.kind==='raid'?(e.atk===me?`You raided ${on}'s hideout. Beyond the bounded field, their ${oc} stood to meet you.`:`${on} raided your hideout, with their ${oc} in the lead.`):`In an alley while scouting, you ran into ${on}'s ${oc}. There is no way to avoid it.`,'war');
     if(H.coopPut) H.coopPut(v.d,'c:'+v.key,pvpCard());
     pvpStep(); }
   // Move the duel on as far as the board allows: narrate finished rounds, ask for my next move, or wait for the other master
@@ -16383,29 +16386,29 @@ function makeSim(){
     pvpAsk(v,r,ca,cb,pvpSim(ca,cb,v.seed,mv,v.x)); }
   function pvpAsk(v,r,ca,cb,s){ const w=W(), h=hero(), m=s[v.side], o=s[v.side==='a'?'b':'a'], oc=v.side==='a'?cb:ca, on=cwHName(v.opp), slot=`m:${v.key}:${r}`;
     const put=x=>()=>{ v.ask=r; if(H.coopPut) H.coopPut(v.d,slot,x); w.queue.unshift(()=>pvpStep()); return ''; };
-    decide({title:`${on}의 ${cn(H_BY[oc.hero])} · ${r}합`,body:`${h.name} ${hpWord(m.hp)} (${m.hp}) · 서번트 마력 ${m.sm} · 상대 ${hpWord(o.hp)}. 상대 마스터도 지금 수를 고르고 있다. ${PVP_R}합 안에 승부가 나지 않으면 양쪽 모두 물러선다.`,war:true,choices:[
-      {t:'정면으로 친다',d:'근력 · 민첩 · 마력으로 밀어붙인다',auto:true,f:put('atk')},
-      {t:`보구 「${h.art.n}」`,d:m.np?'이미 풀어놓았다':m.sm<30?'서번트 마력이 모자라다':'서번트 마력 −30 · 큰 피해 · 한 번뿐',off:!!m.np||m.sm<30,f:put('np')},
-      {t:'령주로 승리를 명한다',d:m.seals>0?`령주 1획 · 이번 합의 공격과 방어 ↑ · 남은 령주 ${m.seals}획`:'남은 령주가 없다',off:m.seals<=0,f:put('seal')},
-      ...(v.fin?[]:[{t:'후퇴한다',d:'빠져나갈 수 있을지는 민첩에 달렸다. 실패하면 그대로 맞는다',f:put('flee')}])]}); }
+    decide({title:`${on}'s ${cwC(H_BY[oc.hero])} · round ${r}`,body:`${cwN(h)}: ${cwHp(m.hp)} (${m.hp}) · servant mana ${m.sm} · opponent: ${cwHp(o.hp)}. The other master is choosing a move right now too. If there is no winner within ${PVP_R} rounds, both sides withdraw.`,war:true,choices:[
+      {t:'Strike head on',d:'Push through with strength · agility · mana',auto:true,f:put('atk')},
+      {t:`Noble Phantasm 「${cwNP(h)}」`,d:m.np?'Already released':m.sm<30?'Not enough servant mana':'Servant mana −30 · heavy damage · once only',off:!!m.np||m.sm<30,f:put('np')},
+      {t:'Command victory with a Command Seal',d:m.seals>0?`1 Command Seal · attack and defence up this round · seals left ${m.seals}`:'No Command Seals left',off:m.seals<=0,f:put('seal')},
+      ...(v.fin?[]:[{t:'Retreat',d:'Whether you get away depends on agility. If it fails, you take the blow',f:put('flee')}])]}); }
   function pvpNarr(v,s,ca,cb){ const L=s.last; if(!L) return; const me=v.side, o=me==='a'?'b':'a', mh=H_BY[(me==='a'?ca:cb).hero], oh=H_BY[(me==='a'?cb:ca).hero];
-    const act=(k,h)=>L.M[k]==='np'?`보구 「${h.art.n}」${J(h.art.n,을)} 풀어놓았다`:L.M[k]==='seal'?'령주의 명을 받아 몸을 던졌다':L.M[k]==='flee'?(L.esc[k]?'틈을 타 빠져나갔다':'물러서려다 붙잡혔다'):'정면으로 맞부딪쳤다';
-    log(`${s.r}합 — ${mh.name}${J(mh.name,은)} ${act(me,mh)}. ${oh.name}${J(oh.name,은)} ${act(o,oh)}. (${mh.name} −${L.dmg[me]} · ${oh.name} −${L.dmg[o]})`,'war');
-    for(const k of [me,o]) if(L.rv[k]){ const h=k===me?mh:oh; log(`${h.name}${J(h.name,이)} 쓰러졌다가, 다시 일어섰다.`,'war'); } }
+    const act=(k,h)=>L.M[k]==='np'?`released the Noble Phantasm 「${cwNP(h)}」`:L.M[k]==='seal'?'threw itself in on a Command Seal\'s order':L.M[k]==='flee'?(L.esc[k]?'slipped away':'tried to pull back and was caught'):'clashed head on';
+    log(`Round ${s.r} — ${cwN(mh)} ${act(me,mh)}. ${cwN(oh)} ${act(o,oh)}. (${cwN(mh)} −${L.dmg[me]} · ${cwN(oh)} −${L.dmg[o]})`,'war');
+    for(const k of [me,o]) if(L.rv[k]){ const h=k===me?mh:oh; log(`${cwN(h)} fell — and rose again.`,'war'); } }
   function pvpEnd(v,s,ca,cb){ const w=W(), me=v.side, o=me==='a'?'b':'a', mc=me==='a'?ca:cb, oc=me==='a'?cb:ca, x=cwH(v.opp), on=cwHName(v.opp);
     (w.pvDone=w.pvDone||{})[v.key]=1; w.pv=null; if(w.cw.wait&&w.cw.wait.k==='pvp') w.cw.wait=null;
     const next=()=>{ if(!v.fin) return; if(w.heroAlive&&!S.dead) w.queue.unshift(()=>pvpBracket(v.fin+1)); else cwFinalTail(); };
-    if(!s){ if(mc.down&&oc.down) log('어느 쪽 서번트도 싸울 수 있는 몸이 아니었다.','war');
-      else if(oc.down){ log(`${on}의 서번트는 이미 싸울 수 있는 몸이 아니었다.`,'war'); if(x){ x.alive=false; x.hp=0; } }
-      else log('서번트 없이는 맞설 수 없었다. 어둠 속으로 몸을 피했다.','war');
+    if(!s){ if(mc.down&&oc.down) log('Neither servant was in any shape to fight.','war');
+      else if(oc.down){ log(`${on}'s servant was already in no shape to fight.`,'war'); if(x){ x.alive=false; x.hp=0; } }
+      else log('Without a servant you could not face them. You slipped away into the dark.','war');
       next(); return; }
     const oh=H_BY[oc.hero];
     w.hp=clamp(s[me].hp); w.sm=clamp(s[me].sm); w.seals=s[me].seals; if(mc.rev&&!s[me].rev) w.usedRevive=true;
     if(x) x.hp=s[o].hp;
-    if(s.end==='ko'&&s.win===me){ if(x){ x.alive=false; x.hp=0; } log(`${on}의 ${oh.name}${J(oh.name,이)} 빛으로 흩어졌다. 맞대결에서 이겼다.`,'war'); wrec('mine',`${on}의 ${oh.name}${J(oh.name,을)} 맞대결에서 쓰러뜨렸다`); }
-    else if(s.end==='ko'){ log(`${on}의 ${oh.name}에게 밀렸다.`,'loss'); w.usedRevive=true; w.hp=0; myHeroDown({hero:oc.hero,cls:oc.cls,alive:true,revealed:true,mname:on}); }
-    else if(s.end==='flee'){ const e=s.last.esc; log(e[me]&&e[o]?'두 서번트 모두 어둠 속으로 물러났다.':e[me]?'간신히 빠져나왔다. 상대는 쫓아오지 않았다.':`${on}의 ${oh.name}${J(oh.name,이)} 어둠 속으로 사라졌다.`,'war'); }
-    else log(`${PVP_R}합을 주고받고도 승부가 나지 않았다. 양쪽 모두 물러섰다.`,'war');
+    if(s.end==='ko'&&s.win===me){ if(x){ x.alive=false; x.hp=0; } log(`${on}'s ${cwN(oh)} scattered into light. You won the duel.`,'war'); wrec('mine',`Defeated ${on}'s ${cwN(oh)} in a duel`); }
+    else if(s.end==='ko'){ log(`You were overwhelmed by ${on}'s ${cwN(oh)}.`,'loss'); w.usedRevive=true; w.hp=0; myHeroDown({hero:oc.hero,cls:oc.cls,alive:true,revealed:true,mname:on}); }
+    else if(s.end==='flee'){ const e=s.last.esc; log(e[me]&&e[o]?'Both servants withdrew into the dark.':e[me]?'You barely got away. They did not give chase.':`${on}'s ${cwN(oh)} vanished into the dark.`,'war'); }
+    else log(`${PVP_R} rounds and still no winner. Both sides withdrew.`,'war');
     next(); }
   // Final night: round k of the bracket (round 1 from the host's order, then the winners in order; an odd one out waits for the next round)
   function pvpVB(br,k,j,a,b){ return {key:`F${W().day}.${k}.${j}`,d:W().day,a,b,seed:(br.seed+k*1009+j*31)|0,x:{atk:'',def:'',fin:true}}; }
@@ -16417,9 +16420,9 @@ function makeSim(){
       L=nx; }
     for(const h of w.cw.humans) if(br.order.includes(h.pid)&&!L.includes(h.pid)){ h.alive=false; h.hp=0; }
     if(!L.includes(me)){ cwFinalTail(); return; }
-    if(L.length<=1){ log('남은 마스터는 당신뿐이다.','war'); cwFinalTail(); return; }
+    if(L.length<=1){ log('You are the only master left.','war'); cwFinalTail(); return; }
     const i=L.indexOf(me), pi=i-(i%2);
-    if(pi+1>=L.length){ log(`최후의 밤 · ${k}번째 맞대결. 상대가 없다. 다른 맞대결이 끝나기를 기다린다.`,'war'); pvpBracket(k+1); return; }
+    if(pi+1>=L.length){ log(`Final night · duel ${k}. No opponent — waiting for the other duels to end.`,'war'); pvpBracket(k+1); return; }
     const e=pvpVB(br,k,pi/2,L[pi],L[pi+1]); pvpBegin({...e,kind:'final',fin:k}); }
   // The room's roster for this war: the host's NPC pairs minus classes held by players. Called on the host's engine at READY
   function coopRoster(humanCls){ const w=W(); if(!w) return null; const tk=new Set(humanCls||[]);
@@ -16431,7 +16434,7 @@ function makeSim(){
     w.cw={humans:(o.humans||[]).map(h=>({pid:h.pid,name:String(h.name||''),cls:h.cls,hero:h.hero,alive:true,hp:100,dead:false,out:false,done:false})),base:{},pend:{},open:0,wait:null,sent:0};
     w.cw.base=cwBase();
     w.crisis=null; w.cupPure=true; w.ghostPend=null; w.altarDay=99;   // M4.1: special scenarios · the Grail site event come back in M4.3
-    log(`감독관의 통지: 이번 전쟁의 마스터는 ${w.pairs.length+w.cw.humans.length+1}명. 그중 ${w.cw.humans.length+1}명은 서로를 아는 사람들이다.`,'notice');
+    log(`Notice from the overseer: this war has ${w.pairs.length+w.cw.humans.length+1} masters. ${w.cw.humans.length+1} of them know each other.`,'notice');
     w.queue=[()=>dayStart()]; H.save(); H.change(); return true; }
 
   function coopView(){ const c=S.coop, ready=!!(S.war&&S.war.coopHold);
@@ -22083,6 +22086,7 @@ if($('#sndNo')) $('#sndNo').onclick=()=>{ Snd.enable(false); sndBtn(); };
 
 Sim.setHooks({
   sfx:(k,x)=>{ try{ sndHook(k,x); }catch(err){} },
+  coopTr:s=>tr(s),   // co-op: its texts are English; names from the game's tables are translated here
   log:e=>{ const F={seal:sealFx,descent:descentFx,boss:bossFx,bossp2:bossP2Fx,defect:defectFx,end:endFx,bxseal:bxSealFx,bxdesc:bxDescFx,bxkp:bxKpFx,bxfree:bxFreeFx,bxconf:bxConfFx,bxorder:bxOrderFx,kgin:kgInFx,kgback:kgBackFx,kgday:kgDayFx,kgfull:kgFullFx,kgduel:kgDuelFx,kgmr:kgMrFx,kgally:kgAllyFx}; sndTick(); if(e.k==='fx'){ if(e.fx&&F[e.fx.t]) fxSafe(F[e.fx.t],e.fx); return; } if(e.k==='check'){ const ok=(e.t.match(/✓/g)||[]).length, ng=(e.t.match(/✗/g)||[]).length; if(ok||ng) Snd.sfx(ng>ok?'u_ng':'u_ok',{group:'chk'}); } addEntry(e); if(e.fx) fxSafe(F[e.fx.t]||clashFx,e.fx); if(e.k==='q') setNow({...e,t:`${e.title} → ${e.pick}`}); else if(e.k!=='delta'&&e.k!=='check') setNow(e); },
   decide:d=>{ sndTick(); if(d.input==='last'){ const w=Sim.S&&Sim.S.war; if(w&&w.ended&&w.heroAlive&&!w.kg) Snd.jingle('j_farewell'); } else if(!d.battle&&!d.silent&&!(d.summon&&sumFxDue())) Snd.sfx('u_popup',{group:'pop'}); showDecision(d); },
   change:()=>{ render(); sndTick(); },

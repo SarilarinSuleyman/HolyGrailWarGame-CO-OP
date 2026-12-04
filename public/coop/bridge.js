@@ -13,22 +13,9 @@
   'use strict';
   const COOP = window.COOP_ROOM;
   if (!COOP || !window.CoopLobby || !window.CoopLife || typeof Sim === 'undefined' || typeof makeSim !== 'function') return;
-  let lang = 'ko';
-  try { const v = JSON.parse(localStorage.getItem('cupnight.lang') || 'null'); lang = v ? (v === 'ko' ? 'ko' : 'en') : ((navigator.language || 'ko').toLowerCase().startsWith('ko') ? 'ko' : 'en'); } catch (e) {}
+  // the co-op texts are English only
+  const lang = 'en';
   const T = {
-    ko: {
-      room: '협동 방', lobby: '대기실', notStarted: '방장이 아직 「삶 시작」을 누르지 않았습니다. 대기실에서 기다려 주세요.',
-      age: a => a + '세', ready: '준비 완료', summoned: '소환함', living: '살아가는 중', off: '연결 끊김',
-      waitAll: (a, b) => `준비 완료 ${a}/${b} · 다른 마스터들이 성배전쟁에 초대되기를 기다리는 중`,
-      allReady: '모든 마스터가 준비되었습니다. 곧 성배전쟁이 시작됩니다…',
-      youReady: '당신은 준비되었습니다. 시간이 멈췄습니다 — 다른 마스터를 기다립니다.',
-      summoning: '소환진이 빛난다… 다른 마스터들과 클래스를 맞추는 중', claimFail: '방 서버에 닿지 않아 소환을 미뤘습니다. 다시 선택해 주세요.',
-      clash: '경고: 다른 마스터와 클래스가 겹쳤습니다(오프라인 중 소환).', ended: '방과의 연결이 끝났습니다', conn: '방에 연결 중…', npc: n => 'NPC 조: ' + n,
-      day: n => `제${n}일`, alive: '생존', down: '서번트 잃음', dead: '사망', out: '전쟁 종료', npcLeft: n => `NPC 조 ${n}`,
-      waitIntents: '다른 마스터들이 오늘 밤 할 일을 고르는 중…', waitDuel: '상대 마스터가 수를 고르는 중…', waitBracket: '최후의 밤 — 다른 맞대결이 끝나기를 기다리는 중…',
-      waitDay: n => `제${n}일 — 다른 마스터들의 밤이 끝나기를 기다리는 중`, waitWorld: '방장의 세계가 밤을 지나는 중…', waitFinal: '최후의 밤 — 방장의 세계를 기다리는 중…',
-      timer: s => `⏱ ${s}초 뒤 자동 선택`, cfg: '결정 시간', speedHost: '시간 속도는 방장이 정합니다', pending: n => `전송 대기 ${n}`,
-    },
     en: {
       room: 'Co-op room', lobby: 'Lobby', notStarted: 'The host has not pressed “Start lives” yet. Please wait in the lobby.',
       age: a => 'age ' + a, ready: 'READY', summoned: 'summoned', living: 'living', off: 'offline',
@@ -44,7 +31,8 @@
     },
   }[lang];
   const CLS_N = Sim.CLS || {};
-  const clsName = c => (CLS_N[c] && CLS_N[c].n) || c;
+  const CLS_EN = { sword: 'Saber', bow: 'Archer', lance: 'Lancer', rider: 'Rider', caster: 'Caster', shadow: 'Assassin', berserk: 'Berserker', avenger: 'Avenger', judge: 'Ruler', moon: 'Moon Cancer', ego: 'Alter Ego', beast: 'Beast' };
+  const clsName = c => CLS_EN[c] || (CLS_N[c] && CLS_N[c].n) || c;
 
   const client = CoopLobby.createClient({ base: location.origin, WebSocket, fetch: (u, i) => fetch(u, i), storage: sessionStorage });
   const life = CoopLife.createLife({

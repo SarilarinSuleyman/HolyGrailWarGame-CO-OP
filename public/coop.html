@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>성배전쟁 · 협동 대기실</title>
+<title>Holy Grail War · Co-op Lobby</title>
 <link rel="icon" href="favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&family=Song+Myung&display=swap" rel="stylesheet">
@@ -78,32 +78,32 @@ button.kick{padding:4px 9px;font-size:12px;flex:none}
   <div class="top">
     <div>
       <div class="eyebrow">Holy Grail War · Co-op</div>
-      <h1 data-t="title">협동 대기실</h1>
+      <h1 data-t="title">Co-op Lobby</h1>
     </div>
-    <a href="./" data-t="back">← 혼자 하기로</a>
+    <a href="./" data-t="back">← Single player</a>
   </div>
-  <p class="sub" data-t="sub">최대 7명 · 방을 만들고 코드를 친구에게 알려 주세요.</p>
+  <p class="sub" data-t="sub">Up to 7 players · create a room and share the code. Prototype: everyone lives their own life up to the Holy Grail War invitation (any speed); once all are READY everyone plays the same Holy Grail War (human-vs-human battles come next).</p>
 
   <div id="notice" class="notice" hidden></div>
 
   <!-- Start: name · create room · join by code -->
   <section id="start" hidden>
     <div class="panel">
-      <label for="name" data-t="name">마스터 이름</label>
+      <label for="name" data-t="name">Master name</label>
       <input id="name" maxlength="20" autocomplete="nickname" spellcheck="false">
-      <p class="hint" data-t="nameHint">1–20자 · 한글 · 영문 · 숫자</p>
+      <p class="hint" data-t="nameHint">1–20 characters · letters, numbers, Hangul</p>
     </div>
     <div class="grid2">
       <div class="panel">
-        <h2 data-t="createH">새 방 만들기</h2>
-        <p class="hint" data-t="createHint" style="margin:0 0 10px">내가 방장(자리 0)이 됩니다.</p>
-        <button id="create" data-t="create">방 만들기</button>
+        <h2 data-t="createH">Create a room</h2>
+        <p class="hint" data-t="createHint" style="margin:0 0 10px">You become the host (seat 0).</p>
+        <button id="create" data-t="create">Create room</button>
       </div>
       <div class="panel">
-        <h2 data-t="joinH">코드로 들어가기</h2>
+        <h2 data-t="joinH">Join with a code</h2>
         <div class="row">
-          <div><label for="code" data-t="code">방 코드</label><input id="code" class="code" maxlength="12" autocomplete="off" spellcheck="false" placeholder="ABCD2345"></div>
-          <button id="join" data-t="join" style="flex:0 0 auto">들어가기</button>
+          <div><label for="code" data-t="code">Room code</label><input id="code" class="code" maxlength="12" autocomplete="off" spellcheck="false" placeholder="ABCD2345"></div>
+          <button id="join" data-t="join" style="flex:0 0 auto">Join</button>
         </div>
       </div>
     </div>
@@ -114,42 +114,42 @@ button.kick{padding:4px 9px;font-size:12px;flex:none}
     <div id="conn" class="panel banner" hidden>
       <span id="connText"></span>
       <span class="actions" style="margin:0">
-        <button id="retry" class="ghost" data-t="retry">다시 연결</button>
-        <button id="forget" class="ghost" data-t="forget">이 방 잊기</button>
+        <button id="retry" class="ghost" data-t="retry">Reconnect</button>
+        <button id="forget" class="ghost" data-t="forget">Forget this room</button>
       </span>
     </div>
     <div class="panel">
       <div class="roomhead">
         <div>
-          <label data-t="roomCode">방 코드</label>
+          <label data-t="roomCode">Room code</label>
           <div class="code-big" id="roomCode">—</div>
         </div>
         <div style="text-align:right">
-          <div class="counts"><span data-t="connected">접속</span> <b id="nConn">0</b>/7 · <span data-t="seatsTaken">자리</span> <span id="nSeat">0</span>/7</div>
+          <div class="counts"><span data-t="connected">Online</span> <b id="nConn">0</b>/7 · <span data-t="seatsTaken">Seats</span> <span id="nSeat">0</span>/7</div>
           <div style="margin-top:6px"><span id="pill" class="pill"><span class="dot"></span><span id="pillText"></span></span></div>
         </div>
       </div>
       <div class="actions">
-        <button id="copyCode" class="ghost" data-t="copyCode">코드 복사</button>
-        <button id="copyLink" class="ghost" data-t="copyLink">초대 링크 복사</button>
+        <button id="copyCode" class="ghost" data-t="copyCode">Copy code</button>
+        <button id="copyLink" class="ghost" data-t="copyLink">Copy invite link</button>
       </div>
       <div class="seats" id="seats"></div>
       <div class="actions">
-        <button id="leave" class="danger" data-t="leave" hidden>방 나가기</button>
-        <button id="close" class="danger" data-t="close" hidden>방 닫기</button>
+        <button id="leave" class="danger" data-t="leave" hidden>Leave room</button>
+        <button id="close" class="danger" data-t="close" hidden>Close room</button>
       </div>
     </div>
     <!-- M3: start lives (host) / go to my life -->
     <div id="startBox" class="panel lifebox" hidden>
-      <button id="startLife" data-t="startLife">삶 시작 (모두)</button>
-      <p class="hint" data-t="startHint">누르면 더 이상 들어올 수 없습니다.</p>
+      <button id="startLife" data-t="startLife">Start lives (everyone)</button>
+      <p class="hint" data-t="startHint">After this nobody can join. Seats that never connected are dropped.</p>
     </div>
     <div id="lifeBox" class="panel lifebox banner" hidden>
       <span id="lifeText"></span>
-      <button id="goLife" data-t="goLife">내 삶으로 →</button>
+      <button id="goLife" data-t="goLife">Go to my life →</button>
     </div>
     <div class="panel">
-      <h2 data-t="events">소식</h2>
+      <h2 data-t="events">Activity</h2>
       <ul class="log" id="log"></ul>
     </div>
   </section>
@@ -159,11 +159,11 @@ button.kick{padding:4px 9px;font-size:12px;flex:none}
     <div class="panel">
       <h2 id="endTitle"></h2>
       <p id="endText" style="color:var(--dim);margin:0 0 12px"></p>
-      <button id="again" data-t="again">처음으로</button>
+      <button id="again" data-t="again">Back to start</button>
     </div>
   </section>
 
-  <p class="foot" data-t="foot">접속 정보(재접속 토큰)는 이 탭에만 저장되며 탭을 닫으면 사라집니다. 같은 브라우저의 다른 탭은 다른 플레이어로 들어갑니다.</p>
+  <p class="foot" data-t="foot">Your reconnect token is stored only in this tab and disappears when you close it. Other tabs in the same browser join as different players.</p>
 </div>
 <script src="coop/lobby-core.js"></script>
 <script src="coop/lobby.js"></script>
