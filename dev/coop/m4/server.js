@@ -1,4 +1,5 @@
 // co-op M4.1 room server: the shared war (war_start · war_report · war_world · war_cfg · war_sync), on the M2 fake runtime.
+// M4.2: the night board (war_put: intents · duel cards · duel moves) and the first-world-wins rule.
 //   node dev/coop/m4/server.js            all tests
 //   node dev/coop/m4/server.js --selftest plants bugs in a copy of room.js; every one must be caught
 'use strict';
@@ -16,6 +17,12 @@ const MUTANTS = [
   ['leaving does not move the clock', 'const done = this.checkAllReady(), from = this.warAdvance(); // M3', 'const done = this.checkAllReady(), from = 0; // M3'],
   ['second report replaces the first', "for (const [i, x] of Object.entries(rp.pairs || {})) pairs[i] = { ...(pairs[i] || {}), ...x };", 'for (const k of Object.keys(pairs)) delete pairs[k]; Object.assign(pairs, rp.pairs || {});'],
   ['war messages limited to 4 KB', "if (data.length > MSG_MAX && !WAR_T.has(m.t)) return { err: 'too_big', id };", "if (data.length > MSG_MAX) return { err: 'too_big', id };"],
+  // M4.2
+  ['board: last write wins', "if (S[who] !== undefined) return this.send(ws, { t: 'ack', re: m.id, dup: true, val: S[who] });", ''],
+  ['auto fill without waiting', 'this.now() - T[pid] < (W.cfg.timer + 8) * 1000', 'false'],
+  ['down fill for players still in the war', "!(m.val === 'down' && gone)", "!(m.val === 'down')"],
+  ['a second world replaces the first', 'if (d.worlds[key]) return this.send(ws, { t: \'ack\', re: m.id, dup: true, world: d.worlds[key] });', ''],
+  ['boards never pruned', "for (const n of Object.keys(d.boards)) if (+n < keep) { delete d.boards[n]; this.state.storage.delete('war:b:' + n); }", ''],
 ];
 if (process.argv.includes('--selftest')) {
   let missed = 0;
@@ -208,6 +215,89 @@ test('11 old reports and worlds are pruned from storage', async () => {
   assert.ok(!keys.includes('war:r:1') && !keys.includes('war:w:1'), 'old days gone: ' + keys);
   assert.ok(keys.includes('war:r:8') && keys.includes('war:w:8') && keys.includes('war:roster'));
   assert.ok(keys.length <= 1 + 2 * 3 + 1, 'bounded: ' + keys);
+});
+
+const put = (p, day, slot, val, as = '') => p.c.say({ v: 1, t: 'war_put', day, slot, val, as, id: 'pt' + ++rid });
+
+test('12 war_put: first write wins, relayed to the others, kept for war_sync', async () => {
+  const { host, ps } = await warOn(2);
+  await put(ps[0], 1, 'i', { mode: 'raid', target: host.playerId, alive: true });
+  const a = ps[0].c.of('ack').pop(); assert.deepEqual(a.val, { mode: 'raid', target: host.playerId, alive: true });
+  for (const p of [host, ps[1]]) { const m = p.c.of('war_put').pop(); assert.equal(m.pid, ps[0].playerId); assert.equal(m.slot, 'i'); assert.equal(m.day, 1); }
+  assert.equal(ps[0].c.of('war_put').length, 0, 'not echoed to the writer');
+  await put(ps[0], 1, 'i', { mode: 'hide', alive: true });
+  const d = ps[0].c.of('ack').pop(); assert.equal(d.dup, true); assert.equal(d.val.mode, 'raid', 'the first value comes back');
+  assert.equal(host.c.of('war_put').length, 1, 'a refused rewrite is not relayed');
+  await put(ps[1], 2, 'i', 'x'); assert.equal(ps[1].c.last().code, 'bad_field', 'day 2 is not open');
+  await put(ps[1], 1, 'bad slot!', 'x'); assert.equal(ps[1].c.last().code, 'bad_field');
+  await put(ps[1], 1, 'c:1.1', { pad: 'x'.repeat(2100) }); assert.equal(ps[1].c.last().code, 'bad_field', 'one value stays small');
+  await ps[1].c.say({ v: 1, t: 'war_put', day: 1, slot: 'i', val: 3, as: '', id: 'num' }); assert.equal(ps[1].c.last().code, 'bad_field', 'a value is a string or an object');
+  await put(host, 1, 'c:1.1', { hero: 'medusa', hp: 80 });
+  await ps[1].c.say({ v: 1, t: 'war_sync', id: 'y' });
+  const st = ps[1].c.of('war_state').pop();
+  assert.equal(st.boards['1'].i[ps[0].playerId].mode, 'raid'); assert.equal(st.boards['1']['c:1.1'][host.playerId].hp, 80);
+  assert.equal(JSON.stringify(st.boards).includes('"t"'), false, 'write times stay on the server');
+});
+
+test("13 filling an absent player's slot: 'auto' after the time limit, 'down' for players out of the war", async () => {
+  const { w, host, ps } = await warOn(2);
+  const slot = 'm:1.1:1';
+  await put(host, 1, slot, 'auto', ps[0].playerId);
+  assert.equal(host.c.last().code, 'too_early', 'the writer has no value of its own there');
+  await put(host, 1, slot, 'atk');
+  await put(host, 1, slot, 'auto', ps[0].playerId);
+  assert.equal(host.c.last().code, 'too_early', 'right after: still too early');
+  await w.advance(10e3);
+  await put(host, 1, slot, 'auto', ps[0].playerId);
+  assert.equal(host.c.last().code, 'too_early', 'timer 15 s + 8 s not over yet');
+  await w.advance(14e3);
+  await put(host, 1, slot, 'np', ps[0].playerId);
+  assert.equal(host.c.last().code, 'too_early', "only the value 'auto'");
+  await put(host, 1, slot, 'auto', ps[0].playerId);
+  assert.equal(host.c.of('ack').pop().val, 'auto');
+  assert.equal(ps[0].c.of('war_put').pop().pid, ps[0].playerId);
+  await put(ps[0], 1, slot, 'np');
+  assert.equal(ps[0].c.of('ack').pop().val, 'auto', 'the late player gets the filled value back');
+  // 'down': only for a player already out of the war, at once
+  await put(ps[1], 1, 'c:F1.1.0', 'down', host.playerId);
+  assert.equal(ps[1].c.last().code, 'too_early', 'the host is still in the war');
+  await put(ps[1], 1, 'c:F1.1.0', 'down');
+  assert.equal(ps[1].c.last().code, 'bad_field', "nobody writes 'down' for themselves");
+  await report(ps[0], 1, { done: true });
+  await put(ps[1], 1, 'c:F1.1.0', 'down', ps[0].playerId);
+  assert.equal(ps[1].c.of('ack').pop().val, 'down');
+  await put(ps[1], 1, 'c:x', 'auto', 'p_AAAAAAAAAAAAAAAA');
+  assert.equal(ps[1].c.last().code, 'bad_field', 'not a player of this war');
+});
+
+test('14 the first world of a night wins (a replayed host night gets it back)', async () => {
+  const { host, ps } = await warOn(1);
+  const w1 = { pairs: [{ i: 1, alive: false }], pvp: [{ key: '1.1', a: host.playerId, b: ps[0].playerId, seed: 7 }] };
+  await host.c.say({ v: 1, t: 'war_world', day: 1, kind: 'n', world: w1, id: 'a' });
+  await host.c.say({ v: 1, t: 'war_world', day: 1, kind: 'n', world: { pairs: [] }, id: 'b' });
+  const a = host.c.of('ack').pop(); assert.equal(a.dup, true); assert.deepEqual(a.world, w1);
+  assert.equal(ps[0].c.of('war_world').length, 1, 'the second one is not relayed');
+  await ps[0].c.say({ v: 1, t: 'war_sync', id: 'y' });
+  assert.deepEqual(ps[0].c.of('war_state').pop().worlds['1'], w1);
+});
+
+test('15 boards survive a DO restart and are pruned with the old days', async () => {
+  const { w, host, ps, rid: roomId } = await warOn(1);
+  await put(ps[0], 1, 'i', { mode: 'scout', alive: true });
+  w.obj(roomId).restart(); await w.rt.idle();
+  const h2 = await w.connect(roomId, host.token);
+  await h2.say({ v: 1, t: 'war_sync', id: 'y' });
+  assert.equal(h2.of('war_state').pop().boards['1'].i[ps[0].playerId].mode, 'scout');
+  const p2 = await w.connect(roomId, ps[0].token);
+  await p2.say({ v: 1, t: 'war_put', day: 1, slot: 'i', val: { mode: 'hide' }, as: '', id: 'again' });
+  assert.equal(p2.of('ack').pop().val.mode, 'scout', 'first write still wins after the restart');
+  for (let d = 1; d <= 8; d++) {
+    await h2.say({ v: 1, t: 'war_put', day: d, slot: 'i', val: { mode: 'other' }, as: '', id: 'hp' + d });
+    await h2.say({ v: 1, t: 'war_report', day: d, report: { me: { alive: true } }, id: 'hr' + d });
+    await p2.say({ v: 1, t: 'war_report', day: d, report: { me: { alive: true } }, id: 'pr' + d });
+  }
+  const keys = [...w.obj(roomId).store.keys()].filter(k => k.startsWith('war:b:'));
+  assert.ok(!keys.includes('war:b:1') && keys.includes('war:b:8') && keys.length <= 4, 'boards bounded: ' + keys);
 });
 
 (async () => {
