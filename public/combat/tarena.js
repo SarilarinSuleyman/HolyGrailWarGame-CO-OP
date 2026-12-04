@@ -375,7 +375,7 @@
       <div class="ds">${esc(cap(svName(by)))} is about to release it · ${esc(npKind(w.kind))}</div>
       <div class="cnt" id="winCnt"></div><div class="tbar"><b id="winBar" style="width:100%"></b></div>
       <div class="ch" id="winCh">${opts.map(o => `<button class="btn" data-r="${o}">${esc(REACT[o][0])}<small>${esc(REACT[o][1])}</small></button>`).join('')}</div>
-      <div class="note">${named ? 'You know who it is — you may answer with your own Noble Phantasm when its gauge is full.' : 'You know its class, not its true name: you can only brace or dodge.'}${MODE.limit ? ' If you do not choose, the servant decides.' : ''}</div></div>`;
+      <div class="note">${named ? 'You know who it is — you may answer with your own Noble Phantasm when its gauge is full.' : 'You know its class, not its true name: you can only brace or dodge.'} If you do not choose in 10 seconds, the servant decides.</div></div>`;
     $('winCh').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return;
       if (MODE.live) { if (MODE.winSent === w.id) return; MODE.winSent = w.id; try { MODE.reactFn(b.dataset.r, w.id); } catch (e2) {}
         $('winCh').querySelectorAll('button').forEach(x => { x.disabled = true; x.setAttribute('aria-pressed', x === b); }); box.querySelector('.note').textContent = `「${REACT[b.dataset.r][0]}」 — waiting for the window to close.`; return; }
@@ -383,7 +383,8 @@
     const f = $('winCh').querySelector('button'); if (f) f.focus();
     stop();
     if (MODE.live) { tIv = setInterval(liveTick, 250); liveTick(); draw(); return; }
-    if (MODE.limit) { const total = 10000; deadline = Date.now() + total;
+    { const total = 10000; deadline = Date.now() + total;   // a reaction window always runs out (10 s), with or without the turn timer
+      const c0 = $('winCnt'); if (c0) c0.textContent = '10 s';
       tIv = setInterval(() => { const left = Math.max(0, deadline - Date.now()); const c = $('winCnt'), b0 = $('winBar'); if (c) c.textContent = Math.ceil(left / 1000) + ' s'; if (b0) b0.style.width = left / total * 100 + '%'; if (!left) winAuto(); }, 200); }
     draw();
   }
