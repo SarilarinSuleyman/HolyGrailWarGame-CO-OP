@@ -12,7 +12,8 @@
   // ---------------- setup ----------------
   const pref = (() => { try { return JSON.parse(localStorage.getItem('combat.setup') || '{}'); } catch (e) { return {}; } })();
   const S = { a: H[pref.a] ? pref.a : 'artoria', b: H[pref.b] ? pref.b : 'cuchulainn', circ: pref.circ || 55, trust: pref.trust == null ? 60 : pref.trust,
-    magic: pref.magic || ['reinforce', 'heal', 'gandr'], range: pref.range || 'mid', day: !!pref.day, win: pref.win || 5, seed: '' };
+    magic: pref.magic || ['reinforce', 'heal', 'gandr'], range: pref.range || 'mid', day: !!pref.day, win: pref.win || 5, seed: '',
+    mode: pref.mode || 'turn', intel: pref.intel == null ? 50 : pref.intel, turnSec: pref.turnSec || 0 };   // C12: turn-based by default
   function savePref() { try { localStorage.setItem('combat.setup', JSON.stringify(S)); } catch (e) {} }
   function pickCard(id) {
     const h = H[id], k = C.KIT.K[id] || {}, np = k.np || [];
@@ -39,12 +40,17 @@
     chips($('range0'), Object.entries(C.RANGE).map(([k, r]) => [k, r.n, rangeInfo(k)]), S.range, k => { S.range = k; drawSetup(); });
     chips($('tod'), [['night', 'Night'], ['day', 'Day']], S.day ? 'day' : 'night', k => { S.day = k === 'day'; drawSetup(); });
     chips($('winSec'), [['5', '5 s'], ['8', '8 s'], ['12', '12 s']], String(S.win), k => { S.win = +k; drawSetup(); });
+    chips($('mode'), [['turn', 'Turns', 'C12: both sides choose, then the turn plays out'], ['rt', 'Real time', 'The old real-time combat (C1–C10)']], S.mode, k => { S.mode = k; drawSetup(); });
+    chips($('intel'), [['0', 'Nothing', 'No reaction window against its Noble Phantasm'], ['50', 'Its class', 'Block or dodge its Noble Phantasm'], ['100', 'Its true name', 'Also answer with your own Noble Phantasm']], String(S.intel), k => { S.intel = +k; drawSetup(); });
+    chips($('turnSec'), [['0', 'None'], ['30', '30 s']], String(S.turnSec), k => { S.turnSec = +k; drawSetup(); });
+    $('winSec').closest('.row').classList.toggle('hidden', S.mode === 'turn'); $('intel').closest('.row').classList.toggle('hidden', S.mode !== 'turn'); $('turnSec').closest('.row').classList.toggle('hidden', S.mode !== 'turn');
+    $('range0').closest('.row').classList.toggle('hidden', S.mode === 'turn');
   }
   $('qA').oninput = drawSetup; $('qB').oninput = drawSetup;
   $('circ').oninput = e => { S.circ = +e.target.value; $('circV').textContent = S.circ; };
   $('trust').oninput = e => { S.trust = +e.target.value; $('trustV').textContent = S.trust; };
   $('randB').onclick = () => { S.b = IDS[Math.floor(Math.random() * IDS.length)]; drawSetup(); };
-  $('go').onclick = () => { savePref(); start(); };
+  $('go').onclick = () => { savePref(); if (S.mode === 'turn' && window.TurnArena) window.TurnArena.start(S, $('seed').value); else start(); };
   $('back').onclick = () => { stop(); $('battle').classList.add('hidden'); $('setup').classList.remove('hidden'); $('end').classList.add('hidden'); drawSetup(); };
 
   // ---------------- names ----------------
@@ -406,6 +412,6 @@
   }
   if (/[?&]live=1/.test(location.search)) { $('setup').classList.add('hidden'); document.body.classList.add('live'); } else drawSetup();
   // for tests and the console: read the state, run ticks without waiting for frames
-  window.CombatArena = { live, solo, feed, state: () => st, run(n) { for (let i = 0; i < n && st && !st.over; i++) { C.step(st); for (const e of st.ev) fx(e); } draw(); return st && st.t; } };
+  window.CombatArena = { kit: { CHANT, drawSetup }, live, solo, feed, state: () => st, run(n) { for (let i = 0; i < n && st && !st.over; i++) { C.step(st); for (const e of st.ev) fx(e); } draw(); return st && st.t; } };
   document.addEventListener('keydown', e => { if (e.key === ' ' && st && !$('battle').classList.contains('hidden') && e.target === document.body) { e.preventDefault(); $('pause').onclick(); } });
 })();

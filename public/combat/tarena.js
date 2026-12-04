@@ -1,0 +1,420 @@
+// Turn-based arena (C12, dev/coop/TURN_COMBAT.md): the screen for public/combat/turn.js. Both sides choose, then the turn plays out
+// step by step (sprites, numbers, the log). The page owns no rules: the panel builds a choice for CombatTurn.choose, and everything
+// on screen comes from the state and the events of the last resolve.
+//   TurnArena.start(prefs, seed)          a test battle from the arena setup (against the AI)
+//   TurnArena.solo(setup, opts)           a battle this page runs by itself (co-op: an NPC pair) · opts: { side, names, limit?, done(summary), close() }
+(function () {
+  'use strict';
+  const T = window.CombatTurn, H = T.HER.HEROES, CLSN = T.HER.CLS, SK = T.KIT.SKILLS, MAGIC = T.CORE.MAGIC, NPK = T.KIT.K;
+  const AR = (window.CombatArena && window.CombatArena.kit) || {};
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+  const portrait = (id, cls = '') => `<span class="pf ${cls}" style="--img:url(../assets/portraits/${id}.webp)" aria-hidden="true"><i></i></span>`;
+  const npKind = k => ({ unit: 'Anti-Unit', army: 'Anti-Army', fort: 'Anti-Fortress', world: 'Anti-World' }[k] || '');
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const CHANT = AR.CHANT || {};
+
+  // ---------------- names and texts ----------------
+  const CMD = {
+    quick: ['Quick', 'Strikes first, whatever the speed. Light hit, good crit chance. Quick against Quick: the blades clash'],
+    arts: ['Arts', 'A normal hit that fills the Noble Phantasm gauge (+25%). Order by speed'],
+    buster: ['Buster', 'The heavy hit (×1.5), a little slower. Risky: may show the enemy who your servant is'],
+    guard: ['Guard', 'No attack. Hits on your servant are much weaker this turn; a guarding servant also covers its master'],
+    np: ['Noble Phantasm', 'Releases the true name. Reveals your servant to everyone on the other side'],
+    advance: ['Advance', 'One step closer instead of attacking (Riders: two)'],
+    retreat: ['Retreat', 'One step back instead of attacking'],
+    escape: ['Escape', 'From far away: tries to leave the battle (Agility, Luck)'],
+  };
+  const REACT = {
+    block: ['Block', 'Brace for it. The damage is about halved (sure-hit Noble Phantasms: less)'],
+    dodge: ['Dodge', 'Agility against agility: can avoid it completely. Wide Noble Phantasms only partly'],
+    seal: ['Command Seal: evade', 'One Command Seal pulls your servant out of its path (Anti-World: only partly)'],
+    np: ['Answer with your Noble Phantasm', 'The two collide: scale (Anti-World > Fortress > Army > Unit) and current strength decide. Lore rivals meet as equals'],
+  };
+  // magecraft and buffs as they work in turns (the core tables describe the real-time combat)
+  const SPELL = { reinforce: 'Your servant: attack and defence up for 3 turns', heal: 'Heals your servant', gandr: 'A cursed bullet at the enemy servant: a little damage, its defence down for 2 turns',
+    bindM: 'May bind the enemy servant for one turn (Magic Resistance resists)', ward: 'A barrier around you · your servant\'s defence up for 2 turns' };
+  const BUFFN = { atk: ['ATK↑', 'up'], def: ['DEF↑', 'up'], eva: ['Evasion↑', 'up'], evaR: ['Arrow guard', 'up'], crit: ['Crit↑', 'up'], spd: ['Speed↑', 'up'], acc: ['Accuracy↑', 'up'], all: ['All stats↑', 'up'],
+    npUp: ['NP↑', 'up'], npFast: ['NP charge↑', 'up'], regen: ['Regen', 'up'], shield: ['Shield', 'up'], endure: ['Guts', 'up'],
+    weaken: ['DEF↓', 'dn'], weakenAtk: ['ATK↓', 'dn'], blind: ['Sight↓', 'dn'], expose: ['Exposed', 'dn'], poison: ['Poison', 'dn'], stun: ['Bound', 'dn'], noheal: ['No healing', 'dn'] };
+  const DISTN = { close: 'Close', mid: 'Mid range', far: 'Far' };
+  const POS = { close: [41, 59], mid: [27, 73], far: [12, 88] };
+
+  // ---------------- state of the page ----------------
+  let st = null, ME = 'a', FOE = 'b', MODE = null, pick = {}, playing = false, speed = 1, skip = false, disp = null, endShown = false, tIv = 0, deadline = 0;
+  const SPR = {};
+  const U = uid => st.units.find(u => u.uid === uid);
+  const side = id => st.sides.find(s => s.id === id);
+  const sv = id => st.units.find(u => u.side === id && u.type === 'sv');
+  const ms = id => st.units.find(u => u.side === id && u.type === 'ms');
+  const myTeam = () => side(ME).team;
+  const foes = () => st.sides.filter(s => s.team !== myTeam());
+  const know = sid => sid === ME ? 100 : ((disp ? disp.know : side(ME).know)[sid] || 0);
+  const dist = (a, b) => (disp ? disp.dist : st.dist)[a < b ? a + '|' + b : b + '|' + a] || 'mid';
+  const foeMs = sid => (MODE && MODE.names && MODE.names[sid]) || 'the enemy master';
+  // a servant's name as this side knows it
+  function svName(u) {
+    if (!u) return '?';
+    if (u.side === ME) return u.name;
+    if (u.team === myTeam()) return u.name;
+    const k = know(u.side);
+    return k >= T.KNOW.name ? u.name : k >= T.KNOW.cls ? 'the enemy ' + (CLSN[u.cls] || u.cls) : 'the enemy servant';
+  }
+  const N = uid => { const u = uid && U(uid); if (!u) return '?'; return u.type === 'ms' ? (u.side === ME ? 'you' : foeMs(u.side)) : svName(u); };
+  const NC = uid => cap(N(uid));
+  const mine = uid => { const u = uid && U(uid); return !!u && u.team === myTeam(); };
+
+  // ---------------- opening a battle ----------------
+  function start(S, seedStr) {
+    const seed = parseInt(String(seedStr || '').trim(), 10) || (Date.now() % 2147483647);
+    const k = +S.intel || 0;
+    const setup = { seed, day: S.day, sides: [
+      { id: 'a', human: true, know: { b: k }, master: { name: 'You', circuits: S.circ, magic: S.magic }, servants: [{ hero: S.a, trust: S.trust }] },
+      { id: 'b', human: false, know: { a: k }, master: { name: 'Enemy master', circuits: 50, magic: ['reinforce', 'heal', 'gandr'] }, servants: [{ hero: S.b }] } ] };
+    open(setup, { test: 1, side: 'a', limit: +S.turnSec || 0, seed, prefs: S, note: `Seed ${seed} · ${S.day ? 'day' : 'night'} · intel on the enemy ${k}%` });
+  }
+  function solo(setup, opts) {
+    try { open(setup, { ...opts, side: opts.side || 'a' }); return true; }
+    catch (err) { try { opts.done && opts.done({ error: String((err && err.message) || err) }); } catch (e) {} return false; }
+  }
+  function open(setup, mode) {
+    stop(); MODE = mode; ME = mode.side; st = T.create(setup);
+    FOE = (foes()[0] || {}).id;
+    pick = {}; playing = false; skip = false; disp = null; endShown = false; speed = 1;
+    for (const k of Object.keys(SPR)) delete SPR[k];
+    $('setup').classList.add('hidden'); $('battle').classList.add('hidden'); $('tbattle').classList.remove('hidden');
+    $('end').classList.add('hidden'); $('win').classList.add('hidden');
+    $('tLog').innerHTML = ''; $('tSpd').textContent = '×1';
+    $('tBack').classList.toggle('hidden', !mode.test); $('tLiveBack').classList.add('hidden');
+    const L = $('tLane'); L.classList.toggle('day', !!st.day); L.querySelectorAll('.tok,.fx,.banner').forEach(x => x.remove());
+    for (const u of st.units) {
+      const foe = u.team !== myTeam(), d = document.createElement('div');
+      d.className = 'tok ' + u.type + (foe ? ' foe' : ''); d.id = 'tt-' + u.uid.replace(':', '_');
+      d.innerHTML = u.type === 'sv' ? portrait(u.hero, foe ? 'foe' : '') : `<b></b><small>${esc(u.side === ME ? 'You' : cap(foeMs(u.side)))}</small>`;
+      L.appendChild(d);
+      if (u.type === 'sv' && window.CombatSprites) window.CombatSprites.mount(d, u.hero, { scale: 0.5, ground: 150, flip: foe }).then(sp => { if (sp && d.isConnected) { SPR[u.uid] = sp; d.classList.add('has-spr'); } });
+    }
+    if (mode.note) line(`<span class="dim">${esc(mode.note)}</span>`);
+    const T0 = (T.CORE.TERRAIN || {})[st.env.terrain];
+    if (T0 && !mode.test) line(`<span class="dim">Battlefield: ${esc(T0.n || st.env.terrain)} · ${st.day ? 'day' : 'night'}${T0.civ ? ' · civilians nearby — a wide Noble Phantasm here breaks the secrecy of magecraft' : ''}</span>`);
+    line(`<span class="np">${esc(sv(ME).name)} faces ${esc(svName(sv(FOE)))} — the fight for the Grail begins.</span>`);
+    for (const e of st.log) logEv(e);
+    buildCmd(); draw(); turnOpen();
+  }
+  function stop() { clearInterval(tIv); tIv = 0; }
+
+  // ---------------- choosing ----------------
+  function turnOpen() {
+    if (st.over) return endScreen();
+    pick = {}; stop();
+    if (!sv(ME) || !sv(ME).alive || sv(ME).gone) { go(); return; }   // nothing to choose: the turn runs on its own
+    if (MODE.limit) { deadline = Date.now() + MODE.limit * 1000; tIv = setInterval(tick, 200); }
+    draw();
+  }
+  function tick() {
+    const left = Math.max(0, deadline - Date.now());
+    $('tTimer').firstElementChild.style.width = (left / (MODE.limit * 1000) * 100) + '%';
+    $('tTime').textContent = Math.ceil(left / 1000) + ' s';
+    if (!left) { stop(); if (st.win) winAuto(); else go(true); }
+  }
+  // the turn: send the choice, resolve, play it
+  async function go(timeout) {
+    if (playing || st.over) return;
+    stop();
+    const p = { ...pick };
+    if (!p.tgt) p.tgt = FOE;
+    if (p.cmd || p.skill || p.master) { if (!p.cmd) p.cmd = 'guard'; T.choose(st, ME, p); }
+    else if (timeout) line('<span class="dim">Time is up — your servant decides for itself.</span>');
+    await run();
+  }
+  async function run() {
+    playing = true; disp = snapshot(); draw();
+    const r = T.resolve(st);
+    await play(st.ev);
+    if (r === 'window' && st.win && st.win.sides.includes(ME)) { disp = null; draw(); openWin(); return; }
+    if (r === 'window') { await run(); return; }   // only the AI reacts: carry on
+    playing = false; disp = null; skip = false; draw();
+    if (st.over) endScreen(); else turnOpen();
+  }
+  // what the screen shows while a turn plays out: the values from before it, changed event by event
+  function snapshot() {
+    return { u: Object.fromEntries(st.units.map(u => [u.uid, { hp: u.hp, gauge: u.gauge || 0, alive: u.alive, gone: u.gone }])),
+      know: { ...side(ME).know }, dist: { ...st.dist } };
+  }
+  const D = uid => disp && disp.u[uid];
+
+  // ---------------- playing the events ----------------
+  const DELAY = { chosen: 900, hit: 650, qclash: 900, miss: 450, dodge: 500, np_start: 1100, np: 2500, clash: 2600, np_hit: 800, move: 550, skill: 550, spell: 550, seal: 700,
+    down: 800, master_down: 800, revive: 800, endure: 600, leak: 700, reveal: 700, escape: 700, escape_fail: 500, react_res: 500, deathblow: 900, cover: 450, poison: 350, bound: 400, resist: 400 };
+  async function play(evs) {
+    for (const e of evs) {
+      apply(e); try { fx(e); } catch (err) { console.warn('turn fx', err); }
+      logEv(e); draw();
+      const ms0 = DELAY[e.e] || 0;
+      if (ms0 && !skip) await wait(ms0 / speed);
+    }
+  }
+  function apply(e) {
+    if (!disp) return;
+    const t = D(e.tgt), u = D(e.unit);
+    if ((e.e === 'hit' || e.e === 'np_hit') && t) t.hp -= e.v || 0;
+    if (e.e === 'spell' && e.v && t) { if (e.spell === 'heal') t.hp = Math.min(U(e.tgt).hpMax, t.hp + e.v); else t.hp -= e.v; }
+    if (e.e === 'poison' && u) u.hp -= e.v;
+    if ((e.e === 'down' || e.e === 'master_down' || e.e === 'fade') && u) { u.hp = 0; u.alive = false; }
+    if (e.e === 'endure' && u) u.hp = 1;
+    if (e.e === 'revive' && u) u.hp = Math.round(U(e.unit).hpMax * 0.5);
+    if (e.e === 'escape' && u) u.gone = true;
+    if ((e.e === 'np' || (e.e === 'clash')) && u) u.gauge = 0;
+    if (e.e === 'clash' && D(e.by)) D(e.by).gauge = 0;
+    if (e.e === 'move' && e.tgt) { const a = U(e.unit).side, b = U(e.tgt).side; disp.dist[a < b ? a + '|' + b : b + '|' + a] = e.dist; }
+    if (e.e === 'leak' && e.side === ME) disp.know[U(e.unit).side] = e.now;
+    if (e.e === 'reveal' && e.side === ME) disp.know[U(e.unit).side] = 100;
+  }
+  function sprite(uid, a) { const s = SPR[uid]; if (s) s.play(a); }
+  function fx(e) {
+    if (e.e === 'chosen') { const a = e.picks[ME], b = e.picks[FOE]; if (a && b) banner(`${CMD[a.cmd] ? CMD[a.cmd][0] : '—'}  ×  ${CMD[b.cmd] ? CMD[b.cmd][0] : '—'}`); }
+    else if (e.e === 'hit') { sprite(e.unit, 'attack'); const t = U(e.tgt); if (t && t.type === 'sv' && e.v) sprite(e.tgt, e.guard ? 'guard' : 'hit'); floater(e.tgt, e.v + (e.crit ? '!' : ''), e.crit ? 'crit' : ''); }
+    else if (e.e === 'qclash') { sprite(e.unit, 'attack'); sprite(e.tgt, 'attack'); banner('Clash!'); }
+    else if (e.e === 'miss') floater(e.tgt || e.unit, e.why === 'reach' ? 'out of reach' : 'miss', 'miss');
+    else if (e.e === 'dodge') { sprite(e.unit, 'dodge'); floater(e.unit, 'dodged', 'miss'); }
+    else if (e.e === 'np_start') { sprite(e.unit, 'ultimate'); U(e.unit) && tok(e.unit).classList.add('charging'); }
+    else if (e.e === 'np') { sprite(e.unit, 'ultimate'); cutIn(e.unit, e.n, e.kind); banner('「' + e.n + '」'); }
+    else if (e.e === 'clash') { sprite(e.unit, 'ultimate'); cutIn(e.unit, e.n, e.kind, 'The answer · '); }
+    else if (e.e === 'np_hit') { const t = U(e.tgt); if (t && t.type === 'sv') sprite(e.tgt, e.re === 'block' ? 'guard' : 'hit'); floater(e.tgt, e.v, 'big'); }
+    else if (e.e === 'react_res' && e.choice === 'block') sprite(e.unit, 'guard');
+    else if (e.e === 'down' || e.e === 'fade' || e.e === 'deathblow') sprite(e.unit, 'down');
+    else if (e.e === 'revive') sprite(e.unit, 'idle_force');
+    else if (e.e === 'spell' && e.v) floater(e.tgt, (e.spell === 'heal' ? '+' : '') + e.v, e.spell === 'heal' ? 'heal' : '');
+    else if (e.e === 'poison') floater(e.unit, e.v, '');
+    else if (e.e === 'skill') floater(e.unit, e.n, 'heal');
+    if (e.e === 'np' || e.e === 'clash' || e.e === 'turn') document.querySelectorAll('#tLane .tok.charging').forEach(x => x.classList.remove('charging'));
+  }
+  const tok = uid => $('tt-' + uid.replace(':', '_'));
+  function cutIn(uid, n, kind, pre) {
+    const u = U(uid); if (!u) return;
+    document.querySelectorAll('.cutin').forEach(x => x.remove());
+    const d = document.createElement('div'); d.className = 'cutin' + (u.team !== myTeam() ? ' foe' : ''); d.setAttribute('aria-hidden', 'true');
+    const say = CHANT[u.hero];
+    d.innerHTML = portrait(u.hero) + (say ? `<div class="say">“${esc(say)}”</div>` : '') + `<div class="np">「${esc(n)}」</div><div class="rk">${pre || ''}${esc(u.np.rank || '')} · ${esc(npKind(kind))} · ${esc(u.name)}</div>`;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 2500 / Math.max(1, speed));
+  }
+  function xOf(uid) {
+    const u = U(uid); if (!u) return 50;
+    const p = POS[dist(ME, FOE)] || POS.mid;
+    const base = u.side === ME ? p[0] : u.team === myTeam() ? p[0] - 6 : p[1];
+    return u.type === 'ms' ? base + (u.side === ME ? -9 : 9) : base;
+  }
+  const LANE_PAD = 64, laneX = x => `calc(${LANE_PAD}px + (100% - ${2 * LANE_PAD}px) * ${Math.max(0, Math.min(100, x)) / 100})`;
+  function floater(uid, text, cls) {
+    const u = uid && U(uid); if (!u) return;
+    const d = document.createElement('div'); d.className = 'fx ' + (cls || ''); d.textContent = text;
+    d.style.left = laneX(xOf(uid)); d.style.top = (u.type === 'ms' ? 92 : 18 + Math.random() * 14) + 'px';
+    $('tLane').appendChild(d); setTimeout(() => d.remove(), 1000);
+  }
+  function banner(text) { const d = document.createElement('div'); d.className = 'banner'; d.textContent = text; $('tLane').appendChild(d); setTimeout(() => d.remove(), 1800); }
+
+  // ---------------- the command panel ----------------
+  function buildCmd() {
+    const u = sv(ME), m = ms(ME);
+    const btn = (attr, k, name, sub, title, cls = '') => `<button class="btn ${cls}" ${attr}="${k}" title="${esc(title || '')}">${esc(name)}${sub ? `<small>${sub}</small>` : ''}</button>`;
+    $('tCmd').innerHTML = `
+      <div class="grp"><h3>COMMAND <span class="dim">— one per turn</span></h3><div class="bts" id="tCards">
+        ${['quick', 'arts', 'buster', 'guard'].map(k => btn('data-c', k, CMD[k][0], '', CMD[k][1], 'card ' + k)).join('')}
+        <button class="btn np card" data-c="np" title="${esc(CMD.np[1])}">「${esc(u.np.name)}」<small id="tGauge"></small></button></div>
+        <div class="hint" id="tReach"></div></div>
+      <div class="grp"><h3>MOVE <span class="dim">— instead of attacking</span></h3><div class="bts" id="tMoves">${['advance', 'retreat', 'escape'].map(k => btn('data-c', k, CMD[k][0], '', CMD[k][1])).join('')}</div></div>
+      <div class="grp" id="tTgtG"><h3>TARGET</h3><div class="bts" id="tTgt"></div></div>
+      <div class="grp"><h3>SERVANT SKILL <span class="dim">— optional, one</span></h3><div class="bts" id="tSkills">${u.sk.map(k => btn('data-s', k, SK[k].n, '', '')).join('') || '<span class="dim">No skills</span>'}</div></div>
+      <div class="grp"><h3>MASTER ACTION <span class="dim">— optional, one</span> <span class="seals" id="tSeals"></span></h3><div class="bts" id="tMaster">
+        ${m.magic.map(k => btn('data-m', 'spell:' + k, MAGIC[k].n, `mana ${MAGIC[k].mp}`, SPELL[k] || MAGIC[k].info)).join('')}
+        ${Object.entries(T.SEALS).map(([k, s]) => btn('data-m', 'seal:' + k, s.n, 'Command Seal', s.info, 'seal')).join('')}</div></div>
+      <div class="tsum" id="tSum"></div>
+      <div class="row" style="justify-content:flex-end"><button class="go tgo" id="tGo">End the turn</button></div>`;
+    $('tCards').onclick = $('tMoves').onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.disabled) return; pick.cmd = pick.cmd === b.dataset.c ? undefined : b.dataset.c; draw(); };
+    $('tSkills').onclick = e => { const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; pick.skill = pick.skill === b.dataset.s ? undefined : b.dataset.s; draw(); };
+    $('tMaster').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return;
+      const [k, v] = b.dataset.m.split(':'), same = pick.master && (pick.master.spell || pick.master.seal) === v;
+      pick.master = same ? undefined : k === 'spell' ? { k, spell: v } : { k, seal: v };
+      if (pick.cmd === 'np' && !npReady()) pick.cmd = undefined;
+      draw(); };
+    $('tTgt').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const [s, at] = b.dataset.t.split(':'); FOE = s; pick.tgt = s; pick.at = at === 'm' ? 'm' : undefined; draw(); };
+    $('tGo').onclick = () => go();
+  }
+  const npReady = () => { const o = T.options(st, ME), c = o.cmds.find(x => x.k === 'np'); return (c && c.ok) || (pick.master && pick.master.seal === 'np'); };
+  function drawCmd() {
+    const u = sv(ME), m = ms(ME), o = T.options(st, ME), lock = playing || !!st.over || !u.alive || u.gone;
+    const tg = $('tTgt'), fs = foes();
+    tg.innerHTML = fs.map(s => { const x = sv(s.id), y = ms(s.id);
+      return `<button class="btn" data-t="${s.id}:sv" aria-pressed="${FOE === s.id && !pick.at}" ${x && x.alive && !x.gone ? '' : 'disabled'}>${esc(cap(svName(x)))}</button>` +
+        `<button class="btn" data-t="${s.id}:m" aria-pressed="${FOE === s.id && pick.at === 'm'}" ${y && y.alive ? '' : 'disabled'} title="Only Quick, Arts and Buster can be aimed at a master. A guarding servant covers its master">${esc(cap(foeMs(s.id)))}</button>`; }).join('');
+    document.querySelectorAll('#tCards [data-c], #tMoves [data-c]').forEach(b => {
+      const c = o.cmds.find(x => x.k === b.dataset.c) || {}, ok = b.dataset.c === 'np' ? npReady() : c.ok;
+      b.disabled = lock || !ok; b.setAttribute('aria-pressed', pick.cmd === b.dataset.c);
+      b.title = (CMD[b.dataset.c] || [])[1] + (c.why && !ok ? ' — ' + c.why : '');
+    });
+    $('tGauge').textContent = `${npKind(u.np.k)} · gauge ${Math.floor(D(u.uid) ? D(u.uid).gauge : u.gauge)}%`;
+    $('tCards').querySelector('[data-c=np]').classList.toggle('ready', npReady() && !lock);
+    const d = dist(ME, FOE);
+    $('tReach').textContent = u.ranged ? (d === 'close' ? 'Pressed close — a ranged servant hits a little weaker here.' : '') : d !== 'close' ? `${DISTN[d]} — out of reach for ${esc(u.name)}: advance before attacking.` : '';
+    document.querySelectorAll('#tSkills [data-s]').forEach(b => { const s = o.skills.find(x => x.k === b.dataset.s) || {}, S = SK[b.dataset.s];
+      b.disabled = lock || !s.ok; b.setAttribute('aria-pressed', pick.skill === b.dataset.s);
+      b.innerHTML = `${esc(S.n)}<small>${s.ok ? 'mana ' + S.sm : esc(s.why || '')}</small>`; b.title = String(S.info || '').replace(/\s*\(\d+ s\)/g, ''); });
+    document.querySelectorAll('#tMaster [data-m]').forEach(b => { const [k, v] = b.dataset.m.split(':'), x = (k === 'spell' ? o.magic : o.seals).find(y => y.k === v) || {};
+      b.disabled = lock || !x.ok; b.setAttribute('aria-pressed', !!pick.master && (pick.master.spell || pick.master.seal) === v);
+      if (k === 'spell') b.querySelector('small').textContent = x.ok ? `mana ${MAGIC[v].mp}` : (x.why || 'You are down'); });
+    $('tSeals').innerHTML = [0, 1, 2].map(i => `<i class="${i < m.seals ? '' : 'used'}"></i>`).join('');
+    const parts = [pick.cmd ? CMD[pick.cmd][0] + (pick.at === 'm' && ['quick', 'arts', 'buster'].includes(pick.cmd) ? ' → ' + foeMs(FOE) : '') : null,
+      pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.spell ? MAGIC[pick.master.spell].n : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
+    $('tSum').innerHTML = playing ? '<span class="dim">The turn is playing out…</span>' : parts.length ? 'This turn: <b>' + parts.map(esc).join(' · ') + '</b>' + (pick.cmd ? '' : ' <span class="dim">(no command: Guard)</span>') : '<span class="dim">Choose a command (keys Q · A · B · G · N), a skill and a master action, then end the turn.</span>';
+    $('tGo').disabled = lock || !(pick.cmd || pick.skill || pick.master);
+  }
+
+  // ---------------- drawing ----------------
+  function bar(cls, v, max, label) { const p = max > 0 ? Math.max(0, Math.min(100, v / max * 100)) : 0; return `<div class="bar ${cls}"><b style="width:${p}%"></b><span>${label}</span></div>`; }
+  function tags(u) {
+    const seen = {}, out = [];
+    for (const b of u.buffs) { if (!BUFFN[b.k]) continue; seen[b.k] = Math.max(seen[b.k] || 0, b.turns); }
+    for (const [k, t] of Object.entries(seen)) { const [n, c] = BUFFN[k]; out.push(`<span class="tag ${c}" title="${t} turn${t > 1 ? 's' : ''} left">${n} ${t}</span>`); }
+    if (u.hero === 'heracles' && !u.usedRevive && know(u.side) >= T.KNOW.name) out.push('<span class="tag up">God Hand</span>');
+    if (u.gone) out.push('<span class="tag">Left the field</span>');
+    return out.join('');
+  }
+  function card(u, m) {
+    const foe = u.team !== myTeam(), k = know(u.side), named = !foe || k >= T.KNOW.name, cls = !foe || k >= T.KNOW.cls;
+    const d = D(u.uid), hp = d ? d.hp : u.hp, alive = d ? d.alive : u.alive, gauge = d ? d.gauge : u.gauge, mhp = D(m.uid) ? D(m.uid).hp : m.hp;
+    return `${portrait(u.hero, (foe ? 'foe ' : '') + (named ? '' : 'unk ') + (!alive ? 'dead' : u.gone ? 'gone' : ''))}
+      <div class="info"><div class="nm">${esc(named ? u.name : cls ? (CLSN[u.cls] || u.cls) + ' — true name unknown' : 'Unknown servant')}</div>
+        <div class="cls">${cls ? esc(CLSN[u.cls] || u.cls) : 'Class unknown'}${foe ? ` · intel ${k}%` : ''}${named ? ` · 「${esc(u.np.name)}」 ${esc(npKind(u.np.k))}` : ''}</div>
+        ${bar('hp', hp, u.hpMax, `HP ${Math.max(0, Math.round(hp))}/${u.hpMax}`)}
+        ${bar('np', gauge, 100, `NP ${Math.floor(gauge)}%`)}
+        ${bar('sm', u.sm, 100, `Mana ${Math.round(u.sm)}`)}
+        <div class="tags">${tags(u)}</div>
+        <div class="ms"><span>${esc(u.side === ME ? 'You' : cap(foeMs(u.side)))}${m.alive ? '' : ' (down)'}</span><div class="bars">${bar('mhp', mhp, m.hpMax, `HP ${Math.max(0, Math.round(mhp))}${m.shield > 0 ? ' +' + Math.round(m.shield) : ''}`)}${bar('mmp', m.mp, m.mpMax, `Mana ${Math.round(m.mp)}`)}</div>
+          <span class="seals" title="Command Seals">${[0, 1, 2].map(i => `<i class="${i < m.seals ? '' : 'used'}"></i>`).join('')}</span></div></div>`;
+  }
+  function setHTML(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
+  function draw() {
+    if (!st) return;
+    if (!sv(FOE) || !sv(FOE).alive || sv(FOE).gone) { const f = foes().find(s => sv(s.id) && sv(s.id).alive && !sv(s.id).gone); if (f) FOE = f.id; }
+    $('tTurn').textContent = `Turn ${Math.min(st.t, st.maxTurns)} / ${st.maxTurns}`;
+    $('tState').textContent = st.over ? '— battle over' : playing ? '— the turn plays out' : st.win ? '— reaction window' : '— choose';
+    $('tTimer').classList.toggle('hidden', !MODE.limit || playing || !!st.over); $('tTime').classList.toggle('hidden', !MODE.limit || playing || !!st.over);
+    $('tSkip').classList.toggle('hidden', !playing);
+    setHTML($('tA'), card(sv(ME), ms(ME))); setHTML($('tB'), card(sv(FOE), ms(FOE)));
+    const d = dist(ME, FOE); $('tDist').textContent = DISTN[d];
+    for (const u of st.units) { const el = tok(u.uid); if (!el) continue; const x = D(u.uid) || u;
+      el.style.left = laneX(xOf(u.uid));
+      el.style.display = (u.type === 'sv' ? ((x.alive || SPR[u.uid]) && !x.gone) : x.alive) ? '' : 'none';
+      el.classList.toggle('unk', u.type === 'sv' && u.team !== myTeam() && know(u.side) < T.KNOW.name); }
+    drawCmd();
+  }
+
+  // ---------------- the reaction window ----------------
+  function openWin() {
+    const w = st.win, by = U(w.by), opts = w.opts[ME] || [], k = know(by.side), box = $('win');
+    box.classList.remove('hidden');
+    const named = k >= T.KNOW.name;
+    box.innerHTML = `<div class="box"><div class="dg">DANGER — NOBLE PHANTASM</div><div class="nm" id="winName">${named ? '「' + esc(w.n) + '」' : 'A Noble Phantasm'}</div>
+      <div class="ds">${esc(cap(svName(by)))} is about to release it · ${esc(npKind(w.kind))}</div>
+      <div class="cnt" id="winCnt"></div><div class="tbar"><b id="winBar" style="width:100%"></b></div>
+      <div class="ch" id="winCh">${opts.map(o => `<button class="btn" data-r="${o}">${esc(REACT[o][0])}<small>${esc(REACT[o][1])}</small></button>`).join('')}</div>
+      <div class="note">${named ? 'You know who it is — you may answer with your own Noble Phantasm when its gauge is full.' : 'You know its class, not its true name: you can only brace or dodge.'}${MODE.limit ? ' If you do not choose, the servant decides.' : ''}</div></div>`;
+    $('winCh').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; T.react(st, ME, b.dataset.r); closeWin(); };
+    const f = $('winCh').querySelector('button'); if (f) f.focus();
+    stop();
+    if (MODE.limit) { const total = 10000; deadline = Date.now() + total;
+      tIv = setInterval(() => { const left = Math.max(0, deadline - Date.now()); const c = $('winCnt'), b0 = $('winBar'); if (c) c.textContent = Math.ceil(left / 1000) + ' s'; if (b0) b0.style.width = left / total * 100 + '%'; if (!left) winAuto(); }, 200); }
+    draw();
+  }
+  function winAuto() { stop(); closeWin(); }
+  function closeWin() { stop(); $('win').classList.add('hidden'); run(); }
+
+  // ---------------- the end ----------------
+  function endScreen() {
+    if (endShown || !st.over) return; endShown = true; stop();
+    const o = st.over, won = o.team != null ? o.team === myTeam() : o.winner === ME, none = !o.winner && o.team == null;
+    const sum = T.summary(st);
+    if (MODE.done && !MODE.sent) { MODE.sent = 1; try { MODE.done(sum); } catch (e) {} }
+    const box = $('end'); box.classList.remove('hidden');
+    const title = none ? 'No winner' : won ? 'Victory' : 'Defeat', sub = `${o.timeout ? 'Twelve turns passed — both sides withdraw. ' : ''}Turn ${o.t}`;
+    if (!MODE.test) {
+      box.innerHTML = `<div class="box"><h2>${title}</h2><p class="sub">${sub}</p>
+        <div class="row" style="justify-content:center"><button class="btn" id="liveClose">Back to the night</button><button class="btn" id="stay">View the field</button></div></div>`;
+      const back = () => { $('tLiveBack').classList.add('hidden'); stop(); MODE.close && MODE.close(); };
+      $('liveClose').onclick = back;
+      $('stay').onclick = () => { box.classList.add('hidden'); $('tLiveBack').classList.remove('hidden'); $('tLiveBack').onclick = back; $('tLiveBack').focus(); };
+      return;
+    }
+    box.innerHTML = `<div class="box"><h2>${title}</h2><p class="sub">${sub} · seed ${MODE.seed}</p>
+      <div class="row" style="justify-content:center"><button class="btn" id="again">Same matchup again</button><button class="btn" id="toSetup">Back to setup</button><button class="btn" id="stay">View the field</button></div></div>`;
+    $('again').onclick = () => start(MODE.prefs, '');
+    $('toSetup').onclick = () => toSetup();
+    $('stay').onclick = () => box.classList.add('hidden');
+  }
+  function toSetup() { stop(); playing = false; skip = true; $('tbattle').classList.add('hidden'); $('end').classList.add('hidden'); $('win').classList.add('hidden'); $('setup').classList.remove('hidden'); if (AR.drawSetup) AR.drawSetup(); }
+
+  // ---------------- the log ----------------
+  function line(html, cls) { const p = document.createElement('p'); if (cls) p.className = cls; p.innerHTML = html; const L = $('tLog'); L.appendChild(p); while (L.children.length > 300) L.firstChild.remove(); L.scrollTop = L.scrollHeight; }
+  const tone = uid => mine(uid) ? 'good' : 'bad';
+  function logEv(e) {
+    const n = NC(e.unit), t = N(e.tgt);
+    switch (e.e) {
+      case 'turn': line(`<span class="turn">— Turn ${e.t} —</span>`); break;
+      case 'chosen': { const a = e.picks[ME], b = e.picks[FOE];
+        if (a || b) line(`<span class="dim">You: ${a ? esc(a.auto ? 'left to the servant' : (CMD[a.cmd] || ['—'])[0]) : '—'} · ${esc(cap(svName(sv(FOE))))}: ${b ? esc((CMD[b.cmd] || ['—'])[0]) : '—'}</span>`); break; }
+      case 'lore': line({ rivals: `<span class="np">${esc(n)} and ${esc(t)} recognise each other — old rivals.</span>`, avalon: `<span class="good">Avalon — ${esc(n)} stands inside the Everdistant Utopia. Nothing reaches her.</span>`,
+        rhoaias: `<span class="good">Rho Aias — seven petals bloom in front of ${esc(n)}.</span>` }[e.what] || ''); break;
+      case 'bound': line(`${esc(n)} is bound and cannot act.`, 'dim'); break;
+      case 'seal': line(e.seal === 'evade' ? `<span class="np">Command Seal — ${esc(n)} is pulled out of the way through space.</span> <span class="dim">Seals left: ${e.left}</span>`
+        : `<span class="np">Command Seal 「${esc(e.n)}」 → ${esc(n)}</span> <span class="dim">Seals left: ${e.left}</span>`); break;
+      case 'spell': line(`${mine(e.unit) ? 'Your' : esc(cap(foeMs(U(e.unit).side))) + '’s'} ${esc(e.n)}${e.tgt && e.tgt !== e.unit ? ' → ' + esc(N(e.tgt)) : ''}${e.v ? ' (' + e.v + ')' : ''}${e.ok ? '' : ' — <span class="bad">resisted</span>'}`, 'dim'); break;
+      case 'skill': line(`${esc(n)} uses 「${esc(e.n)}」${e.tgt && e.tgt !== e.unit ? ' → ' + esc(t) : ''}`, 'dim'); break;
+      case 'resist': line(`${esc(n)} resists 「${esc(e.what)}」.`, 'dim'); break;
+      case 'move': line(`${esc(n)} ${e.how === 'advance' ? 'closes in' : 'falls back'} — <b>${esc(DISTN[e.dist].toLowerCase())}</b>.`, 'dim'); break;
+      case 'escape': line(`${esc(n)} leaves the battlefield${e.how === 'seal' ? ' (Command Seal)' : ''}.`, 'dim'); break;
+      case 'escape_fail': line(`${esc(n)} tries to get away but cannot shake the enemy off.`, 'dim'); break;
+      case 'qclash': line(`<span class="np">Quick against Quick — the blades meet!</span> ${e.win ? esc(NC(e.win)) + ' wins the exchange.' : 'Neither gives way.'}`); break;
+      case 'hit': line(`${esc(n)} — <b>${esc((CMD[e.card] || [e.card])[0])}</b>${e.clash ? ' (clash)' : ''} → ${esc(t)}: <b>${e.v}</b>${e.crit ? ' critical!' : ''}${e.guard ? ' <span class="dim">(guarded)</span>' : ''}`, tone(e.unit)); break;
+      case 'miss': if (e.why === 'reach') line(`${esc(n)}’s ${esc((CMD[e.card] || [e.card])[0])} cannot reach ${esc(t)} — too far.`, 'dim'); break;
+      case 'cover': line(`${esc(n)} steps in front of its master.`, 'dim'); break;
+      case 'dodge': line(`${esc(n)} dodges${e.np ? ' the Noble Phantasm' : ''}.`, tone(e.unit)); break;
+      case 'leak': { const u = U(e.unit);
+        if (e.side === ME) line(`<span class="good">That Buster showed you something — intel on ${esc(svName(u))} ${e.now}%.</span>${e.cls ? ` You recognise its class: <b>${esc(CLSN[u.cls])}</b>.` : ''}${e.name ? ` You know who it is: <b>${esc(u.name)}</b>.` : ''}`);
+        else if (u.side === ME) line(`<span class="bad">Your Buster showed too much — the enemy learns more about ${esc(u.name)}.</span>`); break; }
+      case 'reveal': { const u = U(e.unit); if (e.side === ME) line(`<span class="np">True name revealed — ${esc(u.name)}.</span>`); else if (u.side === ME) line(`<span class="bad">The enemy now knows who ${esc(u.name)} is.</span>`); break; }
+      case 'np_fail': line(`${esc(n)}’s gauge is not full — it hesitates.`, 'dim'); break;
+      case 'np_start': line(`<span class="np">${esc(n)} gathers its mana — a Noble Phantasm is coming!</span>`); break;
+      case 'window': if ((e.sides || []).includes(ME)) line('<span class="bad">— Reaction window —</span>'); break;
+      case 'react_res': line(`${esc(n)}: ${esc((REACT[e.choice] || [e.choice])[0])}${e.auto ? ' <span class="dim">(its own call)</span>' : ''}`, 'dim'); break;
+      case 'secrecy': line(`<span class="bad">${esc(n)}’s Noble Phantasm lit up the city — someone saw it.</span>`); break;
+      case 'clash': line(`<span class="np">${e.lore ? 'Legends collide' : 'Clash'} — 「${esc(e.n)}」 ${npKind(e.kind)} meets 「${esc(e.bn)}」 ${npKind(e.bkind)}!</span>`);
+        line(e.res === 'even' ? `<span class="np">Neither gives way. Both burn out — ${esc(n)} and ${esc(N(e.by))} are scorched by the backlash.</span>`
+          : e.res === 'answer' ? `<span class="${tone(e.unit)}">${esc(n)}’s Noble Phantasm breaks through and swallows ${esc(N(e.by))}’s!</span>`
+          : `<span class="${tone(e.by)}">${esc(NC(e.by))}’s Noble Phantasm overpowers ${esc(N(e.unit))}’s — it still lands, weakened.</span>`); break;
+      case 'np': line(`<span class="np">「${esc(e.n)}」 — released!</span>`); break;
+      case 'np_hit': line(`${esc(cap(t))} ${e.tgt === ms(ME).uid ? 'are' : 'is'} hit by the Noble Phantasm — <b>${e.v}</b>${e.re === 'block' ? ' <span class="dim">(blocked)</span>' : e.re === 'dodge' ? ' <span class="dim">(grazed)</span>' : ''}`, mine(e.tgt) ? 'bad' : 'good'); break;
+      case 'deathblow': line(`<span class="bad">A killing blow — it pierces ${esc(n)}’s heart.</span>`); break;
+      case 'endure': line(`${esc(n)} survives a fatal wound.`, tone(e.unit)); break;
+      case 'revive': line(`${esc(n)} rises again — the Labours are not over yet.`, tone(e.unit)); break;
+      case 'poison': line(`${esc(n)} suffers from poison (${e.v}).`, 'dim'); break;
+      case 'down': line(`<span class="bad">${esc(n)} falls.</span>`); break;
+      case 'master_down': line(`<span class="bad">${esc(n)} ${e.unit === ms(ME).uid ? 'fall' : 'falls'}. The mana supply is cut.</span>`); break;
+      case 'fade': line(`<span class="bad">Out of mana — ${esc(n)} comes apart.</span>`); break;
+      case 'sacrifice': line(`<span class="np">${esc(n)} gives everything.</span>`); break;
+      case 'end': { const won = e.team != null ? e.team === myTeam() : e.winner === ME; line(`<span class="np">— Battle over: ${e.timeout ? 'no winner, twelve turns passed' : won ? 'victory' : e.winner || e.team != null ? 'defeat' : 'no winner'} —</span>`); break; }
+    }
+  }
+
+  // ---------------- controls ----------------
+  $('tBack').onclick = toSetup;
+  $('tSkip').onclick = () => { skip = true; };
+  $('tSpd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('tSpd').textContent = '×' + speed; };
+  document.addEventListener('keydown', e => {
+    if ($('tbattle').classList.contains('hidden') || !st || playing || st.over || st.win || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const k = { q: 'quick', a: 'arts', b: 'buster', g: 'guard', n: 'np' }[e.key.toLowerCase()];
+    if (k) { const b = document.querySelector(`#tCards [data-c=${k}]`); if (b && !b.disabled) { e.preventDefault(); b.click(); } }
+    else if (e.key === 'Enter' && !$('tGo').disabled && e.target === document.body) { e.preventDefault(); go(); }
+  });
+  window.TurnArena = { start, solo, state: () => st, busy: () => playing };
+})();

@@ -95,7 +95,7 @@
   const live = u => !!u && u.alive && !u.gone;
   const foeSides = (st, id) => { const me = sideOf(st, id); return st.sides.filter(s => s.team !== me.team && live(servantOf(st, s.id))); };
   const distOf = (st, a, b) => st.dist[dk(a, b)] || 'mid';
-  function emit(st, e) { e.t = st.t; e.n = ++st.seq; st.ev.push(e); st.log.push(e); if (st.log.length > 4000) st.log.splice(0, st.log.length - 4000); }
+  function emit(st, e) { e.t = st.t; e.i = ++st.seq; st.ev.push(e); st.log.push(e); if (st.log.length > 4000) st.log.splice(0, st.log.length - 4000); }
 
   // ---- Buffs (in turns)
   const bsum = (u, k) => u.buffs.reduce((s, b) => s + (b.k === k ? b.v : 0), 0);
@@ -366,8 +366,9 @@
     d *= 0.9 + rnd(st) * 0.2;
     const guarded = dP && dP.cmd === 'guard' && !hasB(tgt, 'stun');
     if (guarded) d *= GUARD[card];
-    const v = hurt(st, u, tgt, d, {});
-    emit(st, { e: 'hit', unit: u.uid, tgt: tgt.uid, card, v, crit: crit ? 1 : 0, guard: guarded ? 1 : 0, clash: o.clash ? 1 : 0 });
+    // the hit is told before what it causes (a fall, guts), so a screen playing the events shows them in order
+    const ev = { e: 'hit', unit: u.uid, tgt: tgt.uid, card, v: 0, crit: crit ? 1 : 0, guard: guarded ? 1 : 0, clash: o.clash ? 1 : 0 };
+    emit(st, ev); ev.v = hurt(st, u, tgt, d, {});
     u.gauge = clamp(u.gauge + C.np * (1 + bsum(u, 'npFast')), 0, 100);
     if (tgt.type === 'sv' && live(tgt)) tgt.gauge = clamp(tgt.gauge + (guarded ? 6 : 3), 0, 100);
     if (card === 'buster') leak(st, u, tgt.side);

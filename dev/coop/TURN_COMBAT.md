@@ -43,9 +43,9 @@ PvP window: 10 s. The AI uses the same rules with what its side knows.
 Heroes and stats, kits (3 skills + NP per servant, durations converted to turns), the C9 balance factors (re-tuned), lore matchups and
 rivals (C6), terrain and the Caster workshop (C7), secrecy of magecraft (C7), NP clash rules (C10), sprites (C8), the NP cut-in and chants.
 
-## Build order (branch `coop/c12-turn-combat`)
+## Build order (branch `murat`)
 1. `public/combat/turn.js`: the deterministic turn core (create · choose · resolve · ai · summary) + `dev/combat/turn_test.js`.
-2. The arena in turn mode (solo against the AI): command panel, turn timer, step-by-step playback with sprites, the reaction window.
+2. ✅ The arena in turn mode (`public/combat/tarena.js`, solo against the AI): command panel, turn timer, step-by-step playback with sprites, the reaction window; an unknown enemy is a silhouette until its true name is known.
 3. Co-op NPC battles in the window (C11 path, switched on).
 4. PvP: the room server collects both sides' choices per turn (30 s), resolves, broadcasts; engines read the result as before.
 5. Balance: the win-rate table and tuning for the turn core.

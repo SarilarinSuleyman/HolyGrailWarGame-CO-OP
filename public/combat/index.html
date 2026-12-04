@@ -192,12 +192,27 @@ input[type=range]{accent-color:var(--gold);flex:1}
   .log{height:260px}
   .tok.sv .pf{--s:46px}
 }
+/* C12: the turn-based arena */
+.ttimer{height:4px;background:#2a2333;border-radius:3px;overflow:hidden;margin:-4px 0 10px}
+.ttimer>b{display:block;height:100%;background:var(--gold);transition:width .2s linear}
+.bar.np>b{background:linear-gradient(90deg,#8d6a3a,#f0cf7a)}
+#tLane .tok{transition:left .45s ease}
+#tLane .dist{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);font-size:11.5px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase}
+.tok.unk .spr{filter:brightness(0) drop-shadow(0 0 2px #c94a4a)!important}
+.tok.unk .pf>i,.pf.unk>i{filter:brightness(0)}
+.btn.card{min-width:76px;font-weight:600}
+.btn.card.quick{border-color:#3f6b45;background:#18261b}.btn.card.arts{border-color:#3d5596;background:#171d30}.btn.card.buster{border-color:#8a3434;background:#2b1515}
+.btn.card[aria-pressed=true],#tMoves .btn[aria-pressed=true],#tSkills .btn[aria-pressed=true],#tMaster .btn[aria-pressed=true]{box-shadow:0 0 0 2px var(--gold);color:var(--gold2)}
+.tsum{margin:4px 0 2px;font-size:13px;min-height:20px}
+.go.tgo{margin:6px 0 0;padding:8px 24px;font-size:17px}
+.go.tgo:disabled{opacity:.4}
+.log .turn{color:var(--gold);font-family:var(--f-mono);font-size:11.5px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Holy Grail War <em>Combat Arena</em></h1>
-  <p class="sub">Servants fight on their own; the master turns the battle with orders, magecraft and Command Seals. Before an enemy Noble Phantasm, time stops and a 5-second reaction window opens.</p>
+  <p class="sub">Turn by turn: both sides choose a command (Quick · Arts · Buster · Guard, a move or the Noble Phantasm), a servant skill and a master action at the same time — then the turn plays out. Against an enemy Noble Phantasm you can react only if you know enough about that servant.</p>
 
   <!-- setup -->
   <section id="setup">
@@ -225,6 +240,9 @@ input[type=range]{accent-color:var(--gold);flex:1}
       <div class="card">
         <h2>Battlefield</h2>
         <div class="row"><label>Time</label><div class="chips" id="tod"></div></div>
+        <div class="row"><label>Battle system</label><div class="chips" id="mode"></div></div>
+        <div class="row"><label>Intel on the enemy</label><div class="chips" id="intel"></div></div>
+        <div class="row"><label>Turn timer</label><div class="chips" id="turnSec"></div></div>
         <div class="row"><label>Reaction window</label><div class="chips" id="winSec"></div></div>
         <div class="row"><label>Seed</label><input type="search" id="seed" inputmode="numeric" style="width:120px" aria-label="Seed"></div>
       </div>
@@ -251,6 +269,28 @@ input[type=range]{accent-color:var(--gold);flex:1}
       <div class="card"><div class="log" id="log" aria-live="polite"></div></div>
     </div>
   </section>
+
+  <!-- C12: turn-based battle -->
+  <section id="tbattle" class="hidden">
+    <div class="top">
+      <span class="clock" id="tTurn"></span>
+      <span class="dim" id="tState"></span>
+      <span class="dim" id="tTime"></span>
+      <div class="sp">
+        <button class="btn hidden" id="tSkip">Skip</button>
+        <button class="btn" id="tSpd" title="Playback speed">×1</button>
+        <button class="btn" id="tBack">Setup</button>
+        <button class="btn hidden" id="tLiveBack">Back to the night</button>
+      </div>
+    </div>
+    <div class="ttimer hidden" id="tTimer"><b></b></div>
+    <div class="duo"><div class="unit" id="tA"></div><div class="unit foe" id="tB"></div></div>
+    <div class="lane" id="tLane"><div class="dist" id="tDist"></div></div>
+    <div class="main">
+      <div class="card cmd" id="tCmd"></div>
+      <div class="card"><div class="log" id="tLog" aria-live="polite"></div></div>
+    </div>
+  </section>
 </div>
 
 <div class="win hidden" id="win" role="dialog" aria-modal="true" aria-labelledby="winName"></div>
@@ -261,5 +301,7 @@ input[type=range]{accent-color:var(--gold);flex:1}
 <script src="core.js"></script>
 <script src="sprites.js"></script>
 <script src="arena.js"></script>
+<script src="turn.js"></script>
+<script src="tarena.js"></script>
 </body>
 </html>

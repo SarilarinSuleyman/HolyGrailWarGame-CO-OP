@@ -147,5 +147,18 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   ok(['hp', 'sm', 'alive', 'malive', 'mhp', 'seals', 'gone', 'trust', 'breach', 'know'].every(k => k in sm.sides.a), 'the summary carries what the engines read');
 }
 
+// 9) Events keep their names (the screen shows them) and a hit is told before the fall it causes
+{
+  let named = 0, all = 0, order = true;
+  for (let seed = 1; seed <= 30; seed++) {
+    const st = T.create({ seed, sides: [{ id: 'a', master: { magic: ['reinforce', 'heal', 'gandr'] }, servants: [{ hero: 'artoria' }] }, { id: 'b', master: { magic: ['gandr'] }, servants: [{ hero: 'gilgamesh' }] }] });
+    T.auto(st);
+    for (const e of st.log) if (['np', 'np_start', 'skill', 'spell'].includes(e.e)) { all++; if (typeof e.n === 'string' && e.n.length > 1) named++; }
+    st.log.forEach((e, i) => { if (e.e === 'down' && e.by) { const prev = st.log.slice(Math.max(0, i - 3), i); if (!prev.some(x => (x.e === 'hit' || x.e === 'np_hit') && x.tgt === e.unit)) order = false; } });
+  }
+  ok(all > 0 && named === all, 'Noble Phantasm, skill and spell events carry their names (' + named + '/' + all + ')');
+  ok(order, 'a fall comes after the hit that caused it');
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  turn combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);
