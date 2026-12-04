@@ -160,5 +160,32 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   ok(order, 'a fall comes after the hit that caused it');
 }
 
+// 10) news(): what an onlooker learns from the room's record (setup + inputs, as the server logs them) matches the battle itself
+{
+  let same = true, mid = true, nps = 0, falls = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    const setup = { seed, sides: [side('a', IDS[seed % IDS.length], { human: 1 }), side('b', IDS[(seed * 7 + 3) % IDS.length], { human: 1 })] };
+    const st = T.create(setup), ins = [];
+    for (let g = 0; g < 200 && !st.over; g++) {
+      const t = st.t;
+      // the players' choices come from the AI on a copy (the AI draws from the battle's dice; a real player does not)
+      if (st.phase === 'choose') { for (const s of ['a', 'b']) { const c = T.ai(T.replay(setup, ins), s); ins.push([t, 'c', s, c]); T.choose(st, s, c); } ins.push([t, 'done', 0]); }
+      else if (st.phase === 'window' && st.win) { const id = st.win.id; for (const s of st.win.sides) { const c = T.aiReact(T.replay(setup, ins), s); ins.push([t, 'r', s, c, id]); T.react(st, s, c); } ins.push([t, 'done', id]); }
+      T.resolve(st);
+      // halfway: the turns told so far are finished turns only
+      if (g === 3 && !st.over) { const h = T.news(setup, ins, 0); if (h.t !== st.t - 1 || h.over) mid = false; }
+    }
+    const nw = T.news(setup, ins, 0), sum = T.summary(st), side0 = {}; for (const u of st.units) side0[u.uid] = u.side;
+    const np = [...new Set(st.log.filter(e => e.e === 'np').map(e => side0[e.unit]))].sort();
+    nps += np.length; falls += nw.down.length;
+    if (nw.over !== !!st.over || nw.winner !== sum.winner || nw.hp.a !== sum.sides.a.hp || nw.hp.b !== sum.sides.b.hp || nw.np.slice().sort().join() !== np.join()
+      || nw.down.slice().sort().join() !== ['a', 'b'].filter(s => !sum.sides[s].alive).join()) same = false;
+    if (T.news(setup, ins, nw.t).np.length) same = false;   // nothing after the last turn
+  }
+  ok(same, 'news() from the room record matches the battle (turn · winner · health · Noble Phantasms · falls)');
+  ok(mid, 'news() mid-battle tells only finished turns');
+  ok(nps > 0 && falls > 0, 'news() saw Noble Phantasms (' + nps + ') and falls (' + falls + ')');
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  turn combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);

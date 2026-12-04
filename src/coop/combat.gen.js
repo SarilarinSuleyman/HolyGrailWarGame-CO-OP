@@ -1769,6 +1769,15 @@ const G = {};
   }
   // Run a whole battle with no players (tests, balance, a battle nobody watches)
   function auto(st, cap = 60) { for (let i = 0; i < cap && !st.over; i++) { const r = resolve(st); if (r === 'window') continue; } return st; }
+  // What an onlooker can tell of a battle from the room's record (co-op: news for the players not in it): the last finished turn,
+  // each side's servant health (%) and whether it fell, and the sides that fired a Noble Phantasm after turn \`since\`
+  function news(setup, inputs, since = 0) {
+    const st = replay(setup, inputs), sum = summary(st), t = st.over ? st.t : st.t - 1, hp = {}, down = [], side = {};
+    for (const [id, x] of Object.entries(sum.sides)) { hp[id] = x.hp; if (!x.alive) down.push(id); }
+    for (const u of st.units) side[u.uid] = u.side;
+    const np = [...new Set(st.log.filter(e => e.e === 'np' && e.t > since && e.t <= t).map(e => side[e.unit]).filter(Boolean))];
+    return { t, over: !!st.over, winner: sum.winner, hp, down, np };
+  }
   // Replay a battle from its setup and inputs [[turn, kind, side, value], …] (kind: 'c' choice · 'r' reaction) — the server's lockstep log
   function replay(setup, inputs) {
     const st = create(setup);
@@ -1782,7 +1791,7 @@ const G = {};
     }
     return st;
   }
-  return { RANGES, MAX_TURNS, CMDS, CARD, GUARD, SCALE, KNOW, SEALS, affinity, skillText, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
+  return { RANGES, MAX_TURNS, CMDS, CARD, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
 });
 
 }).call(G);

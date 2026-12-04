@@ -16328,6 +16328,50 @@ function makeSim(){
     const sc=shuffle(Object.keys(I).sort().filter(p=>!used.has(p)&&I[p].mode==='scout'));
     for(let k=0;k+1<sc.length;k+=2) if(ch(.35)) add(sc[k],sc[k+1],'meet');
     out.miss=miss; return out; }
+  /* Co-op: news of a battle I am not in (coop/bridge.js replays the room's battle record and sends a digest). The detail follows
+     my intel on the fighters: under 45 only that a fight is going on somewhere; 45+ who fights, Noble Phantasms, a bad wound, the result;
+     80+ the servant's true name, its Noble Phantasm's name and about how much health is left. Each battle: one start, one line per turn
+     at most, one end (kept in w.cw.watch, so a reload does not repeat them). The digest: {key, ps, stage:'start'|'turn'|'end', t,
+     hp:{pid:%}, np:[pid], down:[pid], win, npc} — npc: a battle against an NPC pair seen only from the players panel (no record) */
+  function cwWatch(d){ const w=W(), me=cwMePid(); if(!d||typeof d.key!=='string'||!Array.isArray(d.ps)||!me||w.ended||S.dead) return false;
+    const ps=d.ps.filter(p=>typeof p==='string'&&p!==me&&cwH(p)); if(!ps.length||ps.length!==d.ps.length) return false;   // a battle of mine: never
+    const box=w.cw.watch||(w.cw.watch={}), seen=box[d.key]||{t:-1,lo:{}};
+    if(seen.end||(d.stage!=='start'&&!box[d.key])) return false;
+    const kn=p=>(w.cw.kn||{})[p]|0, top=Math.max(...ps.map(kn)), hsh=s=>{ let x=0; for(const c of String(s)) x=(x*31+c.charCodeAt(0))|0; return Math.abs(x); };
+    const pick=(a,s)=>a[hsh(d.key+s)%a.length];
+    const who=p=>{ const x=cwH(p), ch=x&&H_BY[x.hero], k=kn(p); if(!x||!ch||k<45) return 'an unknown master';
+      return k>=80?`${x.name}'s ${cwN(ch)}`:`${x.name}'s ${cwC(ch)}`; };
+    const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+    const say=t=>{ log(t); return true; };
+    if(d.stage==='start'){ if(box[d.key]) return false; box[d.key]={t:-1,lo:{},at:w.day};
+      for(const k of Object.keys(box)) if(box[k].at!=null&&box[k].at<w.day-2) delete box[k];   // keep the last few nights only
+      if(top<45) return say(pick(['Far off, a bounded field snaps shut over a city block. Somewhere, masters are fighting.',
+        'Your familiars go quiet all at once. Prana is churning somewhere in the city: a battle has begun.',
+        'A cold pressure rolls over the rooftops. Two pairs have met tonight.'],'s'));
+      const named=ps.filter(p=>kn(p)>=45).map(who);
+      return say(d.npc?`Your familiars spot ${named[0]} in a fight with one of the other pairs.`
+        :`Your familiars catch it: ${list(named.concat(ps.length>named.length?['an unknown master']:[]))} are fighting.`); }
+    if(d.stage==='turn'){ const t=d.t|0; if(t<=seen.t) return false; seen.t=t; box[d.key]=seen;
+      const np=(Array.isArray(d.np)?d.np:[]).filter(p=>ps.includes(p)), down=(Array.isArray(d.down)?d.down:[]).filter(p=>ps.includes(p)&&!seen.lo[p+'x']);
+      const hurt=ps.filter(p=>d.hp&&typeof d.hp[p]==='number'&&d.hp[p]<40&&!seen.lo[p]);
+      down.forEach(p=>seen.lo[p+'x']=1); hurt.forEach(p=>seen.lo[p]=1);
+      if(top<45){ if(np.length) return say('A pillar of light rises in the distance. Someone has released a Noble Phantasm.');
+        if(down.length) return say('Somewhere far off, a presence you had half-felt goes out like a candle.');
+        if(t%3===0) return say(pick(['The clash of steel carries faintly on the wind.','Thunder rolls out of a clear sky. The fight out there is going hard.','The ground shivers under your feet. Whoever is fighting has not stopped.'],'t'+t));
+        return false; }
+      const vis=p=>kn(p)>=45, out=[];
+      for(const p of down.filter(vis)) out.push(`${who(p)} has fallen.`);
+      for(const p of np.filter(vis)){ const x=cwH(p), ch=H_BY[x.hero]; out.push(kn(p)>=80&&ch&&ch.art?`${who(p)} releases its Noble Phantasm, ${cwNP(ch)}.`:`${who(p)} releases a Noble Phantasm.`); }
+      if(np.some(p=>!vis(p))) out.push('The other side answers with a Noble Phantasm.');
+      for(const p of hurt.filter(vis)) if(!down.includes(p)) out.push(kn(p)>=80?`${who(p)} is down to about ${Math.max(1,Math.round(d.hp[p]/5)*5)}% of its strength.`:`${who(p)} is badly hurt.`);
+      return out.length?say(out.join(' ')):false; }
+    if(d.stage==='end'){ seen.end=1; box[d.key]=seen;
+      if(top<45) return say('The prana in the air settles. Whatever fight it was, it is over.');
+      if(d.npc) return say(`${who(ps[0])}'s fight seems to be over.`);
+      const w0=typeof d.win==='string'&&ps.includes(d.win)?d.win:null;
+      if(!w0) return say('The fight is over, and nobody came out of it clearly on top.');
+      return say(kn(w0)>=45?`The fight is over: ${who(w0)} is still standing.`:'The fight is over. The side you know little about came out on top.'); }
+    return false; }
   function cwPvpQueue(list,miss){ const w=W(), me=cwMePid(); if(!me||w.ended||S.dead) return;
     const e=(Array.isArray(list)?list:[]).find(x=>x&&(x.a===me||x.b===me||(Array.isArray(x.al)&&x.al.includes(me)))&&typeof x.key==='string');
     if(e){ w.cwPvp=w.day; w.queue.unshift(()=>pvpBegin(e)); return; }
@@ -16636,6 +16680,7 @@ function makeSim(){
     coop:()=>S&&S.coop?coopView():null, hooks:()=>Object.assign({},H),   // co-op M3
     coopRoster:c=>S&&S.coop?coopRoster(c):null, coopWarStart:o=>S&&S.coop?coopWarStart(o):false,   // co-op M4.1
     coopPvpOutcome:v=>S&&S.war&&S.war.cw?pvpOutcome(v):null,
+    coopWatch:d=>{ try{ return !!(S&&S.war&&S.war.cw&&!S.dead&&cwWatch(d)); }catch(e){ return false; } },   // co-op: news of a battle I am not in
     coopNpcResult:(key,sum)=>{ const w=S&&S.war; if(!w||!w.npcBt||w.npcBt.key!==key||w.npcRes) return false; w.npcRes={key,sum:sum&&typeof sum==='object'?sum:{error:1}}; H.change(); return true; },   // co-op C11   // co-op M4.2 (tests: a duel's result from the board)
     coopEpi:()=>S&&S.coop?cxView():null,   // co-op M5
     _: {advanceYear, die} };
@@ -22593,7 +22638,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 
 // co-op M3: a co-op room life loads the room bridge (single-player never does)
 if(COOP){ window.__coopUI={showDecision:d=>showDecision(d),choose:i=>choose(i),syncCtrl:()=>syncCtrl()};   // M4.1: war time limit · host speed
-  for(const f of ['coop/lobby-core.js','coop/life-core.js','coop/epi-core.js','coop/bridge.js']){ const sc=document.createElement('script'); sc.src=f; sc.async=false; document.body.appendChild(sc); } }
+  for(const f of ['combat/heroes.js','combat/kits.js','combat/core.js','combat/turn.js','coop/lobby-core.js','coop/life-core.js','coop/epi-core.js','coop/bridge.js']){ const sc=document.createElement('script'); sc.src=f; sc.async=false; document.body.appendChild(sc); } }
 })();
 </script>
 

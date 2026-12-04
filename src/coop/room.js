@@ -36,7 +36,7 @@ export const TIMES = {
 };
 const MSG_MAX = 4096, BODY_MAX = 1024, SOCK_MAX = 32;
 const WAR_MAX = 16384; // M4.1: war messages carry the roster · a world · a report (still bounded)
-const ACTS = new Set(['play', 'event', 'battle', 'wait']);   // the page activities a player can show
+const ACTS = new Set(['play', 'event', 'battle', 'npc', 'wait']);   // npc: a battle against an NPC pair   // the page activities a player can show
 const WAR_T = new Set(['war_start', 'war_report', 'war_world', 'war_cfg', 'war_sync', 'war_put', 'bt_cmd', 'bt_pick', 'bt_react']);
 const SLOT_RE = /^[A-Za-z0-9:._-]{1,40}$/, BOARD_MAX = 300, VAL_MAX = 2048; // M4.2 board: slot names · slots per night · one value
 const WAR_DAYS = 30, WAR_KEEP = 3; // highest day number accepted · days of worlds/reports kept in storage

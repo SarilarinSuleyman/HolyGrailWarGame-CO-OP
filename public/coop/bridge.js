@@ -32,7 +32,7 @@
       waitIntents: 'The other masters are choosing tonight\'s action…', waitDuel: 'The other master is choosing a move…', waitBracket: 'Final night — waiting for the other duels to end…', waitBattle: 'A battle is under way…', openBattle: 'Battle window',
       day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
-      act: { event: 'in an event', battle: 'in battle', wait: 'waiting' },
+      act: { event: 'in an event', battle: 'in battle', npc: 'in battle', wait: 'waiting' },
       timer: s => `⏱ auto-pick in ${s}s`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
     },
   }[lang];
@@ -386,11 +386,48 @@
     battleView();
     draw();
   });
+  // Battles I am not in: the room sends every page each battle's setup and turn inputs, so the turn core replays it here and my engine
+  // gets a digest (start · each finished turn · end) — it writes the news to my life record with as much detail as my intel allows.
+  // A player whose page says 'npc' is fighting an NPC pair (no record here): only the start and the end are known.
+  const watchSeen = {}, actSeen = {};
+  function watchBattles() {
+    const v = Sim.coop ? Sim.coop() : null, w = W(), me = myPid(), room = client.state.room;
+    if (!Sim.coopWatch || !v || !v.war || !w || !me) return;
+    const busy = new Set();
+    for (const [key, b] of Object.entries(w.bts || {})) {
+      const ps = b.ps || [b.a, b.b]; if (!b.end) ps.forEach(p => busy.add(p));
+      if (ps.includes(me) || b.mode !== 'turn' || !b.setup) continue;
+      let s = watchSeen[key];
+      if (!s) { s = watchSeen[key] = { n: -1, t: 0, end: !!b.end }; if (s.end) continue; Sim.coopWatch({ key, ps, stage: 'start' }); }
+      if (s.end) continue;
+      const ins = b.inputs || [];
+      if (ins.length !== s.n && typeof CombatTurn !== 'undefined') {
+        s.n = ins.length;
+        try {
+          const n = CombatTurn.news(b.setup, ins, s.t), pid = id => ps['abcdefg'.indexOf(id)];
+          if (n.t > s.t) {
+            const hp = {}; for (const [id, x] of Object.entries(n.hp)) if (pid(id)) hp[pid(id)] = x;
+            Sim.coopWatch({ key, ps, stage: 'turn', t: n.t, hp, np: n.np.map(pid).filter(Boolean), down: n.down.map(pid).filter(Boolean) }); s.t = n.t;
+          }
+        } catch (e) {}
+      }
+      if (b.end) { s.end = true; Sim.coopWatch({ key, ps, stage: 'end', win: (b.end && b.end.win) || null }); }
+    }
+    if (!room) return;
+    for (const p of room.players) {
+      if (p.playerId === me) continue;
+      const q = actSeen[p.playerId] || (actSeen[p.playerId] = { key: null });
+      const a = p.status === 'connected' ? p.act || null : null;
+      if (a === 'npc' && !q.key && !busy.has(p.playerId)) { q.key = 'npc:' + p.playerId + ':' + v.war.day + ':' + Date.now(); Sim.coopWatch({ key: q.key, ps: [p.playerId], stage: 'start', npc: 1 }); }
+      else if (q.key && a !== 'npc') { Sim.coopWatch({ key: q.key, ps: [p.playerId], stage: 'end', npc: 1 }); q.key = null; }
+    }
+  }
   // What I am doing right now (battle · event · waiting · playing), told to the room so the others' panels show whom they wait for
   function actNow() {
     const S = Sim.S, v = Sim.coop ? Sim.coop() : null, wv = v && v.war, q = wv && wv.wait;
     if (!S || S.dead) return null;
-    if (q && ['combat', 'npcbt', 'pvp'].includes(q.k)) return 'battle';
+    if (q && q.k === 'npcbt') return 'npc';   // against an NPC pair (others' pages tell their life record)
+    if (q && ['combat', 'pvp'].includes(q.k)) return 'battle';
     if (S.pending) return 'event';
     if (q || (v && v.ready && !wv)) return 'wait';
     return 'play';
@@ -403,7 +440,7 @@
     if (!a || !me || me.act === a || Date.now() - actAt < 1500) return;
     actAt = Date.now(); client.act(a);
   }
-  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); battleView(); flush(); actSend(); draw(); }, 1000);
+  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); battleView(); flush(); actSend(); try { watchBattles(); } catch (e) {} draw(); }, 1000);
   setInterval(warClock, 250);
   setInterval(epiClock, 250);   // co-op M5
   setInterval(() => { if (epi) epi.flush(); }, 1000);
