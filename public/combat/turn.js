@@ -33,12 +33,12 @@
     np: { n: 'Release your Noble Phantasm', info: 'The Noble Phantasm can be released this turn, stronger' },
     escape: { n: 'Come back', info: 'Crosses space to the master\'s side. Leaves the battle' },
     endure: { n: 'Endure', info: 'For 2 turns: survives one fatal blow · damage taken down' } };
-  // Class matchups (attacker → defender): the knights' triangle, the cavalry's triangle, the extra classes; Berserker hits and is hit harder
+  // Class matchups (attacker → defender): the knights' triangle, the cavalry's triangle, the extra classes; Berserker hits harder and is hit much harder
   const ADV = { sword: ['lance'], lance: ['bow'], bow: ['sword'], rider: ['caster'], caster: ['shadow'], shadow: ['rider'], judge: ['moon'], moon: ['avenger'], avenger: ['judge'], ego: ['rider', 'caster', 'shadow'] };
   function affinity(a, d) {
     let m = 1;
     if ((ADV[a] || []).includes(d)) m *= 1.3; else if ((ADV[d] || []).includes(a)) m *= 0.8;
-    if (a === 'berserk') m *= 1.3; if (d === 'berserk') m *= 1.25;
+    if (a === 'berserk') m *= 1.2; if (d === 'berserk') m *= 1.4;
     return m;
   }
   const RIVALS = [['karna', 'arjuna'], ['achilles', 'hector'], ['artoria', 'mordred'], ['emiya', 'gilgamesh'], ['emiya_alter', 'gilgamesh'], ['cuchulainn', 'emiya'],
@@ -107,14 +107,16 @@
   function eff(st, u) {
     const lowSm = u.sm <= 0 ? 0.7 : u.sm < 15 ? 0.88 : 1;
     let atk = 1 + bsum(u, 'atk') + bsum(u, 'all') - bsum(u, 'weakenAtk');
-    if (u.cls === 'berserk') atk += 0.1;
     if (u.cls === 'avenger') atk += (1 - u.hp / u.hpMax) * 0.4;
     const inWs = !!st.env.workshop && u.side === st.env.workshop && u.cls === 'caster';
     if (inWs) atk += 0.1;
     let def = bsum(u, 'def') + bsum(u, 'all') * 0.6 - bsum(u, 'weaken') - bsum(u, 'expose');
     if (inWs) def += 0.15;
-    const spd = u.P.agi + (bsum(u, 'spd') + bsum(u, 'all') * 0.5) * 3 - (u.cls === 'berserk' ? 0.3 : 0);
-    return { atk: Math.max(0.2, atk) * lowSm * u.bal, def: clamp(def, -0.6, 0.85), spd, eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: bsum(u, 'crit'), low: lowSm };
+    if (u.cls === 'judge') def += 0.1;   // a Ruler's authority
+    const spd = u.P.agi + (bsum(u, 'spd') + bsum(u, 'all') * 0.5) * 3 - (u.cls === 'berserk' ? 0.3 : 0) + (u.cls === 'rider' ? 1 : 0);   // Riding
+    // class traits in turns: an Assassin is hard to pin down (Presence Concealment), a Rider on its mount a little
+    const eva = bsum(u, 'eva') - bsum(u, 'blind') + (u.cls === 'shadow' ? 0.12 : u.cls === 'rider' ? 0.06 : 0);
+    return { atk: Math.max(0.2, atk) * lowSm * u.bal, def: clamp(def, -0.6, 0.85), spd, eva, crit: bsum(u, 'crit'), low: lowSm };
   }
 
   // ---- Choosing
@@ -360,18 +362,20 @@
       const eva = clamp(eff(st, tgt).eva * (card === 'quick' ? 0.5 : 1) + (u.ranged && hasB(tgt, 'evaR') ? 0.6 : 0) - bsum(u, 'acc') + (terrain(st).acc && u.ranged ? -terrain(st).acc : 0), 0, 0.8);
       if (eva > 0 && rnd(st) < eva) { emit(st, { e: 'dodge', unit: tgt.uid, by: u.uid, card }); return; }
     }
-    let d = (38 + 8 * u.P.str) * e.atk * C.m * (o.mult || 1);
+    // the stat behind a hit: strength — a Caster (and the Moon Cancer) strikes with its magecraft when that is the stronger
+    const pow = u.cls === 'caster' || u.cls === 'moon' ? Math.max(u.P.str, u.P.mana) : u.P.str;
+    let d = (38 + 8 * pow) * e.atk * C.m * (o.mult || 1);
     if (tgt.type === 'sv') d *= affinity(u.cls, tgt.cls);
     if (rivals(u, tgt)) d *= 1.15;
     if (u.ranged && distOf(st, u.side, tgtSide) === 'close') d *= 0.85;   // an archer pressed close
-    const crit = rnd(st) < clamp(C.crit + e.crit + u.P.luck * 0.01, 0, 0.6); if (crit) d *= 1.6;
+    const crit = rnd(st) < clamp(C.crit + e.crit + u.P.luck * 0.01 + (u.cls === 'shadow' ? 0.1 : 0), 0, 0.6); if (crit) d *= 1.6;   // an Assassin finds the gap
     d *= 0.9 + rnd(st) * 0.2;
     const guarded = dP && dP.cmd === 'guard' && !hasB(tgt, 'stun');
     if (guarded) d *= GUARD[card];
     // the hit is told before what it causes (a fall, guts), so a screen playing the events shows them in order
     const ev = { e: 'hit', unit: u.uid, tgt: tgt.uid, card, v: 0, crit: crit ? 1 : 0, guard: guarded ? 1 : 0, clash: o.clash ? 1 : 0 };
     emit(st, ev); ev.v = hurt(st, u, tgt, d, {});
-    u.gauge = clamp(u.gauge + C.np * (1 + bsum(u, 'npFast')), 0, 100);
+    u.gauge = clamp(u.gauge + C.np * (1 + bsum(u, 'npFast')) * (u.cls === 'caster' && card === 'arts' ? 1.3 : 1), 0, 100);   // a Caster charges faster through Arts
     if (tgt.type === 'sv' && live(tgt)) tgt.gauge = clamp(tgt.gauge + (guarded ? 6 : 3), 0, 100);
     if (card === 'buster') leak(st, u, tgt.side);
   }

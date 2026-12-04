@@ -396,7 +396,11 @@ const G = {};
   // BAL-BEGIN
   const BAL = { achilles: 0.706, alexander: 1.063, altera: 0.803, amakusa: 0.979, andersen: 1.376, angra: 1.056, arash: 1.789, arjuna: 0.915, artoria: 0.910, asclepius: 1.121, asterios: 0.911, astolfo: 1.167, atalanta: 1.165, avicebron: 1.382, baobhan: 0.863, barghest: 0.851, bb: 0.869, bedivere: 0.822, beowulf: 0.847, boudica: 1.224, brynhild: 0.861, caenis: 0.720, caligula: 0.834, charlemagne: 0.943, chiron: 0.786, circe: 1.026, constantine: 1.103, cuchulainn: 0.965, cursedarm: 1.074, dantes: 0.873, darius: 0.902, davinci: 1.112, diarmuid: 0.896, drake: 1.152, elizabeth: 1.400, emiya: 1.005, emiya_alter: 1.035, enkidu: 0.950, ereshkigal: 0.936, fionn: 0.895, frankenstein: 1.510, gawain: 0.870, georgios: 1.065, gilgamesh: 0.916, gilles: 1.449, habetrot: 1.257, hector: 0.905, heracles: 0.580, hessian: 0.787, hijikata: 1.181, hippolyta: 0.928, holmes: 0.937, hundred: 1.201, huyan: 1.086, ibaraki: 0.915, ishtar: 0.908, ivan: 1.043, jack: 1.060, jalter: 0.848, jeanne: 0.850, jingke: 1.299, kagekiyo: 0.705, kagetora: 1.188, kama: 0.983, karna: 0.772, kinghassan: 1.019, kintoki: 0.852, kojiro: 1.045, kriemhild: 0.984, lancelot: 0.707, lanling: 0.907, leonidas: 1.143, lilith: 0.863, lishuwen: 1.163, lubu: 0.806, medb: 1.148, medea: 1.159, medusa: 1.047, meltryllis: 0.823, melusine: 0.825, merlin: 1.242, mordred: 0.921, morgan: 1.065, mozart: 1.250, muramasa: 1.051, musashi: 0.948, nameless: 1.055, napoleon: 1.004, nero: 0.944, nitocris: 1.166, nobunaga: 1.001, odysseus: 1.117, okita: 1.032, orion: 0.924, ozymandias: 0.989, paracelsus: 1.182, passionlip: 0.935, penthesilea: 0.862, percival: 0.890, prelati: 1.167, ptolemaios: 0.976, qinliangyu: 0.981, qinshihuang: 0.919, quetzalcoatl: 0.876, quixote: 1.085, raikou: 1.032, rama: 0.772, richard: 0.819, robin: 1.009, romulus: 0.792, salieri: 0.822, sanson: 1.324, sanzang: 0.985, scathach: 0.819, semiramis: 1.159, serenity: 1.163, shakespeare: 1.382, sheba: 1.117, shingen: 0.953, shuten: 0.952, siegfried: 0.771, sigurd: 0.842, solomon: 1.245, spartacus: 0.931, superorion: 0.857, suzuka: 0.905, tamamo: 1.022, tamamocat: 0.912, teach: 1.067, tesla: 1.274, tomoe: 1.131, tristan: 0.894, ushiwaka: 0.878, vlad: 1.187, yuyoku: 1.463 };
   // BAL-END
-  return { SKILLS, PASSIVES, K, BAL };
+  // C12: the same idea for the turn core (dev/combat/turn_balance.js --tune): a servant's HP and attack in turn battles
+  // TBAL-BEGIN
+  const TBAL = { achilles: 0.911, alexander: 1.113, altera: 0.908, amakusa: 0.977, andersen: 1.208, angra: 0.964, arash: 1.048, arjuna: 0.876, artoria: 0.898, asclepius: 0.925, asterios: 0.918, astolfo: 1.152, atalanta: 1.208, avicebron: 1.036, baobhan: 0.841, barghest: 0.885, bb: 0.891, bedivere: 0.876, beowulf: 1.048, boudica: 1.239, brynhild: 0.972, caenis: 0.873, caligula: 0.904, charlemagne: 0.895, chiron: 0.834, circe: 0.936, constantine: 1.218, cuchulainn: 1.048, cursedarm: 1.026, dantes: 0.968, darius: 0.986, davinci: 0.964, drake: 1.099, elizabeth: 1.524, emiya: 1.300, emiya_alter: 1.428, enkidu: 1.092, ereshkigal: 1.099, fionn: 0.947, frankenstein: 1.524, gawain: 0.871, georgios: 1.113, gilgamesh: 0.951, gilles: 1.036, habetrot: 1.092, heracles: 0.831, hessian: 0.898, hijikata: 1.300, hippolyta: 0.882, holmes: 1.179, hundred: 0.964, huyan: 1.010, ibaraki: 1.275, ishtar: 0.891, ivan: 0.981, jack: 1.015, jalter: 0.831, jeanne: 1.015, jingke: 1.010, kagekiyo: 1.218, kagetora: 1.161, kama: 1.152, karna: 0.928, kinghassan: 1.010, kintoki: 0.898, kojiro: 1.054, kriemhild: 1.121, lancelot: 0.888, lanling: 1.072, leonidas: 1.198, lilith: 1.198, lishuwen: 1.085, lubu: 0.964, medb: 1.469, medea: 0.972, medusa: 1.010, melusine: 1.015, merlin: 1.036, mordred: 1.015, morgan: 1.136, mozart: 0.977, muramasa: 1.239, musashi: 1.198, nameless: 1.031, napoleon: 0.951, nero: 1.128, nitocris: 0.928, nobunaga: 1.099, odysseus: 1.314, okita: 1.072, ozymandias: 0.964, paracelsus: 0.862, passionlip: 0.940, penthesilea: 0.981, percival: 0.977, prelati: 0.972, ptolemaios: 0.925, qinliangyu: 1.048, qinshihuang: 0.921, quetzalcoatl: 0.904, quixote: 1.128, raikou: 1.020, rama: 0.865, richard: 0.831, robin: 1.179, romulus: 0.925, salieri: 0.873, sanson: 1.179, sanzang: 0.854, scathach: 0.947, semiramis: 1.428, serenity: 1.015, sheba: 1.048, shingen: 1.054, shuten: 0.885, siegfried: 0.986, sigurd: 0.851, solomon: 1.359, spartacus: 1.228, superorion: 0.914, suzuka: 1.026, tamamo: 0.891, tamamocat: 0.940, teach: 1.275, tesla: 1.300, tristan: 0.891, ushiwaka: 0.981, vlad: 1.392, yuyoku: 1.410 };
+  // TBAL-END
+  return { SKILLS, PASSIVES, K, BAL, TBAL };
 });
 
 }).call(G);
@@ -1186,12 +1190,12 @@ const G = {};
     np: { n: 'Release your Noble Phantasm', info: 'The Noble Phantasm can be released this turn, stronger' },
     escape: { n: 'Come back', info: 'Crosses space to the master\'s side. Leaves the battle' },
     endure: { n: 'Endure', info: 'For 2 turns: survives one fatal blow · damage taken down' } };
-  // Class matchups (attacker → defender): the knights' triangle, the cavalry's triangle, the extra classes; Berserker hits and is hit harder
+  // Class matchups (attacker → defender): the knights' triangle, the cavalry's triangle, the extra classes; Berserker hits harder and is hit much harder
   const ADV = { sword: ['lance'], lance: ['bow'], bow: ['sword'], rider: ['caster'], caster: ['shadow'], shadow: ['rider'], judge: ['moon'], moon: ['avenger'], avenger: ['judge'], ego: ['rider', 'caster', 'shadow'] };
   function affinity(a, d) {
     let m = 1;
     if ((ADV[a] || []).includes(d)) m *= 1.3; else if ((ADV[d] || []).includes(a)) m *= 0.8;
-    if (a === 'berserk') m *= 1.3; if (d === 'berserk') m *= 1.25;
+    if (a === 'berserk') m *= 1.2; if (d === 'berserk') m *= 1.4;
     return m;
   }
   const RIVALS = [['karna', 'arjuna'], ['achilles', 'hector'], ['artoria', 'mordred'], ['emiya', 'gilgamesh'], ['emiya_alter', 'gilgamesh'], ['cuchulainn', 'emiya'],
@@ -1260,14 +1264,16 @@ const G = {};
   function eff(st, u) {
     const lowSm = u.sm <= 0 ? 0.7 : u.sm < 15 ? 0.88 : 1;
     let atk = 1 + bsum(u, 'atk') + bsum(u, 'all') - bsum(u, 'weakenAtk');
-    if (u.cls === 'berserk') atk += 0.1;
     if (u.cls === 'avenger') atk += (1 - u.hp / u.hpMax) * 0.4;
     const inWs = !!st.env.workshop && u.side === st.env.workshop && u.cls === 'caster';
     if (inWs) atk += 0.1;
     let def = bsum(u, 'def') + bsum(u, 'all') * 0.6 - bsum(u, 'weaken') - bsum(u, 'expose');
     if (inWs) def += 0.15;
-    const spd = u.P.agi + (bsum(u, 'spd') + bsum(u, 'all') * 0.5) * 3 - (u.cls === 'berserk' ? 0.3 : 0);
-    return { atk: Math.max(0.2, atk) * lowSm * u.bal, def: clamp(def, -0.6, 0.85), spd, eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: bsum(u, 'crit'), low: lowSm };
+    if (u.cls === 'judge') def += 0.1;   // a Ruler's authority
+    const spd = u.P.agi + (bsum(u, 'spd') + bsum(u, 'all') * 0.5) * 3 - (u.cls === 'berserk' ? 0.3 : 0) + (u.cls === 'rider' ? 1 : 0);   // Riding
+    // class traits in turns: an Assassin is hard to pin down (Presence Concealment), a Rider on its mount a little
+    const eva = bsum(u, 'eva') - bsum(u, 'blind') + (u.cls === 'shadow' ? 0.12 : u.cls === 'rider' ? 0.06 : 0);
+    return { atk: Math.max(0.2, atk) * lowSm * u.bal, def: clamp(def, -0.6, 0.85), spd, eva, crit: bsum(u, 'crit'), low: lowSm };
   }
 
   // ---- Choosing
@@ -1513,18 +1519,20 @@ const G = {};
       const eva = clamp(eff(st, tgt).eva * (card === 'quick' ? 0.5 : 1) + (u.ranged && hasB(tgt, 'evaR') ? 0.6 : 0) - bsum(u, 'acc') + (terrain(st).acc && u.ranged ? -terrain(st).acc : 0), 0, 0.8);
       if (eva > 0 && rnd(st) < eva) { emit(st, { e: 'dodge', unit: tgt.uid, by: u.uid, card }); return; }
     }
-    let d = (38 + 8 * u.P.str) * e.atk * C.m * (o.mult || 1);
+    // the stat behind a hit: strength — a Caster (and the Moon Cancer) strikes with its magecraft when that is the stronger
+    const pow = u.cls === 'caster' || u.cls === 'moon' ? Math.max(u.P.str, u.P.mana) : u.P.str;
+    let d = (38 + 8 * pow) * e.atk * C.m * (o.mult || 1);
     if (tgt.type === 'sv') d *= affinity(u.cls, tgt.cls);
     if (rivals(u, tgt)) d *= 1.15;
     if (u.ranged && distOf(st, u.side, tgtSide) === 'close') d *= 0.85;   // an archer pressed close
-    const crit = rnd(st) < clamp(C.crit + e.crit + u.P.luck * 0.01, 0, 0.6); if (crit) d *= 1.6;
+    const crit = rnd(st) < clamp(C.crit + e.crit + u.P.luck * 0.01 + (u.cls === 'shadow' ? 0.1 : 0), 0, 0.6); if (crit) d *= 1.6;   // an Assassin finds the gap
     d *= 0.9 + rnd(st) * 0.2;
     const guarded = dP && dP.cmd === 'guard' && !hasB(tgt, 'stun');
     if (guarded) d *= GUARD[card];
     // the hit is told before what it causes (a fall, guts), so a screen playing the events shows them in order
     const ev = { e: 'hit', unit: u.uid, tgt: tgt.uid, card, v: 0, crit: crit ? 1 : 0, guard: guarded ? 1 : 0, clash: o.clash ? 1 : 0 };
     emit(st, ev); ev.v = hurt(st, u, tgt, d, {});
-    u.gauge = clamp(u.gauge + C.np * (1 + bsum(u, 'npFast')), 0, 100);
+    u.gauge = clamp(u.gauge + C.np * (1 + bsum(u, 'npFast')) * (u.cls === 'caster' && card === 'arts' ? 1.3 : 1), 0, 100);   // a Caster charges faster through Arts
     if (tgt.type === 'sv' && live(tgt)) tgt.gauge = clamp(tgt.gauge + (guarded ? 6 : 3), 0, 100);
     if (card === 'buster') leak(st, u, tgt.side);
   }

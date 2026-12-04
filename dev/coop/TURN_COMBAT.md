@@ -48,8 +48,11 @@ rivals (C6), terrain and the Caster workshop (C7), secrecy of magecraft (C7), NP
 2. ✅ The arena in turn mode (`public/combat/tarena.js`, solo against the AI): command panel, turn timer, step-by-step playback with sprites, the reaction window; an unknown enemy is a silhouette until its true name is known.
 3. ✅ Co-op NPC battles in the window (C11 path, switched on, `TurnArena.solo`). Intel goes in both ways: what you know about the NPC servant
    (its class is seen unless it is an extra class; its true name once revealed) and what it knows about yours; afterwards Buster glimpses and released
-   Noble Phantasms stay known (class / true name revealed in the engine). The final night has no escape. Magecraft toned down; NPC magecraft at most level 3.
+   Noble Phantasms stay known (class / true name revealed in the engine). The final night has no escape. Magecraft toned down; an NPC master casts two spells at level 1–3 by its power (three from power 80).
 4. ✅ PvP: the room server collects every side's choice per turn (hidden until the turn resolves; 30 s, then the servant decides), answers in
    reaction windows (10 s), resolves with the turn core and sends the inputs (`bt_pick` · `bt_react` · `bt_chosen` · `bt_turn`, src/coop/PROTOCOL.md);
    pages replay them (`TurnArena.live`). Duel cards carry what each master knows; afterwards it stays known. Tests: dev/coop/m4/tbattle.js.
-5. Balance: the win-rate table and tuning for the turn core.
+5. ✅ Balance: `dev/combat/turn_balance.js` (table in dev/combat/TURN_BALANCE.md). Class traits for turns: a Caster strikes with its magecraft
+   (max STR · MANA) and charges faster through Arts; an Assassin is harder to hit and finds critical gaps; a Rider is faster and a little evasive;
+   a Ruler's defence; Berserker deals ×1.2 and takes ×1.4. Then one round of per-servant factors (`KIT.TBAL`, HP and attack in turn battles):
+   spread 19.7 → 7.9 points, class averages 42–54 %, the legends keep their order (Heracles first). The suite fails above 10 points.
