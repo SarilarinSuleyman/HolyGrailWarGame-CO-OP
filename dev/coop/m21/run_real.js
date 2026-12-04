@@ -103,6 +103,7 @@ async function raw(rid, token) {
 function memStorage(init) { const m = new Map(init ? init.m : []); return { m, getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
 const clients = [];
 let R16 = null; // R16 → R17: the 7 engines at READY continue into the war
+let R17 = null; // co-op M5: R17 → R18: the same engines live on after the war
 function tab(storage = memStorage()) {
   const ip = nextIp();
   const c = Lobby.createClient({ base: BASE, WebSocket: RecWS, storage, fetch: (u, init) => fetch(u, { ...init, headers: { ...(init.headers || {}), 'cf-connecting-ip': ip } }) });
@@ -387,16 +388,18 @@ test('R17 M4.1 + M4.2 + C2 shared war: the same 7 engines play one war on the ro
       try { while (q.length && c.state.phase === 'open') { const x = q[0]; const r = x.t === 'report' ? await c.warReport(x.n, x.x) : x.t === 'put' ? await c.warPut(x.n, x.x.slot, x.x.val) : await c.warWorld(x.n, x.t === 'final' ? 'f' : 'n', x.x); if (!r.ok && /network|timeout/.test(r.code || '')) break; if (!r.ok) p.refused = (p.refused || 0) + 1; q.shift(); } }
       finally { p.flushing = false; }
     };
+    // co-op M5: an engine out of the war already asks for the epilogue (epi_ready); R18 sends it through epi-core
+    p.warSend = (t, n, x) => { q.push({ t, n, x }); p.flush(); };
     p.sim.setHooks({
       coopHost: () => !!c.state.you.host,
-      coopGate: (k, n) => { const w = W(); if (!w || !w.roster) return false; return k === 'day' ? w.day >= n : k === 'world' ? !!w.worlds[String(n)] || hostDone() : k === 'final' ? !!w.worlds['F' + n] || hostDone()
+      coopGate: p.warGate = (k, n) => { const w = W(); if (!w || !w.roster) return false; return k === 'day' ? w.day >= n : k === 'world' ? !!w.worlds[String(n)] || hostDone() : k === 'final' ? !!w.worlds['F' + n] || hostDone()
         : k === 'intents' ? w.roster.humans.map(h => h.pid).filter(x => !w.done.includes(x)).every(x => ((w.boards[n] || {}).i || {})[x] !== undefined) : false; },
       coopMe: () => c.state.you.playerId,
       coopBoard: (n, slot) => { const B = W() && W().boards[n] && W().boards[n][slot]; return B ? JSON.parse(JSON.stringify(B)) : null; },
       coopPut: (n, slot, val) => { q.push({ t: 'put', n, x: { slot, val } }); p.flush(); },
       coopWorldFor: n => { const w = W(), x = w && w.worlds[String(n)]; return x ? JSON.parse(JSON.stringify(x)) : null; },
       coopReports: n => ((W() && W().reports[n]) || []).filter(r => r.pid !== c.state.you.playerId),
-      coopSend: (t, n, x) => { q.push({ t, n, x }); p.flush(); },
+      coopSend: (t, n, x) => { if (String(t).startsWith('epi_')) (p.epiHeld = p.epiHeld || []).push({ t, n, x }); else p.warSend(t, n, x); },   // co-op M5
     });
   }
   const ro = P[0].sim.coopRoster(host.state.room.taken);
@@ -447,8 +450,52 @@ test('R17 M4.1 + M4.2 + C2 shared war: the same 7 engines play one war on the ro
   }
   const ncmd = P.reduce((a, p) => a + (p.cmds || 0), 0);
   // Everyone's engine agrees on who is still standing (the humans list each engine kept)
-  host.close();
+  R17 = { P, host };   // co-op M5: R18 closes the room
   return `NPC pairs ${ro.npcs.length} · last day ${Math.max(...days)} · room day ${host.state.war.day} · duels ${duels.size} · server battles ${bts.length} (orders sent ${ncmd}) · servants alive at the end ${alive}/7`;
+});
+
+test('R18 M5 shared post-war life: the same 7 engines live on together on the room\'s year clock until everyone has died (meetings · choices · the mana contract)', async () => {
+  if (!R17) throw new Error('needs R17');
+  const { P, host } = R17; R17 = null;
+  const { createEpi } = require(path.join(ROOT, 'public/coop/epi-core.js'));
+  const me = p => p.c.state.you.playerId;
+  // Each bot wires the epilogue like public/coop/bridge.js: epi-core's hooks on top of the war hooks, epi_* messages to its outbox
+  for (const p of P) {
+    const epi = createEpi({ client: p.c, storage: null, key: me(p) }); p.epi = epi;
+    p.sim.setHooks({
+      coopGate: (k, n) => { const r = epi.hooks.coopGate(k, n); return r === null ? p.warGate(k, n) : r; },
+      coopEpiMeets: epi.hooks.coopEpiMeets, coopEpiChoice: epi.hooks.coopEpiChoice,
+      coopSend: (t, n, x) => { if (String(t).startsWith('epi_')) epi.send(t, n, x); else p.warSend(t, n, x); },
+    });
+    for (const x of p.epiHeld || []) epi.send(x.t, x.n, x.x);
+  }
+  const live = p => p.sim.S && !p.sim.S.dead && p.sim.S.phase === 'epi';
+  await until(() => P.filter(live).every(p => p.c.state.epi && p.c.state.epi.year >= 1) || host.state.room.phase === 'over', 30000, 'epi_started');
+  host.epiCfg(8, 5);   // the host's speed and a short decision time
+  let flip = 0; const t0 = Date.now(), seen = {}, mx = { kept: 0, faded: 0, meets: 0, filled: 0 };
+  while (P.some(live) || P.some(p => p.epi.outbox().length)) {
+    if (Date.now() - t0 > 420000) throw new Error('epilogue stuck: ' + P.map(p => { const v = p.sim.coopEpi(); return live(p) ? `${v && v.y}/${v && v.wait ? v.wait.k : '-'}${v && v.ask ? '?' + v.ask : ''}` : 'x'; }).join(' ') + ' · room year ' + (host.state.epi && host.state.epi.year));
+    for (const p of P) {
+      if (live(p)) for (let k = 0; k < 60 && live(p); k++) {
+        const v = p.sim.coopEpi();
+        if (p.sim.S.pending) p.sim.resolve(v && v.ask === 'meet' ? (flip = (flip * 5 + 3) % 7) % 2 : p.sim.autoChoice(p.sim.S.pending), 'x'); else p.sim.tick(1);
+        if (!live(p)) break;
+        const S = p.sim.S, lived = S.age - S.epi.cx.age0, w = p.sim.coopEpi();
+        if (!w.done) assert.ok(lived <= p.c.state.epi.year, `engine lived ${lived} epilogue years before the room opened ${p.c.state.epi.year}`);
+        if (S.flags.manaKeep) { assert.ok(S.flags.war !== 'victor' && S.flags.war !== 'shared', 'a Grail winner was offered the mana contract'); if (!p.kept) mx.kept++; p.kept = 1; assert.ok(!S.flags.relWed || p.wed, 'a mana-kept servant got a wedding'); } else p.wed = !!S.flags.relWed;
+        if (S.flags.mkFaded && !p.faded) { p.faded = 1; mx.faded++; }
+        for (const [y, m] of Object.entries(w.met || {})) { const id = y + '|' + m.k, o = seen[id]; if (o && o.pid === me(p)) continue;
+          if (o) assert.ok(o.mine === m.theirs && o.theirs === m.mine, `meeting ${id}: both sides see the same two choices`); else { seen[id] = { ...m, pid: me(p) }; mx.meets++; } }
+      }
+      const v = live(p) && p.sim.coopEpi(); if (v) p.epi.fill(v);
+      p.epi.flush();
+    }
+    await sleep(5);
+  }
+  await until(() => host.state.room.phase === 'over', 20000, 'room over (nobody left on the clock)');
+  const ages = P.map(p => p.sim.S.age);
+  host.close();
+  return `room years ${host.state.epi.year} · ages at death ${ages.join(',')} · meetings ${mx.meets} · servants kept ${mx.kept} faded ${mx.faded}`;
 });
 
 test('R14 tokens never reach other players', async () => {
