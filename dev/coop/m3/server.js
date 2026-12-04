@@ -12,7 +12,8 @@ const MUTANTS = [
   ['non-host can start', "if (r.hostId !== pid) return this.send(ws, { t: 'error', code: 'forbidden', re: id });\n    if (r.phase) return", 'if (r.phase) return'],
   ['READY without matching class', 'e.cls !== L.cls || e.hero !== L.hero', 'false'],
   ['war_ready never reached', "r.phase = 'war_ready'; r.seq++; return true;", 'return false;'],
-  ['seed leaks to others', "...(p.life ? { seed: p.life.seed } : {})", '...(p.life ? { seed: p.life.seed } : {}), seeds: Object.values(r.players).map(x => x.life && x.life.seed)'],
+  ['seed leaks to others', "...(p.life ? { seed: p.life.seed,", '...(p.life ? { seeds: Object.values(r.players).map(x => x.life && x.life.seed), seed: p.life.seed,'],
+  ['no shared birthplace', "r.place = crypto.getRandomValues(new Uint32Array(1))[0] % 2147483647 + 1;", 'r.place = 0;'],
   ['kick keeps the player', 'delete r.players[target]; this.recent.delete(target);', 'this.recent.delete(target);'],
   ['age moves after READY', 'if (L.ready) return; // READY', 'if (false) return; // READY'],
 ];
@@ -55,7 +56,9 @@ test('01 start_life: host only, seeds private, lobby view unchanged before', asy
   assert.equal(host.c.of('player_left').pop().reason, 'not_started');
   const seeds = [host, ...ps].map(p => p.c.of('life_started')[0].you.seed);
   for (const s of seeds) assert.ok(Number.isInteger(s) && s > 0);
-  for (const p of [host, ...ps]) assert.deepEqual(Object.keys(p.c.of('life_started')[0].you).sort(), ['host', 'playerId', 'seat', 'seed'], 'only my own seed');
+  for (const p of [host, ...ps]) assert.deepEqual(Object.keys(p.c.of('life_started')[0].you).sort(), ['host', 'place', 'playerId', 'seat', 'seed'], 'only my own seed and the room birthplace');
+  const places = [host, ...ps].map(p => p.c.of('life_started')[0].you.place);
+  assert.ok(Number.isInteger(places[0]) && places[0] > 0 && places.every(x => x === places[0]), 'one birthplace for the whole room');
   assert.equal(new Set(seeds).size, 3);
   assert.ok(!JSON.stringify(ls[0].room).includes(String(seeds[1])), 'no seeds in the shared view');
   for (const p of ls[0].room.players) assert.deepEqual(p.life, { age: 0, year: 0, cls: null, ready: false });

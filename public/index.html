@@ -5616,7 +5616,8 @@ function makeSim(){
     const origin = wpick(ORIGINS,o=>o.w);
     const circuit = ri(origin.circ[0],origin.circ[1]);
     const birthYear = opt.era==='past'? ri(1930,1965) : opt.era==='future'? ri(2030,2060) : ri(1975,2005);
-    const city = wpick(CITIES,c=>CITY_W[c.loc]||1);
+    let city = wpick(CITIES,c=>CITY_W[c.loc]||1);
+    if(opt.coop&&Number.isInteger(opt.place)&&opt.place>0) city = CITIES[opt.place%CITIES.length];   // co-op: the room's one birthplace (the roll above still runs, so the rest of the life is unchanged)
     S = {city};
     const pp = genPerson(sex,city.loc);
     const name = opt.name || pp.full;
@@ -16248,18 +16249,18 @@ function makeSim(){
     if(cwHost()) for(const r of (H.coopReports&&H.coopReports(n-1))||[]){ if(!r||!r.report) continue; cwLay(r.report.pairs?Object.entries(r.report.pairs).map(([i,v])=>({i:+i,...v})):[],false,true); cwHumans([{pid:r.pid,...r.report.me}]); }
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
-  function cwPublish(n,notices,pvp){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(pvp&&pvp.length?{pvp}:{})}); }
+  function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(pvp&&pvp.length?{pvp}:{}),...(miss&&miss.length?{miss}:{})}); }
   function cwWorldIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor(n); if(!x){ npcNight0(); return; }
     cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase();
     for(const t of x.notices||[]) log(t,'notice');
-    cwPvpQueue(x.pvp); }
+    cwPvpQueue(x.pvp,x.miss); }
   // Host: tonight's NPC night + the duels between masters, drawn from everyone's intent (M4.2). A replayed night gets the world already sent
   function cwNightHost(){ const w=W();
     if(H.coopWorldFor&&H.coopWorldFor(w.day)){ cwWorldIn(w.day); return; }
     if(H.coopBoard&&H.coopGate&&!H.coopGate('intents',w.day)){ w.cw.wait={k:'intents',n:w.day,slot:'i'}; return; }
-    CW_LOG=[]; let pv=[]; try{ npcNight0(); pv=H.coopBoard?cwPair():[]; } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L,pv); }
-    cwPvpQueue(pv); }
+    CW_LOG=[]; let pv=[]; try{ npcNight0(); pv=H.coopBoard?cwPair():[]; } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L,pv,pv.miss); }
+    cwPvpQueue(pv,pv.miss); }
   function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
     const r={me,pairs:c.pend}; c.pend={}; c.sent=w.day; if(me.done) c.fin=1; if(H.coopSend) H.coopSend('report',w.day,r); }
   // War end with humans: the last standing pair — me, an NPC pair or another human — wins
@@ -16317,20 +16318,24 @@ function makeSim(){
   function cwIntentSend(){ const w=W(); if(!H.coopPut||!cwMePid()) return; const i=w.cwIntent&&w.cwIntent.d===w.day?w.cwIntent:{mode:'other',target:''}, up=!!(w.heroAlive&&!S.dead&&!w.out);
     H.coopPut(w.day,'i',{mode:up?i.mode:'out',target:up&&i.target||'',alive:up}); }
   // Host: raids first (a hiding target slips away 40% of the time · a defender holds the first round), then scouts meet 35% of the time. One duel per master per night
-  function cwPair(){ const w=W(), B=H.coopBoard(w.day,'i')||{}, me=cwMePid(), I={}, used=new Set(), out=[];
+  function cwPair(){ const w=W(), B=H.coopBoard(w.day,'i')||{}, me=cwMePid(), I={}, used=new Set(), out=[], miss=[];   // miss: raids that found no one, and why (told to the raider)
     for(const [pid,v] of Object.entries(B)) if(v&&typeof v==='object'&&v.alive&&(pid===me||(cwH(pid)&&cwH(pid).alive))) I[pid]=v;
     const add=(a,b,kind,atk,def)=>{ used.add(a); used.add(b); out.push({key:`${w.day}.${out.length+1}`,d:w.day,a,b,seed:(R()*2147483647)|0,kind,atk:atk||'',def:def||''}); };
-    for(const a of shuffle(Object.keys(I).sort())){ const x=I[a], t=x.target, y=I[t]; if(x.mode!=='raid'||used.has(a)||!y||t===a) continue;
+    for(const a of shuffle(Object.keys(I).sort())){ const x=I[a], t=x.target, y=I[t]; if(x.mode==='raid'&&t&&t!==a&&!y) miss.push({a,b:t,why:'gone'}); if(x.mode!=='raid'||used.has(a)||!y||t===a) continue;
       if(used.has(t)){ const o=out.find(q=>q.b===t&&q.kind==='raid'&&(q.al||[]).length<2); if(o){ used.add(a); o.al=[...(o.al||[]),a]; } continue; }   // C4: joins a raid already on that master
-      if(y.mode==='hide'&&ch(.4)) continue;
+      if(y.mode==='hide'&&ch(.4)){ miss.push({a,b:t,why:'hid'}); continue; }
       add(a,t,'raid',a,y.mode==='defend'?t:''); }
     const sc=shuffle(Object.keys(I).sort().filter(p=>!used.has(p)&&I[p].mode==='scout'));
     for(let k=0;k+1<sc.length;k+=2) if(ch(.35)) add(sc[k],sc[k+1],'meet');
-    return out; }
-  function cwPvpQueue(list){ const w=W(), me=cwMePid(); if(!me||w.ended||S.dead) return;
+    out.miss=miss; return out; }
+  function cwPvpQueue(list,miss){ const w=W(), me=cwMePid(); if(!me||w.ended||S.dead) return;
     const e=(Array.isArray(list)?list:[]).find(x=>x&&(x.a===me||x.b===me||(Array.isArray(x.al)&&x.al.includes(me)))&&typeof x.key==='string');
     if(e){ w.cwPvp=w.day; w.queue.unshift(()=>pvpBegin(e)); return; }
-    const i=w.cwIntent; if(i&&i.d===w.day&&i.mode==='raid'&&w.heroAlive) log(`${cwHName(i.target)}'s hideout was empty. Only traces of a bounded field were left; they had gone into hiding somewhere.`,'war'); }
+    const i=w.cwIntent; if(!(i&&i.d===w.day&&i.mode==='raid'&&w.heroAlive)) return;
+    const m=(Array.isArray(miss)?miss:[]).find(x=>x&&x.a===me), on=cwHName(i.target);   // why the raid found no one (an older host sends no reason)
+    log(m&&m.why==='hid'?`${on}'s hideout was empty. Only traces of a bounded field were left; they had gone into hiding somewhere.`
+      :m&&m.why==='gone'?`You could not reach ${on} tonight. They were no longer in the fight, or nowhere near their hideout.`
+      :`You found no one at ${on}'s hideout tonight.`,'war'); }
   // C2: a duel is a real-time battle the room server runs (the combat core, public/combat/). Each engine puts its card on the board; when every
   // card is in, the server starts the battle, the pages show it (coop/bridge.js) and the server puts the result on the board ('r:<key>').
   // C4: a meeting can hold more than two masters — raid allies (team '1' against the raided master, team '2') and the final night, where
@@ -18660,6 +18665,10 @@ function render(){
       const st=ml?'주인 없음':!p.alive?'탈락':p.ally?'동맹':p.known?`<span class="dots">${[0,1,2,3].map(i=>`<i class="${p.hp>i*25?'on':''}"></i>`).join('')}</span>`:'?';
       rowsP.push(`<button class="pair ${out?'out':''} ${p.ally&&p.alive?'ally':''}" data-i="${p.i}"><span class="c">${p.ghost&&Sim.cn(p)!=='???'?Sim.CLS[p.cls].n:Sim.cn(p)}</span><span class="m">${p.ghost?'<small class="gh-mk">다른 겨울</small> ':''}${nm}${out?'':kRowHtml(p)}</span><span class="s">${st}</span></button>`);
     });
+    // co-op: the other players' pairs. Their class shows once it is visible (45+ intel, or an ordinary class), the servant's true name at 80+
+    cwH.forEach(x=>{ const ch=Sim.H_BY[x.hero], sp=!!(ch&&Sim.CLS[ch.cls]&&Sim.CLS[ch.cls].sp), k=Math.max(((w.cw&&w.cw.kn)||{})[x.pid]|0, sp?0:45), out=!x.alive;
+      const cls=k>=45&&ch?Sim.CLS[ch.cls].n:'???', who=k>=80&&ch?ch.name:'True name unknown';
+      rowsP.push(`<div class="pair human ${out?'out':''}"><span class="c">${cls}</span><span class="m"><small class="gh-mk">Player</small> ${esc(x.name||'Another master')} · ${esc(who)}</span><span class="s">${x.dead?'Dead':out?'Out':''}</span></div>`); });
     if(w.crisis&&w.crisis.units.length){ const bx=w.crisis.type==='beast3R'; const kk=cxKind(w.crisis); rowsP.push(`<div class="pair-sep k-${kk}">${bx?(w.crisis.stage>=3?'비스트 Ⅲ/R':w.crisis.noBB?'비어 있는 성배':'봉인된 성배'):'검은 성배'}</div>`); w.crisis.units.forEach(u=>{ rowsP.push(`<button class="pair cxu k-${kk} ${u.alive?'':'out'}" data-i="${u.i}"><span class="c">${u.cx==='boss'?(bx?'비스트':'성배'):u.cx==='sent'?'센티넬':u.cx==='bb'?'BB':'그림자'}</span><span class="m">${esc(Sim.pName(u))}</span><span class="s">${u.alive?`<span class="dots">${[0,1,2,3].map(i=>`<i class="${u.hp>i*25?'on':''}"></i>`).join('')}</span>${u.cx==='boss'?`<small>${u.phase2?'2/2':'1/2'}</small>`:''}`:'소멸'}</span></button>`); }); }
     { const cxl=cxBanner(w); if(cxl) rowsP.unshift(cxl); } // The late-game crisis plaque goes at the top of the pair list
     $('#pairs').innerHTML=rowsP.join('');

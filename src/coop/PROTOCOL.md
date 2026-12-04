@@ -153,7 +153,7 @@ Field types are checked per message: `s` string, `n` finite number, `o` plain ob
 
 | t | fields | who | effect |
 |---|---|---|---|
-| `start_life` | | host, lobby only | drops seats that never connected (`player_left` reason `not_started`), gives every player a private random `seed`, sets `phase:'life'`, sends each socket `life_started` with its own `you.seed` |
+| `start_life` | | host, lobby only | drops seats that never connected (`player_left` reason `not_started`), gives every player a private random `seed`, sets `phase:'life'`, sends each socket `life_started` with its own `you.seed` and the room's shared `you.place` (one birthplace for everyone: the engine maps it to a city) |
 | `life_progress` | `age:n`, `year:n` | member, `life` phase, not READY | stores and broadcasts `life_progress {playerId, age, year}`. Clients send at most once per second |
 | `class_claim` | `cls:s`, `hero:s` | member, `life` phase | first claim wins. Reply `class_result {ok:true, cls}`, or `{ok:false, code:'class_taken', taken}` (classes held by others), or `{ok:false, code:'already_ready', cls}`. Before READY a claim may move to another free class. Others get `class_claimed {playerId, cls}` |
 | `life_ready` | `entry:o` | member, `life` phase, with a claim | `entry.cls`/`entry.hero` must equal the claim (else `bad_entry`). The entry is whitelisted (see `cleanEntry` in room.js). Age freezes. Broadcast `player_ready {playerId, cls}`; reply `ack` |

@@ -103,7 +103,7 @@
   };
   window.CoopBridge = {
     client, life, outbox: () => outbox.slice(),
-    lifeOpt: () => { const y = client.state.you; return y && typeof y.seed === 'number' ? { seed: y.seed } : {}; },
+    lifeOpt: () => { const y = client.state.you; return y && typeof y.seed === 'number' ? { seed: y.seed, ...(typeof y.place === 'number' ? { place: y.place } : {}) } : {}; },
   };
 
   // ---- Screen

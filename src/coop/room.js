@@ -348,7 +348,7 @@ export class CoopRoom {
   // ---- M3: life phase
   you(pid) {
     const r = this.room, p = r.players[pid];
-    return { playerId: pid, seat: p.seat, host: pid === r.hostId, ...(p.life ? { seed: p.life.seed } : {}) };
+    return { playerId: pid, seat: p.seat, host: pid === r.hostId, ...(p.life ? { seed: p.life.seed, ...(r.place ? { place: r.place } : {}) } : {}) };   // place: everyone in the room is born in the same city
   }
   // Host: everyone in the room starts their life. Seats that never connected are dropped. Each player gets a private seed
   async startLife(ws, pid, id) {
@@ -361,6 +361,7 @@ export class CoopRoom {
       const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 2147483647 + 1;
       r.players[k].life = { seed, age: 0, year: 0, cls: null, hero: null, ready: false, entry: null };
     }
+    r.place = crypto.getRandomValues(new Uint32Array(1))[0] % 2147483647 + 1;   // one birthplace for the whole room (the engine maps it to a city)
     r.phase = 'life'; r.lifeAt = now; r.touched = now; r.seq++;
     await this.save();
     for (const g of gone) this.broadcast({ t: 'player_left', playerId: g.playerId, seat: g.seat, reason: 'not_started' });
