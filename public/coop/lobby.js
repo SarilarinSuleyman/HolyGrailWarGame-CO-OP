@@ -12,11 +12,11 @@
   } catch (e) {}
   const S = {
     ko: {
-      title: '협동 대기실', back: '← 혼자 하기로', sub: '최대 7명 · 방을 만들고 코드를 친구에게 알려 주세요. 시험판: 각자 성배전쟁 초대까지 삶을 살고(속도 자유), 모두 준비되면 다음 단계에서 전쟁이 열립니다.',
+      title: '협동 대기실', back: '← 혼자 하기로', sub: '최대 7명 · 방을 만들고 코드를 친구에게 알려 주세요. 시험판: 각자 성배전쟁 초대까지 삶을 살고(속도 자유), 모두 준비되면 함께 성배전쟁을 치릅니다(사람끼리의 싸움은 다음 단계).',
       startLife: '삶 시작 (모두)', startHint: '누르면 더 이상 들어올 수 없습니다. 접속하지 않은 자리는 빠집니다.', goLife: '내 삶으로 →', kick: '내보내기',
       confirmStart: '모두의 삶을 시작할까요? 이후로는 새 플레이어가 들어올 수 없습니다.', confirmKick: n => `${n} 님을 내보낼까요? 소환한 클래스가 비게 됩니다.`,
       lifeAge: a => a + '세', lifeReady: c => '준비 완료' + (c ? ' · ' + c : ''), lifeSummoned: '소환함', lifeLiving: '살아가는 중',
-      phaseLife: (a, b) => `삶 진행 중 · 준비 완료 ${a}/${b}`, phaseReady: '모든 마스터 준비 완료! 성배전쟁은 다음 단계(M4)에서 열립니다.',
+      phaseLife: (a, b) => `삶 진행 중 · 준비 완료 ${a}/${b}`, phaseReady: '모든 마스터 준비 완료! 곧 성배전쟁이 시작됩니다 — 「내 삶으로 →」', phaseWar: d => `성배전쟁 진행 중 · 제${d}일`,
       cls: { sword: '세이버', bow: '아처', lance: '랜서', rider: '라이더', caster: '캐스터', shadow: '어새신', berserk: '버서커', avenger: '어벤저', judge: '룰러', moon: '문 캔서', ego: '얼터 에고' },
       name: '마스터 이름', nameHint: '1–20자 · 한글 · 영문 · 숫자', createH: '새 방 만들기', createHint: '내가 방장(자리 0)이 됩니다.', create: '방 만들기',
       joinH: '코드로 들어가기', code: '방 코드', join: '들어가기', retry: '다시 연결', forget: '이 방 잊기', roomCode: '방 코드',
@@ -52,11 +52,11 @@
       copied: '복사했습니다', copyFail: '복사하지 못했습니다',
     },
     en: {
-      title: 'Co-op Lobby', back: '← Single player', sub: 'Up to 7 players · create a room and share the code. Prototype: everyone lives their own life up to the Holy Grail War invitation (any speed); once all are READY the war opens in the next milestone.',
+      title: 'Co-op Lobby', back: '← Single player', sub: 'Up to 7 players · create a room and share the code. Prototype: everyone lives their own life up to the Holy Grail War invitation (any speed); once all are READY everyone plays the same Holy Grail War (human-vs-human battles come next).',
       startLife: 'Start lives (everyone)', startHint: 'After this nobody can join. Seats that never connected are dropped.', goLife: 'Go to my life →', kick: 'Kick',
       confirmStart: 'Start everyone\'s life? New players cannot join after this.', confirmKick: n => `Kick ${n}? Their servant class becomes free.`,
       lifeAge: a => 'age ' + a, lifeReady: c => 'READY' + (c ? ' · ' + c : ''), lifeSummoned: 'summoned', lifeLiving: 'living',
-      phaseLife: (a, b) => `Lives in progress · READY ${a}/${b}`, phaseReady: 'Every master is READY! The Holy Grail War opens in the next milestone (M4).',
+      phaseLife: (a, b) => `Lives in progress · READY ${a}/${b}`, phaseReady: 'Every master is READY! The Holy Grail War is about to begin — “Go to my life →”', phaseWar: d => `Holy Grail War in progress · day ${d}`,
       cls: { sword: 'Saber', bow: 'Archer', lance: 'Lancer', rider: 'Rider', caster: 'Caster', shadow: 'Assassin', berserk: 'Berserker', avenger: 'Avenger', judge: 'Ruler', moon: 'Moon Cancer', ego: 'Alter Ego' },
       name: 'Master name', nameHint: '1–20 characters · letters, numbers, Hangul', createH: 'Create a room', createHint: 'You become the host (seat 0).', create: 'Create room',
       joinH: 'Join with a code', code: 'Room code', join: 'Join', retry: 'Reconnect', forget: 'Forget this room', roomCode: 'Room code',
@@ -196,7 +196,7 @@
     $('startBox').hidden = !(isHost && room && !ph);
     $('startLife').disabled = !live;
     $('lifeBox').hidden = !ph;
-    if (ph) $('lifeText').textContent = ph === 'war_ready' ? S.phaseReady : S.phaseLife(players.filter(p => p.life && p.life.ready).length, players.length);
+    if (ph) $('lifeText').textContent = ph === 'war' ? S.phaseWar((room.war && room.war.day) || 1) : ph === 'war_ready' ? S.phaseReady : S.phaseLife(players.filter(p => p.life && p.life.ready).length, players.length);
 
     const log = $('log'); log.textContent = '';
     for (const e of st.events.slice().reverse()) {

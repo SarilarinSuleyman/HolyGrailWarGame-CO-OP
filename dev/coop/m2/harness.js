@@ -18,7 +18,7 @@ async function loadWorker() {
   // run_m2.js --selftest: deliberately plants one bug in the room.js copy
   if (process.env.M2_MUTANT) {
     const [from, to] = JSON.parse(process.env.M2_MUTANT), f = path.join(TMP, 'src/coop/room.js');
-    const src = fs.readFileSync(f, 'utf8');
+    const src = fs.readFileSync(f, 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10)); // CRLF after a Windows checkout
     if (!src.includes(from)) throw new Error('mutant target not found: ' + from);
     fs.writeFileSync(f, src.replace(from, to));
   }
