@@ -1,0 +1,216 @@
+// co-op M2.1 lobby client — the part without a screen (shared by browser · Node). M3: life-phase requests (start · progress · class claim · READY · kick).
+// Talks to the server (src/coop/room.js, protocol src/coop/PROTOCOL.md v1) and builds state. Drawing is in lobby.js.
+// The client asserts nothing: who I am (playerId · seat · host) comes only from the server's welcome, and the room view only from the server's room snapshot.
+(function (root, factory) {
+  const m = factory();
+  if (typeof module === 'object' && module.exports) module.exports = m; else root.CoopLobby = m;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const V = 1, MAX = 7;
+  const SESSION_KEY = 'cupnight.coop.session.v1';
+  const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/;
+  const NAME_RE = /^[0-9A-Za-z가-힣ぁ-んァ-ヶー一-龯 .·'-]{1,20}$/;
+  const normCode = s => (typeof s === 'string' ? s.toUpperCase().replace(/[\s-]/g, '') : '');
+  const cleanName = s => (typeof s === 'string' ? s.trim().replace(/\s+/g, ' ') : '');
+  const nameOk = s => NAME_RE.test(cleanName(s));
+  const codeOk = s => CODE_RE.test(normCode(s));
+
+  // Session: only in this tab's sessionStorage (for refresh · reconnect. Gone when the tab closes and not shared with other tabs)
+  function sessionStore(storage) {
+    return {
+      load() {
+        try {
+          const s = JSON.parse(storage.getItem(SESSION_KEY) || 'null');
+          if (s && s.v === V && typeof s.token === 'string' && typeof s.rid === 'string' && typeof s.code === 'string') return s;
+        } catch (e) {}
+        return null;
+      },
+      save(s) { try { storage.setItem(SESSION_KEY, JSON.stringify({ v: V, rid: s.rid, code: s.code, token: s.token, name: s.name })); } catch (e) {} },
+      clear() { try { storage.removeItem(SESSION_KEY); } catch (e) {} },
+    };
+  }
+
+  // Reason the server closed (close code) → whether to reconnect
+  const CLOSE = { 4000: 'left', 4001: 'replaced', 4002: 'room_closed', 4003: 'bad_token', 4004: 'protocol', 4008: 'auth_timeout', 4010: 'not_member' };
+  const FINAL = new Set(['left', 'room_closed', 'bad_token', 'not_member']); // Clear the session and finish
+  const retryDelay = n => Math.min(10000, 1000 * Math.pow(2, Math.max(0, n - 1))); // 1 2 4 8 10 10 …
+  const MAX_TRIES = 6; // After 6 consecutive failures (about 35 seconds), stop and ask the person
+
+  function createClient(o) {
+    const base = (o.base || '').replace(/\/$/, '');
+    const WS = o.WebSocket, fetchF = o.fetch, store = sessionStore(o.storage);
+    const setT = o.setTimeout || setTimeout, clearT = o.clearTimeout || clearTimeout;
+    const setI = o.setInterval || setInterval, clearI = o.clearInterval || clearInterval;
+    const now = o.now || (() => Date.now());
+    const st = {
+      phase: 'idle', // idle · connecting · open · reconnecting · lost · replaced · ended
+      session: null, // { rid, code, name } — the token is not put in state
+      you: null, room: null, seq: 0,
+      events: [], // { t, playerId, name, seat, reason, at }
+      notice: null, // { kind:'error'|'info', code }
+      endReason: null, tries: 0, busy: false,
+    };
+    let ws = null, token = null, timer = null, pinger = null, nid = 0, welcomed = false;
+    const pend = new Map(); // request id → { res, t } (M3: replies matched by 're')
+    const settle = (id, m) => { const p = pend.get(id); if (!p) return false; pend.delete(id); clearT(p.t); p.res(m); return true; };
+    const flush = () => { for (const id of [...pend.keys()]) settle(id, { t: 'error', code: 'network' }); };
+    const listeners = new Set();
+    const emit = () => { for (const f of listeners) try { f(st); } catch (e) {} };
+    const note = (kind, code) => { st.notice = code ? { kind, code, at: now() } : null; };
+    const nameOf = (room, pid) => { const p = room && room.players.find(x => x.playerId === pid); return p ? p.name : null; };
+
+    async function post(path, body) {
+      let r;
+      try {
+        r = await fetchF(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      } catch (e) { return { ok: false, error: 'network' }; }
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (!j || typeof j !== 'object') return { ok: false, error: r.status >= 500 ? 'server' : 'network', status: r.status };
+      if (!j.ok) return { ok: false, error: String(j.error || 'server'), status: r.status };
+      return { ok: true, j };
+    }
+    async function enter(kind, code, name) {
+      if (st.busy || ws) return { ok: false, error: 'busy' };
+      name = cleanName(name);
+      if (!nameOk(name)) { note('error', 'bad_name'); emit(); return { ok: false, error: 'bad_name' }; }
+      if (kind === 'join' && !codeOk(code)) { note('error', 'bad_code'); emit(); return { ok: false, error: 'bad_code' }; }
+      st.busy = true; note(null); emit();
+      const r = kind === 'create' ? await post('/api/coop/rooms', { v: V, name }) : await post('/api/coop/rooms/join', { v: V, code: normCode(code), name });
+      st.busy = false;
+      if (!r.ok) { note('error', r.error); emit(); return r; }
+      const s = { rid: r.j.rid, code: r.j.code, token: r.j.token, name };
+      store.save(s);
+      begin(s);
+      return { ok: true };
+    }
+    function begin(s) {
+      token = s.token;
+      st.session = { rid: s.rid, code: s.code, name: s.name };
+      st.you = null; st.room = null; st.seq = 0; st.events = []; st.endReason = null; st.tries = 0;
+      open();
+    }
+    function open() {
+      clearT(timer); timer = null;
+      if (!token || !st.session) return;
+      st.phase = st.tries ? 'reconnecting' : 'connecting'; welcomed = false; emit();
+      let sock;
+      try { sock = new WS(o.wsUrl ? o.wsUrl(st.session.rid) : wsUrlOf(base, st.session.rid)); } catch (e) { return failed(); }
+      ws = sock;
+      sock.onopen = () => { if (ws === sock) sock.send(JSON.stringify({ v: V, t: 'hello', token, id: 'h' + ++nid })); };
+      sock.onmessage = ev => { if (ws === sock) onMsg(ev.data); };
+      let done = false;
+      const fin = code => { if (done) return; done = true; if (ws === sock) { ws = null; onClose(code); } };
+      sock.onclose = ev => fin(ev.code);
+      // When the upgrade is rejected (404 · 410 · 429) browsers give error then close(1006), but some implementations never send close (Node 22's undici)
+      sock.onerror = () => { setT(() => { if (!done) { try { sock.close(); } catch (e) {} fin(1006); } }, 1000); };
+    }
+    function wsUrlOf(b, rid) {
+      const u = new URL((b || (typeof location !== 'undefined' ? location.origin : '')) + '/api/coop/ws');
+      u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+      u.searchParams.set('rid', rid);
+      return u.toString();
+    }
+    function onMsg(data) {
+      let m; try { m = JSON.parse(data); } catch (e) { return; }
+      if (!m || m.v !== V || typeof m.t !== 'string') return;
+      if (typeof m.seq === 'number' && m.seq > st.seq) st.seq = m.seq;
+      const prev = st.room;
+      if (m.room && typeof m.room === 'object' && Array.isArray(m.room.players)) st.room = m.room;
+      switch (m.t) {
+        case 'welcome':
+          st.you = { playerId: m.you.playerId, seat: m.you.seat, host: !!m.you.host, seed: typeof m.you.seed === 'number' ? m.you.seed : null };
+          st.phase = 'open'; st.tries = 0; welcomed = true; note(null);
+          clearI(pinger); pinger = setI(() => { try { ws && ws.send('{"v":1,"t":"ping"}'); } catch (e) {} }, 25000);
+          break;
+        case 'player_joined': case 'player_connected': case 'player_reconnected': case 'player_disconnected': case 'player_left':
+          st.events.push({ t: m.t, playerId: m.playerId, seat: m.seat, name: nameOf(m.room, m.playerId) || nameOf(prev, m.playerId), reason: m.reason, at: now() });
+          if (st.events.length > 50) st.events.shift();
+          break;
+        case 'life_started':
+          if (m.you && st.you && m.you.playerId === st.you.playerId) st.you.seed = typeof m.you.seed === 'number' ? m.you.seed : null;
+          st.events.push({ t: m.t, at: now() });
+          break;
+        case 'player_ready': case 'all_ready':
+          st.events.push({ t: m.t, playerId: m.playerId, name: nameOf(m.room, m.playerId), npc: m.npc, at: now() });
+          if (st.events.length > 50) st.events.shift();
+          break;
+        case 'room_closed':
+          end('room_closed:' + (m.reason || ''));
+          break;
+        case 'error':
+          if (m.code === 'replaced') { st.phase = 'replaced'; stopPing(); }
+          else if (m.code === 'bad_token' || m.code === 'not_member' || m.code === 'kicked') end(m.code);
+          else if (m.code === 'room_closed') end('room_closed:');
+          else if (!(m.re && pend.has(m.re))) note('error', m.code); // a reply to a request goes to its caller
+          break;
+        default: break; // room_state · pong · ack · class_result · life_progress · class_claimed: only update the room view and finish
+      }
+      if (m.re) settle(m.re, m);
+      emit();
+    }
+    function stopPing() { clearI(pinger); pinger = null; }
+    function end(reason) {
+      flush();
+      st.phase = 'ended'; st.endReason = reason; token = null; store.clear(); stopPing(); clearT(timer); timer = null;
+    }
+    function onClose(code) {
+      stopPing(); flush();
+      if (st.phase === 'ended' || st.phase === 'idle') return emit();
+      const why = CLOSE[code];
+      if (why === 'replaced' || st.phase === 'replaced') { st.phase = 'replaced'; return emit(); }
+      if (FINAL.has(why)) { end(why === 'room_closed' ? 'room_closed:' : why); return emit(); }
+      failed();
+    }
+    function failed() {
+      ws = null; stopPing();
+      st.tries++;
+      if (st.tries >= MAX_TRIES) { st.phase = 'lost'; return emit(); }
+      st.phase = 'reconnecting'; emit();
+      timer = setT(open, retryDelay(st.tries));
+    }
+    function send(t, fields) {
+      if (!ws || st.phase !== 'open') return false;
+      const id = t[0] + ++nid;
+      try { ws.send(JSON.stringify({ v: V, t, id, ...(fields || {}) })); return id; } catch (e) { return false; }
+    }
+    // Send and wait for the reply with re = id (class_result · ack · error). Never rejects: { t:'error', code:'network'|'timeout' } instead
+    function request(t, fields, ms = 10000) {
+      return new Promise(res => {
+        const id = send(t, fields);
+        if (!id) return res({ t: 'error', code: 'network' });
+        pend.set(id, { res, t: setT(() => settle(id, { t: 'error', code: 'timeout' }), ms) });
+      });
+    }
+    const api = {
+      state: st,
+      subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
+      create: name => enter('create', '', name),
+      join: (code, name) => enter('join', code, name),
+      // After a refresh: if this tab has a session, reconnect
+      resume() { const s = store.load(); if (!s || ws) return false; begin(s); return true; },
+      hasSession: () => !!store.load(),
+      leave: () => !!send('leave'),
+      close: () => !!send('close'),
+      sync: () => !!send('sync'),
+      // ---- M3 life phase
+      startLife: () => !!send('start_life'),
+      kick: playerId => !!send('kick', { playerId }),
+      progress: (age, year) => !!send('life_progress', { age, year }),
+      async claim(cls, hero) {
+        const m = await request('class_claim', { cls, hero });
+        return m.t === 'class_result' ? { ok: !!m.ok, code: m.code, taken: m.taken, cls: m.cls } : { ok: false, code: m.code || m.t };
+      },
+      async ready(entry) { const m = await request('life_ready', { entry }); return { ok: m.t === 'ack', code: m.code }; },
+      me() { const r = st.room, y = st.you; return r && y ? r.players.find(p => p.playerId === y.playerId) || null : null; },
+      retry() { if (st.phase === 'lost' || st.phase === 'replaced') { st.tries = 0; open(); } },
+      // Forget the session in this tab (the seat on the server stays — a reserved seat frees after 120 seconds, a connected seat remains until the room is closed or deleted)
+      forget() { token = null; store.clear(); stopPing(); clearT(timer); timer = null; const w = ws; ws = null; try { w && w.close(1000, 'forget'); } catch (e) {} Object.assign(st, { phase: 'idle', session: null, you: null, room: null, seq: 0, events: [], endReason: null, tries: 0 }); note(null); emit(); },
+      // For tests: drop only the socket (simulates a network drop)
+      _dropSocket() { try { ws && ws.close(); } catch (e) {} },
+      connected: () => (st.room ? st.room.players.filter(p => p.status === 'connected').length : 0),
+    };
+    return api;
+  }
+
+  return { V, MAX, SESSION_KEY, CLOSE, MAX_TRIES, normCode, cleanName, nameOk, codeOk, retryDelay, sessionStore, createClient };
+});

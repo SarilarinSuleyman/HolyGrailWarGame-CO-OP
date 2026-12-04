@@ -1,0 +1,138 @@
+# co-op M1 — engine factory · determinism tests
+
+The stage that, while leaving single-player as is, runs several engine instances in one process and makes save → load continue the same life.
+No network · Durable Objects · multiplayer screen yet (from M2 on).
+
+## Engine changes (`public/index.html`, `<script id="sim">`)
+- `const Sim = (() => {…})()` → `function makeSim(){…}` + `const Sim = makeSim()`. The screen still uses a single `Sim` as before.
+  Each call to `makeSim()` creates an instance with its own S · RNG · pending decision · war queue · checkpoints (PRE · LASTWAR).
+- `get()` on `mulberry` (reads the RNG state). The sequence drawn is the same.
+- Saves (`serial` · `snapshot`) carry `rng` (the current RNG state) and, for war day · night · night-alone checkpoints, `rngB` (the state when that decision started being built).
+- `load`: if `rng` is present, continue from there (rebuild the decision with `rngB`, then restore `rng`). **If absent (old save), the old way as is.**
+- Wall clock `nowMs()` — can be replaced via the hook `H.now` (default `Date.now`). Used for pickup periods · result record timestamps.
+
+## Tests
+| Script | Checks |
+|---|---|
+| `golden.js <html> --write/--check <json>` | 5 batches × 60 fixed-seed lives (normal · Black Grail · Beast · past/female/40 · future/male) to the end → fingerprint. Baseline: `golden.base.json` (original engine `c604f85`) |
+| `saves.js <base.html> --write <json>` / `<html> --check <json>` | Whether the new engine loads saves made by the original engine (160 across life · war · epilogue) and ends exactly like the original engine |
+| `iso.js <html>` | Running two instances alternately equals running each alone · operations on one do not leak into the other's S · pending decision · queue · checkpoints · RNG |
+| `resume.js <html>` | Share of save → load that continues the same life (exact save points / checkpoint rewinds counted separately) |
+
+### Tests added in M1.1 (engine unchanged)
+| Script | Checks |
+|---|---|
+| `golden_prod.js <html> --write/--check <json>` | Real play conditions: no forced crises (natural occurrence) · screen-like `bias` (servants not contracted in the codex) · `scn` (nat/always/off) hooks · non-auto choices · text input · focus changes. 3 batches × 40 lives. Baseline: `golden.prod.base.json` (c604f85). Also fails if coverage (natural crises · input · focus …) is insufficient |
+| `resume.js <html>` | exit 1 if even one exact save point diverges (expected · actual output). `--measure` only measures |
+| `resume_kinds.js <html>` | Exactness per resume-point kind (war:day/night/outnight/meet · life:EV/GROW/FOCUS/ART/GIFT/WAR · epi:EP2). Also fails if a kind that must appear is missing |
+| `dt.js <html>` | Whether slicing tick(dt) as 1 · 0.25 · random frames · 2 gives the same result apart from time accumulators |
+| `run_all.js [html] [--selftest] [--quick]` | All of the above + the `dev/sim.js` smoke test. exit 1 if any fail. `--selftest` plants 6 bugs in an engine copy and checks the responsible tests really fail |
+
+```sh
+node dev/coop/run_all.js                 # all tests (the original engine · old save bundle are created automatically in a temp folder)
+node dev/coop/run_all.js --selftest      # whether the tests catch bugs
+```
+
+To run individually:
+```sh
+git show c604f85:public/index.html > /tmp/base.html          # original engine
+node dev/coop/golden.js public/index.html --check dev/coop/golden.base.json
+node dev/coop/saves.js /tmp/base.html --write /tmp/saves.json && node dev/coop/saves.js public/index.html --check /tmp/saves.json
+node dev/coop/iso.js public/index.html
+node dev/coop/resume.js public/index.html
+node dev/coop/resume_kinds.js public/index.html
+node dev/coop/dt.js public/index.html
+node dev/coop/golden_prod.js public/index.html --check dev/coop/golden.prod.base.json
+```
+
+Places classified as rewinds (ckpt) and not tested: in-war events · battles (the queue · battle state are functions and are not saved), and in life:EV the case where `advanceYear`
+sets `growNext` after showing the decision (5971). Both are M3/M4 tasks that require engine changes.
+
+## Remaining limits (not fixed in M1)
+- The war queue (`w.queue`) holds functions and is not saved. Saving anywhere other than a day · night decision (during events · battles) rewinds to that day's checkpoint, as the engine was designed.
+- The only value inside the engine (closure) that persists across lives is `TIP_SEEN` (when running several lives in one instance, tips already shown are not recorded in the next life's log).
+  `pairNoRival` · `KNOWN_MEET` · `BX_VS` · `BX_COMP` are used and cleared within a single call, and `CLS_AVG` is a cache derived from data.
+  (However `bxNpcVsSent` · `bxNpcVsBB` cannot clear `BX_VS` if an error occurs — an M3/M4 task)
+- `tipOnce` uses `localStorage('cupnight.tips')` inside the engine — the only storage instances share in the browser (only for showing a tip once).
+- Test knobs (`globalThis.__FORCE_HERO` etc.) are global, so all instances see them (tests only).
+- Data tables are rebuilt per instance, but each is about 1.3MB of heap · 23ms, so even 7 are light (not moved).
+
+## M2 — room server (`src/coop/room.js`, protocol: `src/coop/PROTOCOL.md`)
+Engine · screen unchanged. Only the 7-player room (create · join by code · seats · host · connection state · leave · disconnect · token reconnect · duplicate connections · close room).
+Durable Object `CoopRoom` (binding `COOP_ROOM`) + WebSocket Hibernation. The only new routes are `/api/coop/*`.
+
+```sh
+node dev/coop/m2/run_m2.js              # 15 room server tests (PASS/FAIL, exit 1 on failure)
+node dev/coop/m2/run_m2.js --selftest   # plants 10 bugs in a room.js copy and checks the tests catch them
+```
+| File | Contents |
+|---|---|
+| `m2/fakecf.js` | Cloudflare emulation in Node: DO namespace · storage (KV) · alarms · WebSocketPair · acceptWebSocket/getWebSockets · attachments · hibernate · restart · 101 responses |
+| `m2/harness.js` | Copies the real `src/worker.js` · `known.js` · `coop/room.js` into a temp folder and loads them as ESM (project files untouched) |
+| `m2/tests.js` | Tests 01–14 (in requirement order) + 15 (existing `/api/*` · static files · rate limit unchanged) |
+
+Limits of the emulation: it is not the real workerd (wrangler/miniflare not installed). Events are ordered per socket and interleave across sockets at await,
+and it emulates the stricter behavior, e.g. webSocketClose is called even when the server closed first. Real-runtime integration tests need `wrangler dev` (a dev dependency).
+
+## M2.1 — lobby screen + real runtime tests
+- Screen: `public/coop.html` (path `/coop`) · `public/coop/lobby.js` (drawing) · `public/coop/lobby-core.js` (the part that talks to the server, no screen · also runs in Node).
+  `public/index.html` (single-player) was not touched. This page is used only for the lobby.
+- Session: the reconnect token lives **only in that tab's sessionStorage** (`cupnight.coop.session.v1`). A refresh reconnects, closing the tab drops it, and it is not shared with other tabs
+  (so two tabs in one browser = two players). It is never put in the URL · localStorage · cookies. localStorage holds only the last name used.
+- Real runtime: wrangler 4.170.0 (dev dependency, root `package.json`) requires **Node 22.12 or later**. The system Node (18) is left as is and
+  the portable Node in `%LOCALAPPDATA%\cupnight-coop-tools\node-v22.23.5-win-x64` is used (`dev/coop/node22.js` finds it; elsewhere, set `COOP_NODE22`).
+
+Install (once):
+```powershell
+$env:Path = "$env:LOCALAPPDATA\cupnight-coop-tools\node-v22.23.5-win-x64;$env:Path"; npm install
+```
+| Command | Contents |
+|---|---|
+| `node dev/coop/serve.js` | Game + room server with wrangler dev (local workerd). `http://127.0.0.1:8787/coop`. With `--lan`, other PCs on the same router too |
+| `node dev/coop/m21/run_real.js [--long]` | Room server + lobby client tests on real workerd (temp state folder · free port). `--long` includes the 120 s reservation expiry |
+| `node dev/coop/m21/run_client.js` | Lobby client rules (retries · close codes · session · token hiding) with fake sockets (works on Node 18) |
+
+Not verified on the real runtime: whether the DO really hibernates and wakes (there is no way to force it on local workerd — it only checks that sockets · identity survive a 15 s idle),
+and the real Cloudflare network's `CF-Connecting-IP` (locally the value the client sends is trusted as is — the tests use it to split rate limits).
+
+## M2.2 — English comments · game title
+- Korean code comments in `public/index.html` (1,692), `src/`, `public/coop/`, `public/sw.js`, `public/stats.html`, `wrangler.jsonc`, `tools/known.js`, `dev/coop/` were translated to English.
+  Code is unchanged: each file was checked with esbuild (whitespace-minified, comments removed) to be byte-identical before and after.
+- In-game text is **not** translated in code: the engine's Korean strings are the keys of the `public/assets/i18n/*.js` dictionaries.
+- The visible game title is now "Holy Grail War" per language (ko 성배전쟁 · ja 聖杯戦争 · zh 圣杯战争 / 聖杯戰爭 · ru Война Святого Грааля).
+  Internal names were kept so saves and settings survive: `cupnight.*` localStorage keys, the `cupnight-stats` D1 database, the service worker cache name, the `cupnight.workers.dev` address.
+- Not translated: the original author's one-off patch scripts and data in `dev/` (outside `dev/coop/`).
+
+## M3 — async life phase online (`coop/m3-async-life`)
+Each player lives their own life up to the Holy Grail War invitation, at any speed; the room tracks ages, the summoned class (unique per room) and READY.
+When everyone is READY the room is `war_ready` (the shared war is M4). Protocol: `src/coop/PROTOCOL.md` → "Life phase (M3)".
+
+- **Engine** (`<script id="sim">`, all behind `newLife({coop:true})` → `S.coop`; without it nothing changes — `run_all` is identical):
+  invitation age 16–30 (one RNG draw, like 17–36) · no death before the summon (health floor 1) · the refusal choices are not offered ·
+  `doSummon` skips classes in `H.coopTaken()` (recorded in `S.coop.taken`) for bond, catalyst, special, Moon and random summons ·
+  after the first meeting the life holds at READY (`coopHold`: `H.coopReady(entry)`, ticks stop, exact save point) · API `Sim.coop()`, `Sim.hooks()`.
+- **Server** (`src/coop/room.js`): `start_life` (host) · `life_progress` · `class_claim` (first wins) · `life_ready` (entry checked + whitelisted) · `kick` (host) · `all_ready {npc}`. Joining after the start → 409 `room_started`.
+- **Game page** (`public/index.html` outside the sim): `/?coop=1` opened from the lobby in the same tab → `COOP` (from the tab's lobby session).
+  Its own save · life log · save marker · play lock per room and player; no device sync, no stats/ghost API; loads `coop/lobby-core.js`, `coop/life-core.js`, `coop/bridge.js`.
+  Single-player (no `?coop=1`) never loads them.
+- **Bridge** (`public/coop/bridge.js`): connects with the tab's session, starts the life with the room's seed, wraps `Sim.resolve` (dry run → class claim → real resolve, see PROTOCOL.md), sends progress/READY, draws a small room panel and the READY banner.
+- **Lobby**: host "Start lives (everyone)", everyone "Go to my life →", ages/READY per seat, host "Kick" during the life phase.
+
+Tests:
+
+| command | what |
+|---|---|
+| `node dev/coop/m3/engine.js [html] [N]` | co-op engine: age 16–30 · no death/refusal · taken classes never summoned · READY holds and reloads |
+| `node dev/coop/m3/life.js [html] [N]` | life-core: dry run = real summon · 12 rooms × 7 players racing (stale lists force conflicts) → unique classes |
+| `node dev/coop/m3/server.js` (`--selftest`) | room server life phase, 9 tests (8 mutants) |
+| `node dev/coop/m21/run_real.js` | + R16: 7 real engine lives on wrangler dev race for classes and reach `all_ready` |
+
+Playing with friends:
+- over the internet: `node dev/coop/share.js` → prints `https://xxxx.trycloudflare.com/coop` (Cloudflare Quick Tunnel: no account, nothing deployed, works while the command runs, new address each start).
+  Needs the official `cloudflared.exe` in `%LOCALAPPDATA%\cupnight-coop-tools\cloudflared\` (or `CLOUDFLARED=<path>`).
+- same network: `node dev/coop/serve.js --lan` → `http://<LAN IP>:8787/coop`.
+
+Co-op pages do not load the original game's visit counter (GoatCounter); single-player is unchanged.
+
+ One tab = one player; the session lives in that tab
+(closing the tab loses the seat — the host can then kick it so the others are not stuck). Two players can share one browser in two tabs.

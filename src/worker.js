@@ -1,37 +1,39 @@
-// 성배가 차는 밤 — 서버 쪽 코드
-// 게임 파일(public/)은 클라우드플레어가 바로 내주고, 여기서는 /api/ 요청만 받는다.
+// Holy Grail War — server-side code
+// Game files (public/) are served directly by Cloudflare; this only handles /api/ requests.
 //
-//   GET  /api/health  상태 확인
-//   POST /api/life    한 생이 끝날 때 게임 결과를 익명으로 받는다
-//   POST /api/life/fix  새 서번트가 허용 목록에 빠져 있던 동안 서번트 칸이 빈 채 저장된 생을 그 기기의 기록으로 채운다
-//   GET  /api/stats   모인 결과를 합쳐 돌려준다 (합친 결과를 D1 한 줄로 두고 10분마다 한 요청만 다시 센다)
-//                     ?since=&until= (ms 시각, since=new는 신규 서번트 17명이 처음 기록된 때) — 그 기간만 클래스·서번트·엔딩별로 (통계 페이지 /stats.html)
-//   POST /api/ghost   살아남은 조를 다른 겨울로 보낸다 (이름을 공개하기로 한 경우에만 이름 포함)
-//   GET  /api/ghost   ?year=&dev= — 1~40년 앞선 전쟁에서 살아남은 다른 기기의 조를 몇 개 받는다
-//   POST /api/ghost/shown · /withdraw · /report — 등장 횟수, 거두기, 신고(3번이면 숨김)
-//   POST /api/ghost/result  그 조가 끼어든 전쟁의 결과(받은 기기가 전쟁이 끝날 때 한 번 보냄)
-//   POST /api/ghost/news    보낸 기기가 자기 조들의 결과 소식을 받아 간다(받은 쪽 플레이어 정보는 담지 않음)
-//   POST /api/ghost/mine    보낸 기기(와 연결된 기기)가 아직 거두지 않은 조 목록 — 시작 화면 '보낸 조' 탭
+//   GET  /api/health  health check
+//   POST /api/life    receives the game result anonymously when a life ends
+//   POST /api/life/fix  fills lives stored with an empty servant field (while new servants were missing from the allow list) from that device's records
+//   GET  /api/stats   returns the combined results (the combined result is kept as one D1 row and only one request recounts every 10 minutes)
+//                     ?since=&until= (ms timestamps, since=new is when the 17 new servants were first recorded) — only that period, by class · servant · ending (stats page /stats.html)
+//   POST /api/ghost   sends a surviving pair to another winter (name included only if they chose to make it public)
+//   GET  /api/ghost   ?year=&dev= — receives a few pairs from other devices that survived a war 1~40 years earlier
+//   POST /api/ghost/shown · /withdraw · /report — appearance count, withdrawing, reporting (hidden after 3)
+//   POST /api/ghost/result  result of the war that pair cut into (sent once by the receiving device when the war ends)
+//   POST /api/ghost/news    the sending device fetches news of its pairs' results (contains no info about the receiving player)
+//   POST /api/ghost/mine    list of pairs not yet withdrawn by the sending device (and linked devices) — the 'sent pairs' tab on the title screen
 //   POST /api/sync/new · /code · /join · /pull · /push · /leave · /devs · /kick · /name
-//        기기 연결: 같은 사람이 웹·모바일을 오가며 같은 기록을 쓰도록, 압축한 기록 묶음을 비밀 키로 맡아 둔다.
-//        키 자체는 저장하지 않고 해시만 둔다. 연결 코드는 10분 동안 한 번만 쓸 수 있다.
-//        기기마다 따로 출입증(dk)을 주고 해시만 둔다. 목록에서 다른 기기를 끊으면 그 기기의 출입증만 지운다.
-//        기기 목록에는 기기 종류(예: 'iPhone · Safari'), 직접 붙인 이름, 연결한 때, 마지막으로 맞춘 때만 남긴다.
-//        마지막 접근 뒤 180일이 지나거나 모든 기기가 연결을 끊으면 지운다. 내용은 열어 보지 않는다(크기만 본다).
+//        Device link: so the same person can use the same records across web · mobile, keeps a compressed record bundle under a secret key.
+//        The key itself is not stored, only its hash. A link code can be used only once within 10 minutes.
+//        Each device gets its own pass (dk) and only its hash is stored. Disconnecting another device from the list deletes only that device's pass.
+//        The device list keeps only the device kind (e.g. 'iPhone · Safari'), a user-given name, when linked, and when last synced.
+//        Deleted 180 days after last access or when all devices disconnect. The contents are never opened (only the size is checked).
 //
-// 받는 것: 서번트·클래스, 엔딩 종류, 성배 상태, 도시, 출신, 회로 등급, 사망 나이, 언어,
-//          그 기기에서 지금까지 연 업적 목록, 기기마다 무작위로 만든 번호.
-// 받지 않는 것: 이름, 소원·유언처럼 직접 쓴 문장, IP 주소.
-//   (이름 신고만은 같은 사람이 여러 번 신고하지 못하도록, 접속 주소를 서버만 아는 값으로 섞어 되돌릴 수 없게 만든
-//    짧은 값을 신고 기록에 함께 남긴다. 접속 주소 자체는 저장하지 않는다.)
+// Received: servant · class, ending kind, Grail state, city, origin, circuit rank, age at death, language,
+//          the list of achievements unlocked so far on that device, a random number generated per device.
+// Not received: names, sentences the player typed such as wishes · last words, IP addresses.
+//   (Only for name reports, so the same person cannot report several times, a short value made irreversibly by mixing
+//    the client address with a value only the server knows is stored with the report record. The address itself is not stored.)
 //
-// 보안: 모든 요청은 누구나 스크립트로 보낼 수 있다고 보고 검사한다.
-//   - 본문 크기를 읽으면서 제한한다(content-length를 믿지 않는다)
-//   - 서번트·클래스·업적·출신·도시는 게임에 있는 값만 받는다(src/known.js, 빌드 때 자동 생성)
-//   - 모든 /api/ 요청에 접속 주소별 속도 제한을 건다
-//   - 한 기기가 하루에 보낼 수 있는 결과 수, 보낼 수 있는 조 수를 제한한다
-//   - 신고는 서로 다른 접속 주소 3곳에서 와야 숨김 처리된다
+// Security: every request is checked assuming anyone can send it with a script.
+//   - Limit the body size while reading it (content-length is not trusted)
+//   - Servants · classes · achievements · origins · cities only accept values that exist in the game (src/known.js, auto-generated at build)
+//   - Every /api/ request is rate-limited per client address
+//   - Limit the number of results and pairs one device can send per day
+//   - A report only hides a pair once it comes from 3 different client addresses
 import { KNOWN } from './known.js';
+import { coopRoute } from './coop/room.js';
+export { CoopRoom } from './coop/room.js'; // co-op M2: room Durable Object (COOP_ROOM in wrangler.jsonc)
 
 const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), {
@@ -42,7 +44,7 @@ const json = (data, status = 200, extra = {}) =>
 const HEROES = KNOWN.heroes, ACH = new Set(KNOWN.ach), ORIGINS = new Set(KNOWN.origins), CITIES = new Set(KNOWN.cities);
 const heroOk = h => (typeof h === 'string' && Object.prototype.hasOwnProperty.call(HEROES, h) ? h : null);
 
-// 본문을 읽으면서 크기를 센다. 넘으면 그 자리에서 멈춘다.
+// Count the size while reading the body. Stop right there if it exceeds the limit.
 async function readJson(request, max) {
   if (!request.body) return null;
   const reader = request.body.getReader();
@@ -61,7 +63,7 @@ async function readJson(request, max) {
 class TooBig extends Error {}
 
 const ipOf = request => request.headers.get('cf-connecting-ip') || 'x';
-// 접속 주소별 속도 제한(분당 20번). 종류마다 따로 센다.
+// Rate limit per client address (20 per minute). Counted separately per kind.
 async function slowDown(env, request, kind) {
   if (!env.RL) return false;
   const { success } = await env.RL.limit({ key: kind + ':' + ipOf(request) });
@@ -93,34 +95,34 @@ const SCHEMA = [
      year INTEGER NOT NULL, city TEXT, join_day INTEGER NOT NULL, ending TEXT NOT NULL, out_day INTEGER, tod TEXT, by_who TEXT, ally INTEGER NOT NULL DEFAULT 0,
      name TEXT, hero TEXT, cls TEXT, sent_year INTEGER, sent_city TEXT, PRIMARY KEY (id, dev))`,
   `CREATE INDEX IF NOT EXISTS ghost_results_owner ON ghost_results(owner, ts)`,
-  // 검은 성배 루트를 치른 생만 따로 남긴다(보스 밸런스 점검용). lives와 같은 id.
+  // Keep lives that went through the Black Grail route separately (for boss balance checks). Same id as lives.
   `CREATE TABLE IF NOT EXISTS cx_lives (
      id TEXT PRIMARY KEY, ts INTEGER NOT NULL, dev TEXT NOT NULL, hero TEXT, cls TEXT,
      cx_end TEXT NOT NULL, by_who TEXT NOT NULL, fate TEXT NOT NULL, mode TEXT, st INTEGER, comp INTEGER, tries INTEGER, sk INTEGER, day INTEGER)`,
   `CREATE INDEX IF NOT EXISTS cx_lives_ts ON cx_lives(ts)`,
-  // 기기 연결: gid = 비밀 키의 SHA-256. data = 기기가 압축해 보낸 기록 묶음(서버는 열어 보지 않는다)
+  // Device link: gid = SHA-256 of the secret key. data = the record bundle the device compressed and sent (the server never opens it)
   `CREATE TABLE IF NOT EXISTS sync_groups (gid TEXT PRIMARY KEY, ver INTEGER NOT NULL, ts INTEGER NOT NULL, seen INTEGER NOT NULL, devs INTEGER NOT NULL, size INTEGER NOT NULL, data TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS sync_groups_seen ON sync_groups(seen)`,
   `CREATE TABLE IF NOT EXISTS sync_codes (code TEXT PRIMARY KEY, gid TEXT NOT NULL, key TEXT NOT NULL, exp INTEGER NOT NULL)`,
-  // 연결된 기기 하나하나: did = 그 기기만 가진 출입증(dk)의 SHA-256, pid = 목록에서 고를 때 쓰는 짧은 번호,
-  // name = 직접 붙인 이름, lbl = 기기 종류(예: 'iPhone · Safari'), first = 연결한 때, seen = 마지막으로 맞춘 때
+  // Each linked device: did = SHA-256 of the pass (dk) only that device has, pid = short number used to pick it from the list,
+  // name = user-given name, lbl = device kind (e.g. 'iPhone · Safari'), first = when linked, seen = when last synced
   `CREATE TABLE IF NOT EXISTS sync_devs (did TEXT PRIMARY KEY, gid TEXT NOT NULL, pid TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', lbl TEXT NOT NULL DEFAULT '', first INTEGER NOT NULL, seen INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS sync_devs_gid ON sync_devs(gid)`,
-  // 통계 스냅숏: 합친 결과를 한 줄로 남겨 둔다. busy = 지금 다시 세고 있는 요청이 잡은 시각
+  // Stats snapshot: keeps the combined result as one row. busy = time the request currently recounting took the turn
   `CREATE TABLE IF NOT EXISTS stats_snap (k TEXT PRIMARY KEY, at INTEGER NOT NULL, busy INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL)`,
-  // 11-22: 전체 통계용 누적 수. 트리거가 lives · dev_ach에 줄이 들어갈 때마다 더한다(처음 한 번만 CNT_SETUP이 채움)
+  // 11-22: running counts for global stats. Triggers add to them whenever a row goes into lives · dev_ach (CNT_SETUP fills them only the first time)
   `CREATE TABLE IF NOT EXISTS c_tot (k TEXT PRIMARY KEY, v INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS c_hero (hero TEXT PRIMARY KEY, n INTEGER NOT NULL, g INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS c_end (ending TEXT PRIMARY KEY, n INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS c_cup (cup TEXT PRIMARY KEY, n INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS c_ach (ach TEXT PRIMARY KEY, n INTEGER NOT NULL)`,
-  // 11-23: 검은 성배 집계 누적 수(빈 값은 '' · -1로 두어 같은 줄로 묶이게 한다)
+  // 11-23: running counts for Black Grail aggregates (empty values are stored as '' · -1 so they group into the same row)
   `CREATE TABLE IF NOT EXISTS c_cxr (cx_end TEXT NOT NULL, by_who TEXT NOT NULL, fate TEXT NOT NULL, comp INTEGER NOT NULL, mode TEXT NOT NULL, n INTEGER NOT NULL, tr INTEGER NOT NULL, PRIMARY KEY (cx_end, by_who, fate, comp, mode))`,
   `CREATE TABLE IF NOT EXISTS c_cxc (cls TEXT NOT NULL, mode TEXT NOT NULL, n INTEGER NOT NULL, me INTEGER NOT NULL, alive INTEGER NOT NULL, PRIMARY KEY (cls, mode))`,
 ];
-// 스키마 준비: 한 번 끝나면 표시만 남긴다. 준비 중인 promise를 여러 요청이 나눠 기다리면, 그 promise를 만든 요청이
-// 먼저 끝났을 때 나머지가 'This promise was created by a request that has since ended'로 실패하므로 요청마다 직접 기다린다.
-// (처음 켜질 때 몇 요청이 같이 돌려도 CREATE ... IF NOT EXISTS라 괜찮다)
+// Schema setup: once done, only a flag is kept. If several requests share waiting on an in-flight promise, then when the request that created
+// that promise ends first, the rest fail with 'This promise was created by a request that has since ended', so each request waits on its own.
+// (Fine even if a few requests run together on first start, because it is CREATE ... IF NOT EXISTS)
 let schemaOk = false;
 const ensureSchema = async env => {
   if (schemaOk) return;
@@ -130,17 +132,17 @@ const ensureSchema = async env => {
 
 const ENDINGS = new Set(['shared', 'victor', 'lost', 'survived', 'collapsed', 'withdrew', 'refused', 'dead', 'none']);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
-// 검은 성배 결과: 결말 · 보스를 쓰러뜨린 쪽 · 내 서번트의 끝
+// Black Grail result: ending · side that defeated the boss · my servant's end
 const CX_END = new Set(['seal', 'key', 'break', 'claim', 'flood', 'npcBreak', 'npcClaim', 'none']);
 const CX_BY = new Set(['me', 'npc', 'none']);
-const CX_MODE = new Set(['nat', 'always']); // 시나리오 설정: 자연 발생 · 항상
+const CX_MODE = new Set(['nat', 'always']); // Scenario settings: natural occurrence · always
 const CX_FATE = new Set(['alive', 'boss', 'shadow', 'fight', 'swallow', 'defect', 'keyGone', 'other']);
 function cxOk(c) {
   if (!c || typeof c !== 'object') return null;
   const end = CX_END.has(c.end) ? c.end : null, by = CX_BY.has(c.by) ? c.by : null, fate = CX_FATE.has(c.fate) ? c.fate : null;
   if (!end || !by || !fate) return null;
   return { end, by, fate, mode: CX_MODE.has(c.mode) ? c.mode : 'nat', st: int(c.st, 0, 3), comp: int(c.comp, 0, 6), tries: int(c.tries, 0, 60), sk: int(c.sk, 0, 30), day: int(c.day, 0, 30) };
-}               // 서번트·업적·클래스·출신 같은 내부 이름
+}               // Internal names such as servants · achievements · classes · origins
 const str = (v, re) => (typeof v === 'string' && re.test(v) ? v : null);
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 
@@ -161,7 +163,7 @@ async function postLife(request, env) {
   const now = Date.now();
 
   await ensureSchema(env);
-  // 한 기기가 하루에 보낼 수 있는 결과는 150개까지
+  // One device can send up to 150 results per day
   const day = await env.DB.prepare(`SELECT COUNT(*) AS n FROM lives WHERE dev = ? AND ts > ?`).bind(dev, now - 864e5).first();
   if (day && day.n >= 150) return json({ ok: false, error: 'too_many' }, 429);
   const ins = await env.DB.prepare(
@@ -176,7 +178,7 @@ async function postLife(request, env) {
       `INSERT INTO devices (dev, first, last, lives) VALUES (?, ?, ?, ?)
        ON CONFLICT(dev) DO UPDATE SET last = excluded.last, lives = devices.lives + excluded.lives`
     ).bind(dev, now, now, fresh ? 1 : 0),
-    // 업적은 한 문장으로 넣는다 (11-23: 업적마다 한 문장씩이라 한 판에 평균 60개, 전체 쿼리의 절반이 이것이었다 → D1 overloaded)
+    // Achievements go in as one statement (11-23: one statement per achievement averaged 60 per run and was half of all queries → D1 overloaded)
     ...(ach.length ? [env.DB.prepare(`INSERT OR IGNORE INTO dev_ach (dev, ach) SELECT ?1, value FROM json_each(?2)`).bind(dev, JSON.stringify(ach))] : []),
   ];
   if (cx && fresh) stmts.push(env.DB.prepare(
@@ -187,8 +189,8 @@ async function postLife(request, env) {
 }
 
 
-// 11월 1일 배포 전까지 허용 목록에 빠져 있던 새 서번트 17명. 그동안 보낸 생은 서번트 칸이 빈 채 저장됐다.
-// 같은 기기가 보낸 같은 생이고, 서번트 칸이 비어 있고, 전쟁을 치른 생이고, 그 기간에 저장된 기록만 고친다. 새 기록은 더하지 않는다.
+// The 17 new servants missing from the allow list until the November 1 deploy. Lives sent during that time were stored with an empty servant field.
+// Only fixes records that are the same life sent by the same device, have an empty servant field, went through the war, and were stored in that period. No new records are added.
 const FIXABLE = new Set(['baobhan', 'barghest', 'melusine', 'muramasa', 'ishtar', 'ereshkigal', 'lanling', 'habetrot', 'quetzalcoatl', 'kama', 'sheba', 'asclepius', 'constantine', 'huyan', 'lilith', 'yuyoku', 'nameless']);
 const FIX_BEFORE = Date.UTC(2026, 10, 2, 15, 0, 0);
 async function fixLives(request, env) {
@@ -208,8 +210,8 @@ async function fixLives(request, env) {
   return json({ ok: true, fixed: rs.reduce((a, r) => a + ((r.meta && r.meta.changes) || 0), 0) });
 }
 
-// ---- 다른 겨울에서 온 조 ----
-// A가 살아남은 조를 보내고(POST /api/ghost), B의 전쟁이 열릴 때 1~40년 앞선 전쟁의 조를 받아 간다(GET /api/ghost).
+// ---- Pairs from another winter ----
+// A sends a surviving pair (POST /api/ghost), and when B's war opens it receives pairs from a war 1~40 years earlier (GET /api/ghost).
 const NAME_OK = /^[0-9A-Za-z가-힣ぁ-んァ-ヶー一-龯 .·'-]{1,20}$/;
 const BAD = ['씨발', '시발', 'ㅅㅂ', '병신', 'ㅂㅅ', '좆', '존나', '개새', '새끼', '니미', '느금', '애미', '애비', '섹스', '보지', '자지', '창녀', '걸레', '장애인', '틀딱', '한남', '김치녀', '일베',
   'fuck', 'shit', 'bitch', 'cunt', 'dick', 'pussy', 'nigg', 'fag', 'rape', 'nazi', 'hitler', 'porn', 'sex',
@@ -217,7 +219,7 @@ const BAD = ['씨발', '시발', 'ㅅㅂ', '병신', 'ㅂㅅ', '좆', '존나', 
 const badName = n => { const t = n.toLowerCase().replace(/[\s.·'-]/g, ''); return BAD.some(w => t.includes(w)); };
 const GHOST_ENDS = new Set(['victor', 'shared', 'survived', 'withdrew']);
 const TACS = new Set(['proud', 'hunter', 'cunning', 'defensive', 'naive', 'reckless', 'desperate']);
-// 11-25: 보낸 마스터의 깨어난 마안 {id, gr 1~4, ctl 0~2}. null이면 마안 없음, 칸이 없으면(예전 기록) 싣지 않는다
+// 11-25: the sending master's awakened Mystic Eyes {id, gr 1~4, ctl 0~2}. null means no Mystic Eyes; if the field is absent (old record) it is not included
 const EYES = new Set(['charm', 'bind', 'flame', 'stone', 'future', 'past', 'jinx', 'compel', 'telek', 'blood']);
 const cleanEye = e => e && typeof e === 'object' && EYES.has(e.id) ? { id: e.id, gr: Number.isFinite(e.gr) ? Math.max(1, Math.min(4, Math.round(e.gr))) : 1, ctl: Number.isFinite(e.ctl) ? Math.max(0, Math.min(2, Math.round(e.ctl))) : 0 } : null;
 
@@ -240,7 +242,7 @@ function cleanGhost(b) {
     bond: int(b.bond, 0, 200) ?? 50,
     kills: int(b.kills, 0, 9) ?? 0,
     n: int(b.n, 1, 1e6),
-    seals: int(b.seals, 0, 9) ?? 0,   // 11-25: 사건으로 더 받은 령주까지 (예전 3획 상한)
+    seals: int(b.seals, 0, 9) ?? 0,   // 11-25: including Command Seals gained from events (formerly capped at 3 strokes)
     pw: int(b.pw, 40, 95) ?? 70,
     tac: TACS.has(b.tac) ? b.tac : 'defensive',
     know,
@@ -266,10 +268,10 @@ async function postGhost(request, env) {
   return json({ ok: true, id });
 }
 
-// 유령 후보: 조 id는 무작위 글자라 id 순서가 곧 섞인 순서다. 무작위 위치에서 시작해 id 순서로 GH_N개를 읽는다
-// (예전 ORDER BY random()은 조건에 맞는 조를 모두 읽고 섞었다). +year: 연도 색인 대신 id 색인을 타게 한다.
-// 11-25: 읽은 후보는 연도마다 1분 동안 메모리에 둔다. 같은 promise를 요청끼리 나눠 기다리지 않는다(11-17 수정 2와 같은 까닭) — 동시에 비면 각자 읽는다
-// 11-25 고침: 48개로 읽었더니 한 번에 평균 4천 행 · P99 2초를 읽어 오히려 D1을 막았다 → 예전과 같은 12개(한 번 비용은 예전과 같고, 1분 안에 같은 서버로 오면 다시 쓴다)
+// Ghost candidates: pair ids are random characters, so id order is effectively a shuffled order. Start at a random position and read GH_N in id order
+// (the old ORDER BY random() read and shuffled every matching pair). +year: makes it use the id index instead of the year index.
+// 11-25: candidates read are kept in memory for 1 minute per year. Requests do not share waiting on the same promise (same reason as 11-17 fix 2) — if empty at the same time, each reads on its own
+// 11-25 fix: reading 48 averaged 4 thousand rows · P99 2 s per call and actually blocked D1 → back to 12 as before (same cost per call as before, reused if the same server gets it within 1 minute)
 const GH_N = 12, GH_TTL = 60e3, GH_KEYS = 64, GH_POOL = new Map();
 async function ghostPool(env, year) {
   const now = Date.now(), c = GH_POOL.get(year);
@@ -279,9 +281,9 @@ async function ghostPool(env, year) {
     `SELECT id, dev, data FROM ghosts WHERE id ${op} ? AND hidden = 0 AND +year BETWEEN ? AND ? ORDER BY id LIMIT ${GH_N}`
   ).bind(pivot, year - 40, year - 1).all();
   let { results } = await pick('>=');
-  if (results.length < GH_N) {   // 끝에 닿으면 처음부터 이어서
-    // 11-23: 조가 드문 연도대에서는 처음부터 id 순으로 훑으면 표 대부분(수만 줄, 0.5~0.8초)을 읽어 D1을 막았다.
-    // pivot 뒤 구간(f)에서 찾은 수로 전체를 어림해, 드물면 연도 색인으로 그 연도대만 읽는다
+  if (results.length < GH_N) {   // When it reaches the end, continue from the start
+    // 11-23: in year ranges where pairs are rare, scanning from the start in id order read most of the table (tens of thousands of rows, 0.5~0.8 s) and blocked D1.
+    // Estimate the total from the count found in the segment after the pivot (f); if rare, read only that year range via the year index
     const f = 1 - parseInt(pivot.slice(1, 9), 16) / 2 ** 32, est = f > 0.02 ? results.length / f : 0;
     const rest = est < 3000
       ? await env.DB.prepare(`SELECT id, dev, data FROM ghosts INDEXED BY ghosts_year WHERE year BETWEEN ? AND ? AND id < ? AND hidden = 0 ORDER BY id LIMIT ${GH_N}`)
@@ -290,7 +292,7 @@ async function ghostPool(env, year) {
     results = results.concat(rest.results).slice(0, GH_N);
   }
   GH_POOL.delete(year); GH_POOL.set(year, { at: now, list: results });
-  while (GH_POOL.size > GH_KEYS) GH_POOL.delete(GH_POOL.keys().next().value);   // 오래 안 쓴 연도부터 비운다
+  while (GH_POOL.size > GH_KEYS) GH_POOL.delete(GH_POOL.keys().next().value);   // Evict the least recently used years first
   return results;
 }
 
@@ -300,8 +302,8 @@ async function getGhost(request, url, env) {
   const dev = str(url.searchParams.get('dev'), ID) || '-';
   if (!year) return json({ ok: false, error: 'bad_year' }, 400);
   await ensureSchema(env);
-  // 11-25: 연도마다 후보(GH_N = 12개)를 이 서버(isolate) 메모리에 1분 동안 두고, 그 안에서 자기 조를 빼고 4개를 고른다
-  //   (예전: 요청마다 DB에서 12개를 읽었다 — 하루 112만 번, D1 실행 시간의 32%)
+  // 11-25: keep candidates (GH_N = 12) per year in this server's (isolate's) memory for 1 minute and pick 4 from them, excluding one's own pairs
+  //   (formerly: each request read 12 from the DB — 1.12 million times a day, 32% of D1 execution time)
   const pool = await ghostPool(env, year);
   const cand = pool.filter(r => r.dev !== dev);
   for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
@@ -315,7 +317,7 @@ async function ghostShown(request, env) {
   const id = str(b && b.id, ID), dev = str(b && b.dev, ID);
   if (!id || !dev) return json({ ok: false, error: 'bad_fields' }, 400);
   await ensureSchema(env);
-  // 같은 기기에서 같은 조는 한 번만 센다
+  // The same pair is counted only once per device
   const r = await env.DB.prepare(`INSERT OR IGNORE INTO ghost_seen (id, dev, ts) SELECT id, ?, ? FROM ghosts WHERE id = ?`).bind(dev, Date.now(), id).run();
   if (r.meta && r.meta.changes > 0) await env.DB.prepare(`UPDATE ghosts SET shown = shown + 1 WHERE id = ?`).bind(id).run();
   return json({ ok: true });
@@ -331,8 +333,8 @@ async function withdrawGhost(request, env) {
   return json({ ok: true, removed: (r.meta && r.meta.changes) || 0 });
 }
 
-// 접속 주소를 서버만 아는 무작위 값과 섞어 되돌릴 수 없는 짧은 값으로 바꾼다(신고 중복 확인용)
-// (값만 기억한다 — 위 ensureSchema와 같은 까닭으로 promise를 요청끼리 나눠 기다리지 않는다)
+// Mix the client address with a random value only the server knows into a short irreversible value (for duplicate report checks)
+// (Only the value is remembered — for the same reason as ensureSchema above, requests do not share waiting on a promise)
 let saltV = null;
 const salt = async env => {
   if (saltV) return saltV;
@@ -356,7 +358,7 @@ async function reportGhost(request, env) {
   const who = await whoKey(env, request);
   const r = await env.DB.prepare(`INSERT OR IGNORE INTO ghost_flags (id, who, dev, ts) SELECT id, ?, ?, ? FROM ghosts WHERE id = ?`).bind(who, dev, Date.now(), id).run();
   if (r.meta && r.meta.changes > 0) {
-    // 서로 다른 접속 주소 3곳에서 신고가 오면 숨긴다
+    // Hide once reports come from 3 different client addresses
     await env.DB.prepare(`UPDATE ghosts SET reports = (SELECT COUNT(*) FROM ghost_flags WHERE ghost_flags.id = ghosts.id),
                             hidden = CASE WHEN (SELECT COUNT(*) FROM ghost_flags WHERE ghost_flags.id = ghosts.id) >= 3 THEN 1 ELSE hidden END
                           WHERE id = ?`).bind(id).run();
@@ -364,7 +366,7 @@ async function reportGhost(request, env) {
   return json({ ok: true });
 }
 
-// 그 조가 끼어든 전쟁의 결과. 실제로 그 조를 만난 기기(ghost_seen)만, 조마다 한 번 보낼 수 있다.
+// Result of the war that pair cut into. Only devices that actually met the pair (ghost_seen) can send it, once per pair.
 const RESULT_ENDS = new Set(['win', 'shared', 'alive', 'out']);
 async function ghostResult(request, env) {
   if (await slowDown(env, request, 'x')) return SLOW();
@@ -388,13 +390,13 @@ async function ghostResult(request, env) {
   return json({ ok: true });
 }
 
-// 보낸 기기가 자기 조들의 소식을 받아 간다. 기기 번호는 주소에 남지 않도록 본문으로 받는다.
+// The sending device fetches news of its pairs. The device number is taken in the body so it does not stay in the URL.
 async function ghostNews(request, env) {
   if (await slowDown(env, request, 'n')) return SLOW();
   const b = await readJson(request, 300);
   const dev = str(b && b.dev, ID);
   if (!dev) return json({ ok: false, error: 'bad_fields' }, 400);
-  // 연결된 기기들이 보낸 조의 소식도 함께(기기 번호 최대 8개)
+  // Also news of pairs sent by linked devices (up to 8 device numbers)
   const devs = [...new Set([dev, ...(Array.isArray(b.devs) ? b.devs : []).map(d => str(d, ID)).filter(Boolean)])].slice(0, 8);
   await ensureSchema(env);
   const { results } = await env.DB.prepare(
@@ -405,7 +407,7 @@ async function ghostNews(request, env) {
   return json({ ok: true, list });
 }
 
-// 보낸 기기(와 연결된 기기, 최대 8개)가 아직 거두지 않은 조. 지난 생 기록이 기기에서 밀려나도 이 목록으로 거둘 수 있다.
+// Pairs not yet withdrawn by the sending device (and linked devices, up to 8). Even if past-life records are pushed off the device, they can be withdrawn via this list.
 async function ghostMine(request, env) {
   if (await slowDown(env, request, 'm')) return SLOW();
   const b = await readJson(request, 300);
@@ -420,17 +422,17 @@ async function ghostMine(request, env) {
   return json({ ok: true, list, max: 30 });
 }
 
-// ---- 기기 연결 ----
+// ---- Device link ----
 const SYNC_KEY = /^[A-Za-z0-9_-]{32,64}$/, SYNC_DATA = /^[zj]:/, SYNC_MAX = 1_400_000, SYNC_DEVS = 5;
-const SYNC_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // 헷갈리는 0·O·1·I·L은 뺀다
+const SYNC_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // Leave out the confusing 0 · O · 1 · I · L
 const SYNC_TTL = 180 * 864e5, CODE_TTL = 10 * 60e3;
 const b64u = a => btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function gidOf(key) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))); return b64u(h); }
 function syncCode() { const out = []; while (out.length < 8) { const r = crypto.getRandomValues(new Uint8Array(16)); for (const x of r) if (x < 248 && out.length < 8) out.push(SYNC_ABC[x % 31]); } return out.join(''); }
 const syncData = z => (typeof z === 'string' && SYNC_DATA.test(z) && z.length <= SYNC_MAX ? z : null);
-// 11-25: 출입증(dk)을 함께 주면 그 기기 줄도 같은 쿼리로 읽는다(dj) — 예전에는 묶음 조회 · 기기 조회를 따로 2번 했다(하루 각 500만 번)
+// 11-25: if the pass (dk) is given too, that device's row is read in the same query (dj) — formerly the bundle lookup · device lookup were 2 separate queries (5 million each per day)
 async function syncLite(env, key, dk) { if (!str(key, SYNC_KEY)) return null; const gid = await gidOf(key);
-  if (!str(dk, SYNC_DK)) return await env.DB.prepare(`SELECT gid, ver, seen, devs FROM sync_groups WHERE gid = ?`).bind(gid).first(); // 기록 묶음(data) 없이
+  if (!str(dk, SYNC_DK)) return await env.DB.prepare(`SELECT gid, ver, seen, devs FROM sync_groups WHERE gid = ?`).bind(gid).first(); // Without the record bundle (data)
   const r = await env.DB.prepare(`SELECT g.gid, g.ver, g.seen, g.devs, d.did, d.pid, d.lbl, d.seen AS dseen FROM sync_groups g LEFT JOIN sync_devs d ON d.did = ? AND d.gid = g.gid WHERE g.gid = ?`).bind(await gidOf(dk), gid).first();
   if (!r) return null;
   return { gid: r.gid, ver: r.ver, seen: r.seen, devs: r.devs, dj: { dk, d: r.did ? { did: r.did, pid: r.pid, lbl: r.lbl, seen: r.dseen } : null } }; }
@@ -444,15 +446,15 @@ async function devAdd(env, gid, lbl, now) {
   return dk;
 }
 const devCount = async (env, gid) => ((await env.DB.prepare(`SELECT COUNT(*) AS n FROM sync_devs WHERE gid = ?`).bind(gid).first()) || {}).n || 0;
-// 기기 확인. 출입증(dk)을 내면 그 기기 줄이 있어야 한다(없으면 끊긴 기기).
-// 출입증이 없으면 업데이트 전에 연결된 기기: 확인되지 않은 자리(devs − 기기 줄 수)가 남아 있을 때만 받는다.
-//   reg(새 화면)면 그 자리를 출입증으로 바꿔 주고, reg가 없으면(옛 화면) 출입증 없이 그대로 받는다.
-//   자리가 없으면 새 화면에는 'kicked', 옛 화면에는 'gone'(옛 화면은 gone이면 연결을 지운다)
+// Device check. If a pass (dk) is given, that device row must exist (otherwise the device was disconnected).
+// No pass means a device linked before the update: accepted only while unconfirmed slots (devs − device row count) remain.
+//   With reg (new client) that slot is turned into a pass; without reg (old client) it is accepted as is without a pass.
+//   If there is no slot: 'kicked' for new clients, 'gone' for old clients (old clients delete the link on gone)
 async function syncAuth(env, b, g) {
   const now = Date.now();
   if (b.dk !== undefined) {
     if (!str(b.dk, SYNC_DK)) return { err: 'kicked' };
-    const d = g.dj && g.dj.dk === b.dk ? g.dj.d   // syncLite가 같은 쿼리로 읽어 둔 기기 줄
+    const d = g.dj && g.dj.dk === b.dk ? g.dj.d   // Device row syncLite already read in the same query
       : await env.DB.prepare(`SELECT did, pid, lbl, seen FROM sync_devs WHERE did = ? AND gid = ?`).bind(await gidOf(b.dk), g.gid).first();
     if (!d) return { err: 'kicked' };
     const lbl = devTxt(b.lbl, 40);
@@ -466,8 +468,8 @@ async function syncAuth(env, b, g) {
 const authFail = a => json({ ok: false, error: a.err }, a.err === 'kicked' ? 403 : 404);
 async function syncTouch(env, g) { const now = Date.now(); if (now - g.seen > 864e5) await env.DB.prepare(`UPDATE sync_groups SET seen = ? WHERE gid = ?`).bind(now, g.gid).run(); }
 
-// 11-25: 오래된 묶음 · 코드 · 끊긴 기기 줄 정리는 1시간에 한 번만 (예전: 새 연결마다 — 하루 5천 번, 한 번에 0.1 ~ 0.18초씩 D1을 잡아 다른 요청이 밀려 실패)
-// meta의 sync_clean 시각을 먼저 잡은 한 요청만 지운다. 이 서버(isolate)가 한 시간 안에 이미 확인했으면 DB도 보지 않는다
+// 11-25: cleanup of old bundles · codes · disconnected device rows only once an hour (formerly: on every new link — 5 thousand times a day, each holding D1 for 0.1 ~ 0.18 s so other requests backed up and failed)
+// Only the one request that first claims the sync_clean time in meta deletes. If this server (isolate) already checked within the hour, it does not even look at the DB
 const SYNC_CLEAN = 36e5; let syncCleanAt = 0;
 async function syncClean(env, now) {
   if (now - syncCleanAt < SYNC_CLEAN) return; syncCleanAt = now;
@@ -514,7 +516,7 @@ async function syncJoin(request, env) {
   const now = Date.now();
   const c = await env.DB.prepare(`SELECT gid, key, exp FROM sync_codes WHERE code = ?`).bind(code).first();
   if (!c || c.exp < now) return json({ ok: false, error: 'bad_code' }, 404);
-  await env.DB.prepare(`DELETE FROM sync_codes WHERE code = ?`).bind(code).run(); // 한 번만
+  await env.DB.prepare(`DELETE FROM sync_codes WHERE code = ?`).bind(code).run(); // Only once
   const g = await env.DB.prepare(`SELECT gid, ver, devs, data FROM sync_groups WHERE gid = ?`).bind(c.gid).first();
   if (!g) return json({ ok: false, error: 'gone' }, 404);
   if (g.devs >= SYNC_DEVS) return json({ ok: false, error: 'full' }, 409);
@@ -545,7 +547,7 @@ async function syncPush(request, env) {
   if (!g0) return json({ ok: false, error: 'gone' }, 404);
   const a = await syncAuth(env, b, g0); if (a.err) return authFail(a);
   const gid = g0.gid, now = Date.now(), dk = a.dk ? { dk: a.dk } : {};
-  // 마지막으로 받은 판(base)이 서버의 최신일 때만 덮는다. 그 사이 다른 기기가 올렸으면 최신을 돌려줘 기기에서 합치게 한다.
+  // Overwrite only when the last version received (base) is the server's latest. If another device uploaded meanwhile, return the latest so the device merges it
   const r = await env.DB.prepare(`UPDATE sync_groups SET ver = ver + 1, data = ?, size = ?, ts = ?, seen = ? WHERE gid = ? AND ver = ?`).bind(z, z.length, now, now, gid, b.base).run();
   if (r.meta && r.meta.changes > 0) return json({ ok: true, ver: b.base + 1, ...dk });
   const g = await env.DB.prepare(`SELECT ver, devs, data FROM sync_groups WHERE gid = ?`).bind(gid).first();
@@ -560,7 +562,7 @@ async function syncLeave(request, env) {
   const g = await syncLite(env, b.key);
   if (!g) return json({ ok: true });
   const gid = g.gid;
-  // 끊긴 기기(출입증 줄이 없음)나 자리가 없는 옛 기기가 나가도 남은 기기 수는 줄이지 않는다
+  // Even when a disconnected device (no pass row) or an old device without a slot leaves, the remaining device count is not reduced
   let mine = false;
   if (str(b.dk, SYNC_DK)) { const r = await env.DB.prepare(`DELETE FROM sync_devs WHERE did = ? AND gid = ?`).bind(await gidOf(b.dk), gid).run(); mine = !!(r.meta && r.meta.changes > 0); }
   else if (b.dk === undefined) mine = g.devs - await devCount(env, gid) > 0;
@@ -570,7 +572,7 @@ async function syncLeave(request, env) {
   return json({ ok: true });
 }
 
-// 연결된 기기 목록: 출입증이 있는 기기만 볼 수 있다. unk = 아직 출입증을 받지 않은(업데이트 전에 연결된) 기기 수
+// Linked device list: only devices with a pass can see it. unk = number of devices that have not received a pass yet (linked before the update)
 async function syncDevList(env, g, me) {
   const { results } = await env.DB.prepare(`SELECT pid, name, lbl, first, seen FROM sync_devs WHERE gid = ? ORDER BY first`).bind(g.gid).all();
   return { ok: true, me, list: results.map(r => ({ id: r.pid, name: r.name, lbl: r.lbl, first: r.first, seen: r.seen })), unk: Math.max(0, g.devs - results.length), devs: g.devs, max: SYNC_DEVS };
@@ -585,8 +587,8 @@ async function syncDevs(request, env) {
   const a = await syncAuth(env, b, g); if (a.err) return authFail(a);
   return json(await syncDevList(env, g, a.d.pid));
 }
-// 다른 기기 끊기: id = 끊을 기기, unk = 확인되지 않은 기기만 끊기.
-// 어느 쪽이든 확인되지 않은 자리는 함께 없앤다(끊긴 기기가 출입증을 버리고 옛 기기인 척 다시 들어오지 못하게)
+// Disconnect another device: id = device to disconnect, unk = disconnect only unconfirmed devices.
+// Either way unconfirmed slots are removed too (so a disconnected device cannot drop its pass and come back pretending to be an old device)
 async function syncKick(request, env) {
   if (await slowDown(env, request, 's')) return SLOW();
   const b = await readJson(request, 400);
@@ -601,11 +603,11 @@ async function syncKick(request, env) {
   const st = [];
   if (id) st.push(env.DB.prepare(`DELETE FROM sync_devs WHERE gid = ? AND pid = ?`).bind(g.gid, id));
   st.push(env.DB.prepare(`UPDATE sync_groups SET devs = (SELECT COUNT(*) FROM sync_devs WHERE gid = ?) WHERE gid = ?`).bind(g.gid, g.gid));
-  st.push(env.DB.prepare(`DELETE FROM sync_codes WHERE gid = ?`).bind(g.gid)); // 끊긴 기기가 미리 만들어 둔 연결 코드도 무른다
+  st.push(env.DB.prepare(`DELETE FROM sync_codes WHERE gid = ?`).bind(g.gid)); // Also revoke link codes the disconnected device made in advance
   await env.DB.batch(st);
   return json(await syncDevList(env, await syncLite(env, b.key), a.d.pid));
 }
-// 이 기기의 이름 바꾸기(빈 칸이면 기기 종류로 돌아간다)
+// Rename this device (empty reverts to the device kind)
 async function syncName(request, env) {
   if (await slowDown(env, request, 's')) return SLOW();
   const b = await readJson(request, 500);
@@ -618,7 +620,7 @@ async function syncName(request, env) {
   return json(await syncDevList(env, g, a.d.pid));
 }
 
-// 검은 성배 집계: 결말×보스를 쓰러뜨린 쪽×내 서번트의 끝×함께 싸운 조 수로 묶은 줄과, 클래스별 판수·내가 쓰러뜨린 수
+// Black Grail aggregates: rows grouped by ending × side that defeated the boss × my servant's end × number of pairs fighting alongside, plus per-class run counts · number I defeated
 const cxQ = (env, W, B) => [
   env.DB.prepare(`SELECT cx_end, by_who, fate, comp, mode, COUNT(*) AS n, SUM(tries) AS tr FROM cx_lives WHERE ${W} GROUP BY cx_end, by_who, fate, comp, mode`).bind(...B),
   env.DB.prepare(`SELECT cls, mode, COUNT(*) AS n, SUM(by_who = 'me') AS me, SUM(fate = 'alive') AS alive FROM cx_lives WHERE ${W} GROUP BY cls, mode`).bind(...B),
@@ -629,15 +631,15 @@ const cxOut = (rows, cls) => ({
   cls: cls.results.filter(r => r.cls).map(r => [r.cls, r.n, r.me || 0, r.alive || 0, r.mode || 'nat']),
 });
 
-// 신규 서번트(2026.10.30) — 통계 페이지의 '신규 서번트 이후' 기준점
+// New servants (2026.10.30) — reference point for 'since new servants' on the stats page
 const NEW_HEROES = ['baobhan','barghest','melusine','muramasa','ishtar','ereshkigal','lanling','habetrot','quetzalcoatl','kama','sheba','asclepius','constantine','huyan','lilith','yuyoku','nameless'];
 const tsArg = v => { const n = Number(v); return Number.isFinite(n) && n > 0 && n < 1e14 ? Math.floor(n) : null; };
-// 11-22: 전체 통계를 매번 lives(약 68만 줄) · dev_ach(약 1,170만 줄)에서 GROUP BY로 세면 한 번에 15~20초가 걸리고,
-// D1은 쿼리를 하나씩 처리하므로 그동안 다른 요청이 모두 밀려 'D1 DB is overloaded'(7429)로 실패했다(요청의 약 30%).
-// → 줄이 들어갈 때 트리거로 누적 수(c_*)를 더하고, 전체 통계는 누적 수만 읽는다.
-// 처음 채우기: ① 트리거를 만들면서 그 순간의 MAX(rowid)를 meta에 적고(한 batch = 한 트랜잭션이라 그 뒤 줄은 트리거가 센다)
-//              ② 그 rowid까지를 조각(CNT_STEP 줄)씩 나눠 더한다. 조각마다 진행 위치를 같은 batch로 적어, 끊겨도 이어서 센다.
-// 다 채우기 전에는 지난 스냅숏을 그대로 준다.
+// 11-22: counting global stats each time with GROUP BY over lives (about 680 thousand rows) · dev_ach (about 11.7 million rows) took 15~20 s per run,
+// and since D1 processes queries one at a time, every other request backed up meanwhile and failed with 'D1 DB is overloaded' (7429) (about 30% of requests).
+// → triggers add to running counts (c_*) when rows go in, and global stats read only the running counts.
+// First fill: ① while creating the triggers, write that moment's MAX(rowid) to meta (one batch = one transaction, so later rows are counted by the triggers)
+//              ② add up to that rowid in chunks (CNT_STEP rows). Each chunk writes its progress in the same batch, so counting resumes even if interrupted.
+// Until fully filled, return the previous snapshot as is.
 const CNT = {
   lives: {
     step: 100000,
@@ -652,7 +654,7 @@ const CNT = {
          INSERT INTO c_end (ending, n) VALUES (NEW.ending, 1) ON CONFLICT(ending) DO UPDATE SET n = n + 1;
          INSERT INTO c_cup (cup, n) SELECT NEW.cup, 1 WHERE NEW.cup IS NOT NULL ON CONFLICT(cup) DO UPDATE SET n = n + 1;
        END`,
-      // /api/life/fix: 서번트 칸이 비어 있던 생에 서번트를 채울 때 (아직 조각이 세지 않은 옛 줄이면 그 조각이 고친 값을 세므로 건너뛴다)
+      // /api/life/fix: when filling the servant into lives whose servant field was empty (skip old rows not yet counted by a chunk, since that chunk will count the fixed value)
       `CREATE TRIGGER IF NOT EXISTS c_lives_fix AFTER UPDATE OF hero ON lives
          WHEN OLD.hero IS NULL AND NEW.hero IS NOT NULL AND (NEW.rowid <= (SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'cnt_lives_at')
                                                          OR NEW.rowid > (SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'cnt_lives_max')) BEGIN
@@ -704,7 +706,7 @@ CNT.cx = {
 };
 const TBL = { lives: 'lives', ach: 'dev_ach', cx: 'cx_lives' };
 class NotReady extends Error {}
-// 누적 수가 준비됐으면 true. 아니면 budget(ms) 안에서 조각을 더 세고 false. 전체 통계를 다시 세는 차례를 잡은 요청(한 번에 하나)만 부른다
+// true if running counts are ready. Otherwise count more chunks within budget (ms) and return false. Only called by the request that claimed the turn to recount global stats (one at a time)
 async function cntReady(env, budget) {
   const t0 = Date.now(), M = {};
   const keys = Object.keys(CNT).flatMap(n => [`cnt_${n}`, `cnt_${n}_max`, `cnt_${n}_at`]);
@@ -722,7 +724,7 @@ async function cntReady(env, budget) {
       M[`cnt_${name}_max`] = r.v; M[`cnt_${name}_at`] = '0';
     }
     const max = +M[`cnt_${name}_max`]; let at = +M[`cnt_${name}_at`];
-    for (let first = true; at < max && (first || Date.now() - t0 < budget); first = false) {   // 적어도 한 조각은 센다
+    for (let first = true; at < max && (first || Date.now() - t0 < budget); first = false) {   // Count at least one chunk
       const hi = Math.min(max, at + C.step);
       await env.DB.batch([...C.chunk.map(q => env.DB.prepare(q).bind(at, hi)),
         env.DB.prepare(`INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)`).bind(`cnt_${name}_at`, String(hi))]);
@@ -734,20 +736,20 @@ async function cntReady(env, budget) {
   return ready;
 }
 
-// 통계 스냅숏: 합친 결과를 stats_snap에 한 줄로 두고, 10분이 지나면 한 요청만 다시 센다.
-// (예전에는 Cache API에 10분 캐시했는데, 데이터센터마다 따로라 거의 매번 전체를 다시 셌다)
-// 다시 세는 동안 다른 요청은 지난 결과를 받는다. 처음이라 지난 결과가 없을 때만 기다린다.
+// Stats snapshot: keep the combined result as one row in stats_snap; after 10 minutes only one request recounts.
+// (Formerly cached for 10 minutes in the Cache API, but it is per data center, so it recounted everything almost every time)
+// While recounting, other requests receive the previous result. Wait only on the first run when there is no previous result.
 const SNAP_TTL = 10 * 60000, SNAP_LOCK = 2 * 60000;
-// 11-23: 기간 통계(since/until)는 lives를 기간으로 GROUP BY해 한 번에 3~5초 D1을 잡으므로 1시간에 한 번만 다시 센다
+// 11-23: period stats (since/until) GROUP BY lives over the period and hold D1 for 3~5 s each time, so recount only once an hour
 const snapTtl = key => (key === 'all' ? SNAP_TTL : 60 * 60000);
-// 11-25: 받은 스냅숏을 이 서버(isolate) 메모리에 1분 동안 둔다 (예전: 통계 요청마다 stats_snap을 읽었다 — 하루 61만 번)
+// 11-25: keep the received snapshot in this server's (isolate's) memory for 1 minute (formerly: stats_snap was read on every stats request — 610 thousand times a day)
 const SNAP_MEM = 60e3, snapMem = new Map();
 async function snapStats(env, ctx, key, build) {
   const now = Date.now();
   const m = snapMem.get(key); if (m && now - m.at < SNAP_MEM) return m.body;
   const row = await env.DB.prepare(`SELECT at, body FROM stats_snap WHERE k = ?`).bind(key).first();
   if (row && row.body && now - row.at < snapTtl(key)) { snapMem.set(key, { at: now, body: row.body }); if (snapMem.size > 64) snapMem.delete(snapMem.keys().next().value); return row.body; }
-  // 다시 셀 차례를 잡는다: busy가 비었거나 너무 오래된 경우에만 한 요청이 잡는다
+  // Claim the recount turn: only one request claims it, only if busy is empty or too old
   const claim = await env.DB.prepare(
     `INSERT INTO stats_snap (k, at, busy, body) VALUES (?, 0, ?, '') ON CONFLICT(k) DO UPDATE SET busy = excluded.busy WHERE stats_snap.busy < ?`
   ).bind(key, now, now - SNAP_LOCK).run();
@@ -757,28 +759,28 @@ async function snapStats(env, ctx, key, build) {
       const body = JSON.stringify(await build({ old: !!(row && row.body) }));
       await env.DB.batch([
         env.DB.prepare(`UPDATE stats_snap SET at = ?, busy = 0, body = ? WHERE k = ?`).bind(Date.now(), body, key),
-        env.DB.prepare(`DELETE FROM stats_snap WHERE k != 'all' AND at < ? AND busy < ?`).bind(now - 86400000, now - SNAP_LOCK),   // 하루 넘게 안 쓴 기간 통계는 지운다
+        env.DB.prepare(`DELETE FROM stats_snap WHERE k != 'all' AND at < ? AND busy < ?`).bind(now - 86400000, now - SNAP_LOCK),   // Delete period stats unused for over a day
       ]);
       return body;
     } catch (e) {
-      // 11-22: 실패해도 차례(busy)는 바로 풀지 않는다 — 풀면 다음 요청이 곧바로 다시 세어 무거운 쿼리가 몰렸다. SNAP_LOCK(2분)이 지나면 다시 잡을 수 있다.
-      // 누적 수를 조각으로 채우는 중(NotReady)이면 다음 요청이 이어서 세도록 푼다
+      // 11-22: even on failure the turn (busy) is not released right away — releasing it made the next request recount immediately and heavy queries piled up. It can be claimed again after SNAP_LOCK (2 minutes).
+      // If running counts are being filled in chunks (NotReady), release so the next request continues counting
       if (e instanceof NotReady) await env.DB.prepare(`UPDATE stats_snap SET busy = 0 WHERE k = ?`).bind(key).run().catch(() => {});
       throw e;
     }
   };
-  if (row && row.body) {               // 지난 결과가 있으면 그것을 바로 주고, 차례를 잡았으면 뒤에서 다시 센다
+  if (row && row.body) {               // If there is a previous result, return it right away; if the turn was claimed, recount in the background
     if (mine) ctx.waitUntil(redo().catch(e => { if (!(e instanceof NotReady)) console.error('stats redo', e && e.message); }));
     return row.body;
   }
-  return mine ? redo() : JSON.stringify(await build());   // 처음: 지난 결과가 없으니 센다
+  return mine ? redo() : JSON.stringify(await build());   // First time: no previous result, so count
 }
 const statsRes = body => new Response(body, {
   status: 200,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=600', 'x-content-type-options': 'nosniff' },
 });
 
-// 기간을 정해 합친다. 시각은 분 단위로 맞추고, 같은 기간은 스냅숏 한 줄을 같이 쓴다.
+// Combine for a set period. Times are aligned to the minute, and the same period shares one snapshot row.
 async function getStatsRange(request, env, ctx, url) {
   const sRaw = url.searchParams.get('since'), uRaw = url.searchParams.get('until');
   await ensureSchema(env);
@@ -819,7 +821,7 @@ async function getStats(request, env, ctx) {
   if (url.searchParams.has('since') || url.searchParams.has('until')) return getStatsRange(request, env, ctx, url);
   await ensureSchema(env);
   const body = await snapStats(env, ctx, 'all', async ({ old }) => {
-    // 11-22: 누적 수에서 읽는다. 아직 채우는 중이면 지난 스냅숏을 두고(한 번에 3초까지만 센다), 지난 것이 없으면 끝까지 센다
+    // 11-22: read from running counts. If still filling, keep the previous snapshot (counting at most 3 s at a time); if there is none, count to the end
     if (!(await cntReady(env, old ? 3000 : Infinity))) throw new NotReady();
     const [tot, heroes, ends, cups, ach, cxr, cxc] = await env.DB.batch([
       env.DB.prepare(`SELECT (SELECT v FROM c_tot WHERE k = 'lives') AS lives, (SELECT COUNT(*) FROM devices) AS players,
@@ -830,7 +832,7 @@ async function getStats(request, env, ctx) {
       env.DB.prepare(`SELECT ending, n FROM c_end WHERE n > 0`),
       env.DB.prepare(`SELECT cup, n FROM c_cup WHERE n > 0`),
       env.DB.prepare(`SELECT ach, n FROM c_ach WHERE n > 0`),
-      // 11-23: 검은 성배 집계도 누적 수에서 (cx_lives 전체 GROUP BY가 한 번에 0.2~0.3초씩 D1을 잡았다)
+      // 11-23: Black Grail aggregates also from running counts (a full GROUP BY over cx_lives held D1 for 0.2~0.3 s each time)
       env.DB.prepare(`SELECT cx_end, by_who, fate, NULLIF(comp, -1) AS comp, NULLIF(mode, '') AS mode, n, tr FROM c_cxr WHERE n > 0`),
       env.DB.prepare(`SELECT NULLIF(cls, '') AS cls, NULLIF(mode, '') AS mode, n, me, alive FROM c_cxc WHERE n > 0`),
     ]);
@@ -882,6 +884,7 @@ export default {
         const f = { new: syncNew, code: syncMakeCode, join: syncJoin, pull: syncPull, push: syncPush, leave: syncLeave, devs: syncDevs, kick: syncKick, name: syncName }[url.pathname.slice(10)];
         if (f) return await f(request, env);
       }
+      if (url.pathname.startsWith('/api/coop/')) return await coopRoute(request, env, url, { slowDown, badName }); // co-op M2
       if (url.pathname.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
     } catch (e) {
       if (e instanceof TooBig) return json({ ok: false, error: 'too_big' }, 413);

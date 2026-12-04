@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>성배가 차는 밤 · 통계</title>
+<title>성배전쟁 · 통계</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&family=Song+Myung&display=swap" rel="stylesheet">
 <style>
@@ -57,8 +57,8 @@ td.bar{width:38%;min-width:120px}
 </head>
 <body>
 <div class="wrap">
-  <div class="eyebrow">Cupnight · Stats</div>
-  <h1>성배가 차는 밤 · 통계</h1>
+  <div class="eyebrow">Holy Grail War · Stats</div>
+  <h1>성배전쟁 · 통계</h1>
   <p class="sub">플레이어가 마친 생의 익명 기록을 모은 것입니다. 승률은 서번트와 함께 성배전쟁에 나간 생 가운데 성배를 쥔(함께 빈 소원 포함) 비율입니다.</p>
 
   <div class="chips" id="range">
@@ -107,7 +107,7 @@ const CLS={sword:'세이버',bow:'아처',lance:'랜서',rider:'라이더',caste
 const NEW=new Set(['baobhan','barghest','melusine','muramasa','ishtar','ereshkigal','lanling','habetrot','quetzalcoatl','kama','sheba','asclepius','constantine','huyan','lilith','yuyoku','nameless']);
 const END={victor:'성배를 쥠',shared:'함께 빈 소원',lost:'서번트를 잃음',survived:'살아남음',withdrew:'물러남',refused:'참전 거부',dead:'전쟁 중 사망',collapsed:'붕괴',none:'전쟁 없음'};
 const $=s=>document.querySelector(s), fmt=n=>n.toLocaleString('ko-KR'), pct=x=>(x*100).toFixed(1)+'%';
-const ci=(g,n)=>{ if(!n) return 0; const z=1.96, p=g/n, d=1+z*z/n; return z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; }; // 윌슨 구간의 반폭
+const ci=(g,n)=>{ if(!n) return 0; const z=1.96, p=g/n, d=1+z*z/n; return z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; }; // Half-width of the Wilson interval
 const dstr=t=>{ const d=new Date(t); return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); };
 let D=null, mean=0, hSort={k:'p',d:-1}, cSort={k:'p',d:-1};
 function q(r){ const H=3600e3; if(r==='all') return ''; if(r==='new') return '?since=new'; if(r==='7d') return '?since='+(Math.floor(Date.now()/H)*H-7*24*H); if(r==='1d') return '?since='+(Math.floor(Date.now()/H)*H-24*H);
@@ -118,7 +118,7 @@ async function load(r){ document.querySelectorAll('#range .chip').forEach(b=>b.s
   $('#err').style.display='none';
   try{ const res=await fetch('/api/stats'+q(r)); const j=await res.json(); if(!j.ok) throw new Error(j.error||res.status); D=j; render(r); }
   catch(e){ $('#err').textContent='통계를 불러오지 못했습니다 ('+e.message+'). 잠시 뒤 다시 시도해 주세요.'; $('#err').style.display='block'; } }
-function agg(){ // 전체(기간 없음) 응답에는 클래스 합계가 없으니 서번트 합계로 만든다
+function agg(){ // The overall (no period) response has no class totals, so build them from the servant totals
   const c={}; for(const [h,[n,g]] of Object.entries(D.heroes)){ const k=(HN[h]||[])[1]||'?'; c[k]=c[k]||[0,0]; c[k][0]+=n; c[k][1]+=g; } return D.cls&&Object.keys(D.cls).length?D.cls:c; }
 function render(r){ const H=Object.entries(D.heroes), war=H.reduce((a,[,v])=>a+v[0],0), win=H.reduce((a,[,v])=>a+v[1],0); mean=war?win/war:0;
   const from=D.range?D.range.since:D.since, to=D.range&&D.range.until?D.range.until:D.at;
@@ -155,7 +155,7 @@ function renderCls(){ const C=agg(), cnt={}; for(const h in HN){ const c=HN[h][1
   $('#clsNote').textContent=''; }
 function renderHero(){ const fc=$('#fCls').value, mn=+$('#fMin').value||0, fn=$('#fNew').checked;
   let rows=Object.entries(D.heroes).map(([h,[n,g]])=>({h,name:(HN[h]||[h])[0],c:(HN[h]||[])[1]||'',cn:CLS[(HN[h]||[])[1]]||'',n,g,p:n?g/n:0})).filter(r=>(!fc||r.c===fc)&&(!fn||NEW.has(r.h)));
-  rows=sortRows(rows,hSort); rows=rows.filter(r=>r.n>=mn).concat(rows.filter(r=>r.n<mn)); // 판수가 적은 줄은 아래로
+  rows=sortRows(rows,hSort); rows=rows.filter(r=>r.n>=mn).concat(rows.filter(r=>r.n<mn)); // Rows with few runs go to the bottom
   $('#heroT').innerHTML=th([['name','서번트','l'],['cn','클래스','l'],['n','참전'],['p','승률'],['bar','','bar']],hSort)+rows.map(r=>`<tr class="${r.n<mn?'low':''}"><td>${r.name}${NEW.has(r.h)?'<span class="new">NEW</span>':''}</td><td class="l">${r.cn}</td><td>${fmt(r.n)}</td><td>${pct(r.p)} <span class="ci">±${(ci(r.g,r.n)*100).toFixed(1)}</span></td><td class="bar">${bar(r.p)}</td></tr>`).join(''); }
 document.addEventListener('click',e=>{ const t=e.target.closest('th[data-sort]'); if(!t||t.dataset.sort==='bar') return; const S=t.closest('table').id==='clsT'?cSort:hSort, k=t.dataset.sort; if(S.k===k) S.d*=-1; else { S.k=k; S.d=(k==='name'||k==='cn')?1:-1; } t.closest('table').id==='clsT'?renderCls():renderHero(); });
 document.querySelectorAll('#range .chip').forEach(b=>b.onclick=()=>load(b.dataset.r));

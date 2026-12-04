@@ -1,0 +1,8 @@
+{
+  "name": "holygrailwargame-coop-dev",
+  "private": true,
+  "description": "Dev-only tooling for the co-op fork. Nothing here is shipped: Wrangler runs the local Cloudflare runtime (workerd) for co-op tests. Requires Node >= 22.12.",
+  "devDependencies": {
+    "wrangler": "4.170.0"
+  }
+}

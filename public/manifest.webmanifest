@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "성배가 차는 밤",
-  "short_name": "성배가 차는 밤",
+  "name": "Holy Grail War",
+  "short_name": "Holy Grail War",
   "description": "비공식 팬 제작 성배전쟁 시뮬레이션. 무작위로 태어나, 성배전쟁이 벌어지는 도시에서 한 사람의 일생을 살아 보는 게임.",
   "lang": "ko",
   "start_url": "./",

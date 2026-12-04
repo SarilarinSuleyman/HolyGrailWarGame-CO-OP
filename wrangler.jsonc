@@ -1,6 +1,6 @@
 {
-  // 성배가 차는 밤 — 클라우드플레어 Workers 설정
-  // public/ 폴더의 게임 파일을 그대로 내주고, /api/ 로 시작하는 요청만 src/worker.js 가 처리한다.
+  // Holy Grail War — Cloudflare Workers configuration
+  // Serves the game files in the public/ folder as is; only requests starting with /api/ are handled by src/worker.js.
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "holygrailwargame",
   "main": "src/worker.js",
@@ -10,10 +10,13 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
-  // 익명 통계를 담는 D1 데이터베이스 (처음 배포할 때 클라우드플레어가 자동으로 만든다)
-  // 11-22: database_id를 적어 둔다 — 없으면 배포 때마다 wrangler가 D1 API로 데이터베이스를 찾아보는데, D1이 바쁠 때 그 요청이 7429(overloaded)로 실패해 배포가 멈췄다
+  // D1 database holding anonymous statistics (Cloudflare creates it automatically on the first deploy)
+  // 11-22: database_id is written down — without it, wrangler looks up the database through the D1 API on every deploy, and when D1 was busy that request failed with 7429 (overloaded) and the deploy stalled
   "d1_databases": [{ "binding": "DB", "database_name": "cupnight-stats", "database_id": "0818faba-00dd-475b-94d4-d58d812e223a" }],
-  // 같은 곳에서 1분에 20번 넘게 기록을 보내면 막는다
+  // Block a source that sends records more than 20 times a minute
   "ratelimits": [{ "name": "RL", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // co-op M2: one room = one Durable Object (src/coop/room.js · src/coop/PROTOCOL.md). Used only by /api/coop/*
+  "durable_objects": { "bindings": [{ "name": "COOP_ROOM", "class_name": "CoopRoom" }] },
+  "migrations": [{ "tag": "coop-v1", "new_sqlite_classes": ["CoopRoom"] }]
 }
