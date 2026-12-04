@@ -237,5 +237,25 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
   ok(!noav.some(e => e.e === 'lore' && e.what === 'avalon'), 'no Avalon without the relic');
 }
 
+{ // C7 environment: terrain from the setup · a Caster in its workshop · forest cover · secrecy in the street · the Greater Grail's mana
+  ok(C.create({ seed: 1, sides: [side('a', false, 'emiya'), side('b', false, 'medea')] }).env.terrain === 'street', 'default terrain: a city street');
+  ok(C.create({ seed: 1, env: { terrain: 'nowhere' }, sides: [side('a', false, 'emiya'), side('b', false, 'medea')] }).env.terrain === 'street', 'unknown terrain falls back');
+  const wins = ws => { let w = 0; for (let s = 1; s <= 30; s++) { const x = run(C.create({ seed: s, env: ws ? { terrain: 'hideout', workshop: 'b' } : { terrain: 'hideout' }, sides: [side('a', false, 'diarmuid'), side('b', false, 'medea')] })); if (x.over && x.over.winner === 'b') w++; } return w; };
+  const inWs = wins(1), outWs = wins(0);
+  ok(inWs > outWs, 'a Caster wins more inside its own workshop (' + inWs + ' vs ' + outWs + ' of 30)');
+  const acc = terrain => { let h = 0, m = 0; for (let s = 1; s <= 15; s++) { const x = run(C.create({ seed: s, env: { terrain }, sides: [side('a', false, 'atalanta'), side('b', false, 'leonidas')] }), { ticks: 600 });
+    for (const e of x.log) if (e.unit === 'a:0' && e.tgt === 'b:0') { if (e.e === 'hit') h++; if (e.e === 'miss') m++; } } return h / Math.max(1, h + m); };
+  const fo = acc('forest'), pa = acc('park');
+  ok(fo < pa, 'ranged shots miss more in the forest (' + fo.toFixed(2) + ') than in the park (' + pa.toFixed(2) + ')');
+  const np = terrain => { const x = C.create({ seed: 2, env: { terrain }, sides: [side('a', true, 'arjuna'), side('b', false, 'medusa')] }); const u = x.units.find(q => q.uid === 'a:0'); u.sm = 100; u.npCd = 0;
+    C.push(x, { side: 'a', k: 'np', unit: 'a:0', tgt: 'b:0' }); run(x, { ticks: 120 }); return x; };
+  const street = np('street'), forest = np('forest');
+  ok(street.log.some(e => e.e === 'secrecy' && e.side === 'a') && C.summary(street).sides.a.breach >= 1, 'a wide Noble Phantasm in a city street breaks the secrecy');
+  ok(!forest.log.some(e => e.e === 'secrecy') && C.summary(forest).sides.a.breach === 0, 'no witnesses in the forest');
+  const g = C.create({ seed: 4, env: { terrain: 'grail' }, sides: [side('a', true, 'emiya'), side('b', true, 'medea')] }); const gu = g.units.find(q => q.uid === 'a:0'); gu.sm = 10;
+  for (const u of g.units) if (u.type === 'sv') u.order = { k: 'keep', tgt: null };
+  run(g, { ticks: 30 }); ok(gu.sm > 10, 'the Greater Grail\'s ground feeds the servants mana');
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);

@@ -16376,7 +16376,8 @@ function makeSim(){
       if(!O) continue; x.hp=O.hp;
       if(!O.alive||(v.fin&&!win.includes(p))){ x.alive=false; x.hp=0; if(v.foes.includes(p)){ killed++; log(`${nm(p)} scattered into light.`,'war'); } else log(`Your ally ${nm(p)} fell.`,'loss'); } }
     if(r.none){ log(win.includes(me)?(v.ps.length>2?'The others were in no shape to fight.':`${nm(v.foes[0])} was already in no shape to fight.`):'Without a servant you could not face them. You slipped away into the dark.','war'); next(); return; }
-    if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); if(M.malive) S.st.health=Math.max(1,Math.min(S.st.health,M.mhp)); if(M.trust!=null) w.trust=clamp(M.trust); }   // C3: wounds and spent seals stay · C5: trust won or lost in the battle
+    if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); if(M.malive) S.st.health=Math.max(1,Math.min(S.st.health,M.mhp)); if(M.trust!=null) w.trust=clamp(M.trust);
+      if(M.breach>0&&typeof kAdd==='function'){ w.breach=(w.breach|0)+M.breach; kAdd('S',Math.min(30,M.breach*12),'all','pub'); log('Your Noble Phantasm lit up the city. There were witnesses — the other masters now know more about your servant.','war'); } }   // C3 · C7: a broken secrecy exposes you: wounds and spent seals stay · C5: trust won or lost in the battle
     const myDead=!!(M&&(!M.alive||(v.fin&&!win.includes(me)))), by=v.foes.find(p=>win.includes(p))||v.foes[0], bx=cwH(by);
     if(killed&&!myDead) wrec('mine',`Won a battle against ${v.foes.map(nm).join(', ')}`);
     if(M&&!M.malive){ log(`${nm(by)} broke through to you. Your Command Seals went dark.`,'loss'); S.st.health=0; S.flags.war='dead'; die(`Fell in battle against ${nm(by)}`); return; }   // C3: the master fell

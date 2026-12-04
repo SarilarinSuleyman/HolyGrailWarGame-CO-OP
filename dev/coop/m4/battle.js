@@ -81,6 +81,7 @@ test('01 both cards in → bt_start to everyone: sides by player id, heroes from
   assert.equal(sideOf(x.ps[0].playerId).servants[0].hero, 'artoria');
   assert.equal(sideOf(x.host.playerId).servants[0].hpPct, 40); assert.equal(sideOf(x.host.playerId).master.seals, 1);
   assert.equal(b.setup.noEscape, false);
+  assert.ok(['street', 'park', 'forest', 'river'].includes(b.setup.env.terrain), 'C7: a chance meeting happens somewhere in the city');
   assert.ok(b.t0 > b.now && b.ms > 0, 'a short countdown before the fight');
 });
 
@@ -98,6 +99,7 @@ test("02 no battle for a 'down' card; 'auto' = the servant fights alone; the fin
   const auto = b.setup.sides[x.ps[0].playerId === b.a ? 0 : 1];
   assert.equal(auto.human, false, 'an absent master: the servant fights alone');
   assert.equal(b.setup.noEscape, true, 'final night: no retreat');
+  assert.equal(b.setup.env.terrain, 'grail', 'C7: the final night on the ground of the Greater Grail');
 });
 
 test("02b C3: the master's life on the card → the battle (magecraft levels · martial arts · health · circuits); bad values clamped", async () => {
@@ -122,6 +124,7 @@ test('02c C4: a raid with an ally — three masters, two teams; the battle waits
   const b = h.c.of('bt_start').pop();
   assert.ok(b && b.ps.join() === ps.join() && b.setup.sides.length === 3);
   const sideOf = pid => b.setup.sides.find(sd => sd.id === 'abc'[ps.indexOf(pid)]);
+  assert.equal(b.setup.env.terrain, 'hideout', 'C7: a raid happens at the hideout of the raided master');
   assert.equal(sideOf(h.playerId).team, '1'); assert.equal(sideOf(p2.playerId).team, '1'); assert.equal(sideOf(p1.playerId).team, '2');
   await x.w.advance(4000);
   await cmd(p2, '1.1', { k: 'order', unit: 'x', order: 'attack' });

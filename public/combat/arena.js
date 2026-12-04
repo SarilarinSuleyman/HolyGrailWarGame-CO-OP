@@ -98,6 +98,8 @@
     $('lane').classList.toggle('day', S.day);
     $('lane').querySelectorAll('.tok,.fx,.banner').forEach(x => x.remove());
     if (!foeSides().some(f => f.id === FOE)) { const f = foeSides()[0]; if (f) setFoe(f.id); }   // never target an ally
+    if (st && st.env) { const T = C.TERRAIN[st.env.terrain] || {}, ws = st.env.workshop && st.sides.find(s => s.id === st.env.workshop);   // C7: where the battle happens
+      line(`<span class="dim">Battlefield: ${esc(T.n || st.env.terrain)} · ${st.day ? 'day' : 'night'}${T.civ ? ' · civilians nearby — a wide Noble Phantasm here breaks the secrecy of magecraft' : ''}${ws ? ` · ${ws.id === ME ? 'your' : esc(ws.name) + "'s"} workshop` : ''}</span>`, '', 0); }
     for (const u of st.units) { const foe = u.team !== myTeam(); const d = document.createElement('div'); d.className = 'tok ' + u.type + (foe ? ' foe' : '') + (u.side !== ME && !foe ? ' ally' : ''); d.id = 'tok-' + u.uid.replace(':', '_');
       d.innerHTML = u.type === 'sv' ? portrait(u.hero, foe ? 'foe' : '') : `<b></b><small>${esc(msName(u.side))}</small>`; $('lane').appendChild(d); }
     $('lane').classList.toggle('mine-right', ME === 'b');

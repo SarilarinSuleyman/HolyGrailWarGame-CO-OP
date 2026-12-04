@@ -467,7 +467,8 @@ const G = {};
   function params(h) { const s = h.s.map(x => (x === '?' ? 'B' : x)); return { str: RV(s[0]), agi: RV(s[1]), end: RV(s[2]), mana: RV(s[3]), luck: RV(s[4]) }; }
   function create(setup) {
     const st = { v: 1, n: 0, t: 0, tick: 0, rs: (setup.seed | 0) || 1, day: !!setup.day, windowSec: setup.windowSec || WINDOW, limit: setup.timeLimit || 240, noEscape: !!setup.noEscape,
-      sides: [], units: [], inbox: [], win: null, over: null, ev: [], log: [], seq: 0, field: [] };
+      sides: [], units: [], inbox: [], win: null, over: null, ev: [], log: [], seq: 0, field: [],
+      env: { terrain: TERRAIN[(setup.env || {}).terrain] ? setup.env.terrain : 'street', workshop: (setup.env || {}).workshop || null } };
     // C4 group battles: sides of the same team are allies (default: every side its own team). Teams are spread along the field;
     // allied sides stand a little apart within their team's spot
     const teams = [...new Set(setup.sides.map(sd => (sd.team == null ? sd.id : String(sd.team))))], n = teams.length, inTeam = {};
@@ -529,7 +530,9 @@ const G = {};
     if (has(u, 'divinity')) atk += 0.05;
     let def = bsum(u, 'def') + bsum(u, 'all') * 0.6 - bsum(u, 'weaken');
     if (u.stance === 'defend') def += 0.45;
-    return { atk: atk * low, def: clamp(def, -0.6, 0.85), eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: 0.05 + P.luck * 0.02 + bsum(u, 'crit'), spd: 1 + bsum(u, 'spd'), acc: bsum(u, 'acc') - bsum(u, 'blind'), low };
+    if (inWorkshop(st, u)) { def += 0.15; atk += 0.1; }   // C7: Territory Creation — a Caster in its own workshop
+    let spdE = 0; if (st.env.workshop && u.type === 'sv' && sideOf(st, u.side).team !== sideOf(st, st.env.workshop).team && st.units.some(x => inWorkshop(st, x) && live(x))) spdE = -0.12;   // ... and its bounded field drags at intruders
+    return { atk: atk * low, def: clamp(def, -0.6, 0.85), eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: 0.05 + P.luck * 0.02 + bsum(u, 'crit'), spd: 1 + bsum(u, 'spd') + spdE, acc: bsum(u, 'acc') - bsum(u, 'blind'), low };
   }
 
   // ---- Commands: queued with the delay of the master's distance (seals, spells and the master's own settings act at once)
@@ -750,6 +753,7 @@ const G = {};
     const pw = (1 + bsum(u, 'npUp') + (a.seal ? 0.3 : 0)) * (has(u, 'sunBlessing') && st.day && f.includes('sun') ? 1.5 : 1) * e.atk;
     const tgt = a.tgt && U(st, a.tgt);
     emit(st, { e: 'np', unit: u.uid, n: np.name, type: np.t, kind: np.k, tgt: tgt && tgt.uid });
+    if (terr(st).civ && ['army', 'fort', 'world'].includes(np.k) && !['heal', 'buff', 'guard'].includes(np.t)) { const sd = sideOf(st, u.side); sd.breach = (sd.breach || 0) + (st.day ? 2 : 1); emit(st, { e: 'secrecy', side: sd.id, unit: u.uid, v: st.day ? 2 : 1 }); }   // C7
     if (f.includes('armorOff') && u.kavacha) { u.kavacha = 0; emit(st, { e: 'note', unit: u.uid, what: 'kavacha' }); }
     const hitList = npTargets(st, u, tgt);
     // C6: a rival charging its own Noble Phantasm at u — the two collide and each loses half its force
@@ -820,7 +824,7 @@ const G = {};
     if (o.sure) return 1;
     const ea = eff(st, a), ed = eff(st, d);
     let p = 0.84 + (a.P.agi - d.P.agi) * 0.04 + (a.P.luck - d.P.luck) * 0.015 + ea.acc - ed.eva * 0.8;
-    if (o.ranged) p -= bsum(d, 'evaR');
+    if (o.ranged) p -= bsum(d, 'evaR') - (terr(st).acc || 0);   // C7: forest cover / open park
     if (d.type === 'ms') { const m = d; p = 0.62 * RANGE[m.range].hitMe + ea.acc; }
     return clamp(p, 0.12, 0.97);
   }
@@ -896,7 +900,15 @@ const G = {};
     return sv.sort((a, b) => dist(a, u) - dist(b, u))[0];
   }
   function moveTo(st, u, x, spd) { const dx = x - u.x; if (Math.abs(dx) < 0.3) return; u.x = clamp(u.x + Math.sign(dx) * Math.min(Math.abs(dx), spd * TICK), 0, 100); }
-  function speedOf(u) { return (6 + u.P.agi * 2.2) * (has(u, 'riding') ? 1.2 : 1) * (CLS[u.cls] && CLS[u.cls].fast ? 1.1 : 1); }
+  function speedOf(u, st) { return (6 + u.P.agi * 2.2) * (has(u, 'riding') ? 1.2 + ((st && terr(st).ride) || 0) : 1) * (CLS[u.cls] && CLS[u.cls].fast ? 1.1 : 1); }
+  // ---- C7: where the battle happens. street: civilians nearby (a wide Noble Phantasm breaks the secrecy of magecraft) · park: open
+  // ground, ranged shots carry · forest: cover, ranged shots miss more · river: open banks, riders run
+  // freely · hideout: a master's base; a Caster defending its own base fights inside its workshop · grail: the final night's ground,
+  // thick with mana. Night is the default; daylight (setup.day) strengthens sun-blessed servants and hurts secrecy more.
+  const TERRAIN = { street: { n: 'City street', civ: 1 }, park: { n: 'Park', acc: 0.04 }, forest: { n: 'Forest', acc: -0.08 }, river: { n: 'Riverbank', ride: 0.15 },
+    hideout: { n: 'Hideout' }, grail: { n: 'The Greater Grail', mana: 1 } };
+  const terr = st => TERRAIN[st.env.terrain] || {};
+  const inWorkshop = (st, u) => !!st.env.workshop && u.side === st.env.workshop && u.cls === 'caster';
   // ---- C6: lore matchups. Rivals hit each other harder and their Noble Phantasms clash; a few legends answer each other
   const RIVALS = [['karna', 'arjuna'], ['achilles', 'hector'], ['artoria', 'mordred'], ['emiya', 'gilgamesh'], ['emiya_alter', 'gilgamesh'], ['cuchulainn', 'emiya'],
     ['lancelot', 'artoria'], ['scathach', 'cuchulainn'], ['siegfried', 'mordred'], ['gilles', 'jeanne'], ['jalter', 'jeanne'], ['kojiro', 'artoria'], ['ushiwaka', 'tamamo']];
@@ -935,7 +947,7 @@ const G = {};
   function think(st, u) {
     if (!live(u) || stunned(st, u)) return;
     if (u.act) { u.act.t -= TICK; if (u.act.t <= 0) { if (u.act.k === 'np') releaseNP(st, u); else if (u.act.k === 'atk') { const t = U(st, u.act.tgt); u.act = null; if (t && live(t) && dist(u, t) <= u.reach + 4) attackHit(st, u, t, {}); } } return; }
-    const side = sideOf(st, u.side), o = u.order, spd = speedOf(u);
+    const side = sideOf(st, u.side), o = u.order, spd = speedOf(u, st);
     if (o.k === 'retreat') {
       const edge = side.home < 50 ? 0 : 100; moveTo(st, u, edge, spd * 1.1);
       const near = foeServants(st, u).filter(x => dist(x, u) < 10).length;
@@ -994,6 +1006,7 @@ const G = {};
     deliver(st);
     for (const side of st.sides) {
       const m = masterOf(st, side.id), svs = servantsOf(st, side.id).filter(live);
+      for (const x of svs) if (live(x) && (inWorkshop(st, x) || terr(st).mana)) x.sm = clamp(x.sm + (inWorkshop(st, x) ? 1.5 : 0.8) * TICK, 0, 100);   // C7
       if (m.alive) { m.mp = clamp(m.mp + m.mpReg * TICK, 0, m.mpMax); m.x = svs.length ? clamp(svs[0].x - side.dir * RANGE[m.range].off, 0, 100) : m.x; }
       const rate = { low: 1, normal: 2.5, high: 5 }[side.transfer] * (m.alive && m.hp < m.hpMax * 0.5 ? 0.6 : 1);
       for (const u of svs) {
@@ -1064,7 +1077,7 @@ const G = {};
     const out = { winner: st.over ? st.over.winner : null, team: st.over ? st.over.team : null, t: st.t, timeout: !!(st.over && st.over.timeout), sides: {} };
     for (const sd of st.sides) {
       const m = masterOf(st, sd.id), u = servantsOf(st, sd.id)[0];
-      out.sides[sd.id] = { team: sd.team, trust: u ? Math.round(u.trust) : 0, hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0, alive: !!(u && u.alive), gone: !!(u && u.gone),
+      out.sides[sd.id] = { team: sd.team, breach: sd.breach || 0, trust: u ? Math.round(u.trust) : 0, hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0, alive: !!(u && u.alive), gone: !!(u && u.gone),
         mhp: m ? Math.max(0, Math.round(m.hp / m.hpMax * 100)) : 0, malive: !!(m && m.alive), seals: m ? m.seals : 0 };
     }
     return out;
@@ -1074,7 +1087,7 @@ const G = {};
     while (st.n < n && !st.over) { for (const c of cmds) if (c[0] === st.n) push(st, c[1]); step(st); }
     return st;
   }
-  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, create, push, step, view, npCost, eff, summary, advance, Lines, HER, KIT };
+  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, TERRAIN, create, push, step, view, npCost, eff, summary, advance, Lines, HER, KIT };
 });
 
 }).call(G);

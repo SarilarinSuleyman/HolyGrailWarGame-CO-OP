@@ -602,7 +602,12 @@ export class CoopRoom {
     const card = Object.values(S).find(v => TYPE_OK.o(v) && TYPE_OK.o(v.team)) || {}, team = p => (card.team && typeof card.team[p] === 'string' ? card.team[p].slice(0, 8) : undefined);
     const seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0 || 1;
     const sides = live.map(p => ({ id: BT_IDS[pids.indexOf(p)], ...(team(p) ? { team: team(p) } : {}), ...this.btSide(S[p], hs[pids.indexOf(p)]) }));
-    const setup = { seed, noEscape: key.startsWith('F'), sides };
+    // C7: where it happens — the final night on the Greater Grail's ground · a raid at the raided master's hideout (a Caster defending it
+    // fights inside its workshop) · a chance meeting somewhere in the city at night
+    const def = card.team ? live.find(p => team(p) === '2') : null, dh = def && CombatCore.HER.HEROES[hs[pids.indexOf(def)].hero];
+    const env = key.startsWith('F') ? { terrain: 'grail' } : def ? { terrain: 'hideout', ...(dh && dh.cls === 'caster' ? { workshop: BT_IDS[pids.indexOf(def)] } : {}) }
+      : { terrain: ['street', 'park', 'forest', 'river'][(seed >>> 0) % 4] };
+    const setup = { seed, noEscape: key.startsWith('F'), env, sides };
     const ms = this.btMs(), b = { day, key, ps: pids, a: pids[0], b: pids[1], setup, t0: this.now() + BT_WAIT * ms / BT_MS, ms, cmds: [], end: null };
     d.bts[key] = b;
     await this.state.storage.put('war:bt:' + key, b);

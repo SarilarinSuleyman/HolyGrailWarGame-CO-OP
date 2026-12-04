@@ -263,5 +263,20 @@ battle's trust. Quick mode runs 6 pvp rooms (smarter servants end more raids, so
 Tests: `core_test.js` +6 (rivals meet · UBW blunts the Gate · NP clash · Rho Aias · Avalon with / without the relic) · `m4/battle.js` 02b
 (the relic flag).
 
+## C7 — environment (`coop/c7-environment`)
+- **Terrain** (`setup.env.terrain`, chosen by the server): a chance meeting happens in a `street`, `park`, `forest` or by the `river`
+  (from the battle seed); a raid at the raided master's `hideout`; the final night on the Greater Grail's ground (`grail`).
+  - park: ranged shots +4% to hit · forest: −8% · river: riders run 15% faster · grail: every servant regains mana.
+- **Caster workshop**: a Caster defending its own hideout fights inside its workshop (`env.workshop` = its side) — +15% defence, +10%
+  attack, fast mana regeneration, and the intruders slow down while it stands.
+- **Day and night**: battles between players happen at night; `setup.day` (sun-blessed servants stronger, secrecy breaks twice as hard)
+  is ready for daytime fights.
+- **Secrecy of magecraft**: a wide Noble Phantasm (army / fort / world class) released in a city street has witnesses. The battle
+  result carries `breach` per side; the engine raises what the other masters know about that servant (`kAdd('S', …)`) and logs it.
+- The battle window names the battlefield (terrain, time, civilians, whose workshop).
+
+Tests: `core_test.js` +7 (default and unknown terrain · workshop · forest vs park · secrecy in the street, none in the forest · grail
+mana) · `m4/battle.js` (meeting terrain, raid hideout, final grail).
+
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).
