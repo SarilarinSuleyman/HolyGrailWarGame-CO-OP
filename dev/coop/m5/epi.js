@@ -2,7 +2,7 @@
 //   node dev/coop/m5/epi.js [public/index.html] [rooms] [players]
 // Checks: nobody gets stuck (every engine dies in the end) · no engine lives past a year the room has not opened ·
 // players dead in the war never join the clock, players who die leave it · a mana-kept servant never gets a wedding or a child ·
-// the upkeep fade happens (one player per room is kept at zero mana) · both sides of a meeting get the same result ·
+// only a master who lost the Grail is offered the mana contract · the upkeep fade happens (one player per room is kept at zero mana) · both sides of a meeting get the same result ·
 // a snapshot taken at a year gate loads back to the same state.
 const path = require('path');
 const { load, recorder, core } = require('../simload');
@@ -136,6 +136,7 @@ function runRoom(ri) {
     if (!v.done && lived > R.epi.year) { fail(ri, `${e.pid} lived ${lived} epilogue years but the room opened only ${R.epi.year}`); break; }
     // Mana contract: no wedding, no child, and only the reviewed bond events (no papers, no name, no living-together scenes)
     if (S.flags.manaKeep) { stat.kept += !e.kept; e.kept = 1;
+      if (S.flags.war === 'victor' || S.flags.war === 'shared') { fail(ri, `${e.pid} won the Grail but was offered the mana contract`); break; }
       if (S.flags.relWed && !e.wedBefore || (S.flags.relKid != null && !e.kidBefore)) { fail(ri, `${e.pid}: a mana-kept servant got a wedding or a child`); break; }
       const used = (S.epi.relUsed || []).slice(e.relN | 0).filter(id => !MK_OK.includes(id));
       if (used.length) { fail(ri, `${e.pid}: a mana-kept servant got bond events outside the allow-list: ${used}`); break; } }

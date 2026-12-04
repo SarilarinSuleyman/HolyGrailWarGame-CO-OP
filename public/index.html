@@ -16446,7 +16446,7 @@ function makeSim(){
   // Start of the epilogue after a co-op war: hold until the room opens it, telling the room who I am
   function cxStart(){ const c=S.epi.cx={hold:1,y:0,age0:S.age,open:0,left:0};
     const h=S.hero?H_BY[S.hero]:null;
-    c.canKeep=!!(h&&S.war&&S.war.heroAlive&&!S.flags.stay&&!S.flags.bxDream&&!S.flags.kgB&&!S.dead)?1:0;
+    c.canKeep=!!(h&&S.war&&S.war.heroAlive&&!GRAIL()&&!S.flags.stay&&!S.flags.bxDream&&!S.flags.kgB&&!S.dead)?1:0;   // a Grail winner's servant goes as in single-player (or stays incarnated)
     cxSend('epi_ready',0,{name:S.name,age:S.age,year:S.year,hero:S.hero||'',keep:S.flags.stay?'stay':'none',alive:!S.dead});
     log('The war is over for you. Spring waits until every surviving master has come out of that winter.','sys'); H.save(); }
   // The mana contract question (only for a master who lost the Grail with a living servant)
