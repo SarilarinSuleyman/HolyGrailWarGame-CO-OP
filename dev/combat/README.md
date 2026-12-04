@@ -141,8 +141,7 @@ node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server'
 - **Cards are rock-paper-scissors:** Quick beats Arts, Arts beats Buster, Buster beats Quick. All three are equally strong; the
   winner of a clash strikes ×1.3 and first, the loser ×0.7. The AI counters the card you played last turn about half the time.
 - **Every attack fills the Noble Phantasm gauge:** a hit +15, taking a hit +6 (+8 when guarding), a dodge +4.
-- **Damage is halved** (`DMG = 0.5`) for cards and Noble Phantasms, so one battle rarely kills a full-health servant; more battles
-  reach the turn limit.
+- **Damage:** full (`DMG = 1`). A half-damage trial (`DMG = 0.5`) made too many battles run to the turn limit, so it was undone.
 - **Masters cannot simply be attacked.** Only an Assassin's "Strike the master" or a master's mage-killer art (Black Keys of the
   Church executor, the gunfight of the magus killer, the exorcist's body arts) reaches them. The chance is 50% at equal agility,
   moved by luck, 20–80%, shown on the button; a servant with a sensing skill or more agility notices more often and covers — it

@@ -36,8 +36,8 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
       if (st.units.some(u => !Number.isFinite(u.hp) || !Number.isFinite(u.gauge == null ? 0 : u.gauge))) bad.push(a + '/' + b + ' NaN'); } catch (e) { bad.push(a + '/' + b + ' ' + e.message); } } });
   ok(!bad.length, 'every servant fights a whole battle cleanly' + (bad.length ? ': ' + bad.slice(0, 5).join(' · ') : ''));
   ok(turns / cnt >= 6 && turns / cnt <= 12, 'battles last 6–12 turns on average (' + (turns / cnt).toFixed(1) + ')');
-  // half damage: one battle from full health ends a servant at most about half the time (it was ~90 %); many end with both withdrawing
-  ok(to / cnt >= 0.3 && to / cnt <= 0.75, 'one battle rarely finishes a servant: ' + Math.round(to / cnt * 100) + '% reach the 12-turn limit');
+  // full damage (the half-damage trial made battles too long): most battles are decided before the turn limit
+  ok(to / cnt <= 0.2, 'most battles are decided: ' + Math.round(to / cnt * 100) + '% reach the 12-turn limit');
 }
 
 // 3) Rock-paper-scissors: Quick > Arts > Buster > Quick — the winner strikes first (whatever the speed) and harder; a draw goes by speed
@@ -71,7 +71,7 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   const dmg = card => { let v = 0; for (let s = 1; s <= 30; s++) { const x = duel(s, 'siegfried', 'gawain', { setup: { startDist: 'close' } }); turn(x, { cmd: card, tgt: 'b' }, { cmd: 'advance', tgt: 'a' }); v += evs(x, 'hit').filter(e => e.unit === 'a:0').reduce((a, e) => a + e.v, 0); } return v / 30; };
   const q = dmg('quick'), a = dmg('arts'), b = dmg('buster'), hi = Math.max(q, a, b), lo = Math.min(q, a, b);
   ok(hi / lo < 1.15, `the three cards are equally strong without a clash (${q.toFixed(0)} · ${a.toFixed(0)} · ${b.toFixed(0)})`);
-  ok(a >= 15 && a <= 45, `a card hit does about half the old damage (${a.toFixed(0)})`);
+  ok(a >= 35 && a <= 90, `a card hit does full damage (${a.toFixed(0)})`);
   let leaks = 0;
   for (let s = 1; s <= 40; s++) for (const c of ['quick', 'arts', 'buster']) { const x = duel(s, 'siegfried', 'gawain', { setup: { startDist: 'close' } }); turn(x, { cmd: c, tgt: 'b' }, { cmd: 'advance', tgt: 'a' }); if (evs(x, 'leak').some(e => e.unit === 'a:0')) leaks++; }
   ok(leaks >= 2 && leaks <= 30, `any card now and then shows the enemy who your servant is (${leaks}/120)`);

@@ -28,7 +28,7 @@
   const BEATS = { quick: 'arts', arts: 'buster', buster: 'quick' };
   const RPS = { win: 1.3, lose: 0.7, even: 1, none: 1 };
   const NP_GAIN = { hit: 15, hurt: 6, guarded: 8, dodge: 4 };   // a hit that lands · taking a hit · taking it on guard · dodging
-  const DMG = 0.5;                                                // all servant damage (cards and Noble Phantasms): a battle should rarely end a servant at once
+  const DMG = 1;                                                  // all servant damage (cards and Noble Phantasms); it was halved for a while, battles ran too long
   const MASTER_CAP = 10;                                          // what one blow can take from a master
   // Guard: what reaches a guarding servant
   const GUARD = { quick: 0.5, arts: 0.5, buster: 0.5, np: 0.6 };
