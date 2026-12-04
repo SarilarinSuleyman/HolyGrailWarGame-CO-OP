@@ -136,7 +136,7 @@ test('05 a second report of the same night (died after dawn) merges on top', asy
 
 test('06 the world: host only, relayed to the others, kept for war_sync', async () => {
   const { host, ps } = await warOn(2);
-  const world = { pairs: [{ i: 1, alive: false }], humans: [], notices: ['감독관의 통지: 탈락'] };
+  const world = { pairs: [{ i: 1, alive: false }], humans: [], notices: ['Notice from the overseer: a pair is out'] };
   await ps[0].c.say({ v: 1, t: 'war_world', day: 1, kind: 'n', world, id: 'x' });
   assert.equal(ps[0].c.last().code, 'forbidden');
   await host.c.say({ v: 1, t: 'war_world', day: 2, kind: 'n', world, id: 'x2' });

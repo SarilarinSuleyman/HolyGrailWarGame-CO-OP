@@ -409,9 +409,9 @@ test('R17 M4.1 + M4.2 shared war: the same 7 engines play one war on the room cl
   // M4.2: raid another master on some nights; duel moves are a mix
   let rs = 99; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
   const pick = sim => { const d = sim.S.pending, cs = d.choices || [], ok = cs.map((x, i) => x.off ? -1 : i).filter(i => i >= 0);
-    const raid = cs.findIndex(x => x.t === '다른 마스터를 습격한다' && !x.off); if (raid >= 0 && rnd() < 0.4) return raid;
-    if (d.title === '어느 마스터를 칠 것인가') return 0;
-    if (/· \d합$/.test(d.title || '')) return ok[Math.floor(rnd() * ok.length)];
+    const raid = cs.findIndex(x => x.t === 'Raid another master' && !x.off); if (raid >= 0 && rnd() < 0.4) return raid;
+    if (d.title === 'Which master will you strike?') return 0;
+    if (/· round \d$/.test(d.title || '')) return ok[Math.floor(rnd() * ok.length)];
     return sim.autoChoice(d); };
   const t0 = Date.now(), duels = new Set();
   while (P.some(inWar) || P.some(p => p.q.length)) {

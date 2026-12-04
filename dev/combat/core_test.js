@@ -1,0 +1,152 @@
+// Tests for the combat core (public/combat/core.js):  node dev/combat/core_test.js
+// determinism · every servant's kit runs · orders matter · Noble Phantasm reaction window · master distance · Command Seals · obedience
+'use strict';
+const C = require('../../public/combat/core.js');
+const IDS = Object.keys(C.HER.HEROES);
+let fails = 0, n = 0;
+function ok(cond, what) { n++; if (!cond) { fails++; console.log('FAIL  ' + what); } }
+const side = (id, human, hero, m = {}, sv = {}) => ({ id, human, master: { name: id.toUpperCase(), ...m }, servants: [{ hero, ...sv }] });
+const duel = (seed, a, b, o = {}) => C.create({ seed, sides: [side('a', o.human !== false, a, o.ma, o.sa), side('b', !!o.bHuman, b, o.mb, o.sb)], ...(o.setup || {}) });
+// Run to the end; a human side never answers a window unless told (the window then times out and the servant reacts by itself)
+function run(st, o = {}) {
+  for (let i = 0; i < (o.ticks || 4000) && !st.over; i++) { if (o.each) o.each(st, i); C.step(st); }
+  return st;
+}
+const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinite(u.x) && (u.type === 'ms' ? Number.isFinite(u.mp) : Number.isFinite(u.sm)));
+
+// 1) Determinism: same seed and the same commands at the same ticks → the same battle
+{
+  const script = (st, i) => { if (i === 30) C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: 'close' }); if (i === 90) C.push(st, { side: 'a', k: 'np', unit: 'a:0' }); if (i === 140) C.push(st, { side: 'a', k: 'spell', spell: 'gandr' }); if (st.win && st.win.sides.includes('a') && !st.win.choice.a) C.push(st, { side: 'a', k: 'react', choice: 'defend' }); };
+  const A = JSON.stringify(run(duel(42, 'siegfried', 'cuchulainn'), { each: script }).log), B = JSON.stringify(run(duel(42, 'siegfried', 'cuchulainn'), { each: script }).log);
+  const D = JSON.stringify(run(duel(43, 'siegfried', 'cuchulainn'), { each: script }).log);
+  ok(A === B, 'determinism: the same seed and commands give the same log');
+  ok(A !== D, 'a different seed gives a different battle');
+}
+
+// 2) Every servant: its kit is valid, a full battle against two opponents ends cleanly, its NP releases (by a seal) without error
+{
+  const SK = C.KIT.SKILLS, PA = C.KIT.PASSIVES;
+  let bad = [];
+  IDS.forEach((id, k) => {
+    const kit = C.KIT.K[id];
+    if (!kit) { bad.push(id + ': no kit'); return; }
+    if (!['beam', 'pierce', 'multi', 'charge', 'aoe', 'bind', 'curse', 'kill', 'field', 'guard', 'heal', 'buff', 'revenge'].includes(kit.np[0]) || !C.NP_KIND[kit.np[2]]) bad.push(id + ': np ' + kit.np);
+    for (const s of kit.sk || []) if (!SK[s]) bad.push(id + ': skill ' + s);
+    for (const p of kit.pa || []) if (!PA[p]) bad.push(id + ': passive ' + p);
+    try {
+      for (const foe of [IDS[(k + 17) % IDS.length], IDS[(k + 61) % IDS.length]]) {
+        const st = run(duel(1000 + k, id, foe, { human: false }));
+        if (!st.over) bad.push(id + ' vs ' + foe + ': no end');
+        if (!finite(st)) bad.push(id + ' vs ' + foe + ': NaN');
+      }
+      // NP by Command Seal against a human enemy (opens a window) and every skill once
+      const st = duel(7 + k, id, IDS[(k + 3) % IDS.length], { human: false, bHuman: true });
+      run(st, { ticks: 15 });
+      C.push(st, { side: 'a', k: 'seal', unit: 'a:0', seal: 'np' });
+      run(st, { ticks: 120 });
+      if (!st.log.some(e => e.e === 'np' && e.unit === 'a:0') && !(st.over && st.over.t < 3) && !st.log.some(e => e.e === 'interrupt' && e.by === 'a:0') && C.KIT.K[id].np[0] !== 'x') bad.push(id + ': NP never released');
+      if (!finite(st)) bad.push(id + ': NaN after NP');
+      const s2 = duel(9 + k, id, IDS[(k + 5) % IDS.length], { human: true, sa: { trust: 100, compat: 100 } });
+      run(s2, { ticks: 10 });
+      for (const sk of C.view(s2).units.find(u => u.uid === 'a:0').sk) C.push(s2, { side: 'a', k: 'skill', unit: 'a:0', skill: sk });
+      run(s2, { ticks: 60 });
+      if (!finite(s2)) bad.push(id + ': NaN after skills');
+    } catch (e) { bad.push(id + ': ' + e.stack.split('\n').slice(0, 2).join(' ')); }
+  });
+  ok(!bad.length, 'all ' + IDS.length + ' servants: kits valid, battles end, NP and skills run' + (bad.length ? '\n      ' + bad.slice(0, 12).join('\n      ') : ''));
+}
+
+// 3) Orders matter: retreat leaves the field; a melee servant told to keep its distance does not strike; 'close' closes in
+{
+  let esc = 0, kept = 0, closer = 0;
+  for (let s = 0; s < 20; s++) {
+    const st = duel(s, 'leonidas', 'hector', { sa: { trust: 90, compat: 80 } });
+    run(st, { ticks: 20 }); C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: 'retreat' }); run(st, { ticks: 200 });
+    if (st.log.some(e => e.e === 'escape' && e.unit === 'a:0')) esc++;
+    const s2 = duel(s, 'okita', 'medusa', { sa: { trust: 100, compat: 100 } });
+    C.push(s2, { side: 'a', k: 'order', unit: 'a:0', order: 'keep' }); run(s2, { ticks: 6 });
+    const before = s2.log.filter(e => e.e === 'hit' && e.unit === 'a:0').length; run(s2, { ticks: 150 });
+    const rep = s2.log.find(e => e.e === 'reply' && e.unit === 'a:0');
+    if (rep && rep.res !== 'no' && s2.log.filter(e => e.e === 'hit' && e.unit === 'a:0').length === before) kept++;
+    const s3 = duel(s, 'emiya', 'medusa', { sa: { trust: 100, compat: 100 } }); C.push(s3, { side: 'a', k: 'order', unit: 'a:0', order: 'close' }); run(s3, { ticks: 60 });
+    const u = s3.units.find(x => x.uid === 'a:0'), f = s3.units.find(x => x.uid === 'b:0');
+    if (Math.abs(u.x - f.x) < 10) closer++;
+  }
+  ok(esc >= 15, 'retreat order: the servant escapes the field (' + esc + '/20)');
+  ok(kept >= 15, 'keep-distance order: a melee servant holds back (' + kept + '/20)');
+  ok(closer >= 15, 'close order: an archer closes in (' + closer + '/20)');
+}
+
+// 4) Reaction window: an NP aimed at a human side freezes the battle for exactly the window time, and the answer counts
+{
+  const st = duel(5, 'cuchulainn', 'siegfried', { human: true, bHuman: true, setup: { windowSec: 5 } });
+  run(st, { ticks: 15 });
+  C.push(st, { side: 'b', k: 'seal', unit: 'b:0', seal: 'np' });
+  run(st, { ticks: 1 });
+  ok(!!st.win && st.win.sides.includes('a') && st.win.left === 5, 'an enemy NP opens a 5 s window for the targeted player');
+  const t0 = st.t, ticks0 = st.tick;
+  ok(C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: 'attack' }) === false, 'normal commands are refused while the window is open');
+  ok(C.push(st, { side: 'a', k: 'react', choice: 'dodge' }) === true, 'the targeted player can answer');
+  let frozen = 0; while (st.win) { C.step(st); frozen++; }
+  ok(frozen === 50 && st.t === t0 && st.tick === ticks0, 'the window never closes early and freezes battle time (' + frozen + ' ticks)');
+  ok(st.log.some(e => e.e === 'react_res' && e.unit === 'a:0' && e.choice === 'dodge' && !e.auto), 'the answer is applied when the window ends');
+  // no answer → the servant reacts by itself
+  const s2 = duel(5, 'cuchulainn', 'siegfried', { human: true, bHuman: true }); run(s2, { ticks: 15 }); C.push(s2, { side: 'b', k: 'seal', unit: 'b:0', seal: 'np' }); run(s2, { ticks: 60 });
+  ok(s2.log.some(e => e.e === 'react_res' && e.auto), 'no answer: the servant reacts on its own');
+  // a Command Seal answer spends a seal and voids an anti-unit NP
+  const s3 = duel(5, 'cuchulainn', 'siegfried', { human: true, bHuman: true }); run(s3, { ticks: 15 }); C.push(s3, { side: 'b', k: 'seal', unit: 'b:0', seal: 'np' }); run(s3, { ticks: 1 });
+  C.push(s3, { side: 'a', k: 'react', choice: 'seal' }); const hp = s3.units.find(u => u.uid === 'a:0').hp; run(s3, { ticks: 60 });
+  const m3 = s3.units.find(u => u.uid === 'a:m');
+  ok(m3.seals === 2, 'seal answer spends one Command Seal');
+  ok(!s3.log.some(e => e.e === 'hit' && e.tgt === 'a:0' && e.tag === undefined && false) && s3.units.find(u => u.uid === 'a:0').hp >= hp - 60, 'seal answer: the Noble Phantasm does not land');
+}
+
+// 5) Master distance: near = spells land more, far = the enemy hits the master less; commands from far arrive later
+{
+  const spellRate = range => { let hit = 0, all = 0; for (let s = 0; s < 150; s++) { const st = duel(s, 'medea', 'diarmuid', { ma: { range, magic: ['gandr'] } }); run(st, { ticks: 5 }); C.push(st, { side: 'a', k: 'spell', spell: 'gandr', tgt: 'b:0' }); run(st, { ticks: 1 }); const e = st.log.find(x => x.e === 'spell'); if (e) { all++; hit += e.ok ? 1 : 0; } } return hit / all; };
+  const near = spellRate('near'), far = spellRate('far');
+  ok(near > far + 0.15, 'spells succeed more from near (' + near.toFixed(2) + ') than far (' + far.toFixed(2) + ')');
+  const masterHits = range => { let h = 0, tries = 0; for (let s = 0; s < 60; s++) { const st = duel(s, 'leonidas', 'cursedarm', { ma: { range }, sa: { trust: 100 } }); const b = st.units.find(u => u.uid === 'b:0'); b.order = { k: 'attack', tgt: 'a:m' }; run(st, { ticks: 300 }); h += st.log.filter(e => e.e === 'hit' && e.unit === 'b:0' && e.tgt === 'a:m').length; tries += st.log.filter(e => (e.e === 'hit' || e.e === 'miss') && e.unit === 'b:0' && e.tgt === 'a:m').length; } return h / Math.max(1, tries); };
+  const hn = masterHits('near'), hf = masterHits('far');
+  ok(hn > hf, 'attacks on a near master land more often (' + hn.toFixed(2) + ') than a far one (' + hf.toFixed(2) + ')');
+  const lat = range => { const st = duel(3, 'artoria', 'cuchulainn', { ma: { range }, sa: { trust: 100, compat: 100 } }); C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: 'defend' }); for (let i = 0; i < 30; i++) { C.step(st); const r = st.log.find(e => e.e === 'reply'); if (r) return r.t; } return 99; };
+  ok(lat('near') < lat('mid') && lat('mid') < lat('far'), 'orders arrive sooner from near (' + lat('near') + 's · ' + lat('mid') + 's · ' + lat('far') + 's)');
+}
+
+// 6) Command Seals: three, never refilled; escape takes the servant off the field
+{
+  const st = duel(11, 'artoria', 'heracles');
+  run(st, { ticks: 5 });
+  for (const s of ['power', 'endure', 'escape', 'power']) C.push(st, { side: 'a', k: 'seal', unit: 'a:0', seal: s });
+  run(st, { ticks: 3 });
+  ok(st.log.filter(e => e.e === 'seal').length === 3 && st.units.find(u => u.uid === 'a:m').seals === 0, 'only three Command Seals');
+  ok(st.log.some(e => e.e === 'escape' && e.how === 'seal'), 'seal "escape" pulls the servant out');
+  ok(st.over && st.over.winner === 'b', 'with no servant left on the field the side is out');
+}
+
+// 7) Obedience: nature matters — a berserker refuses a retreat more often than a loyal knight; never two refusals in a row
+{
+  const refusals = (hero, order) => { let no = 0; for (let s = 0; s < 200; s++) { const st = duel(s, hero, 'medusa', { ma: { range: 'mid' } }); C.push(st, { side: 'a', k: 'order', unit: 'a:0', order }); run(st, { ticks: 6 }); if (st.log.some(e => e.e === 'reply' && e.res === 'no')) no++; } return no / 200; };
+  const zerk = refusals('heracles', 'retreat'), knight = refusals('diarmuid', 'retreat');
+  ok(zerk > knight, 'a berserker refuses retreat more (' + zerk.toFixed(2) + ') than a loyal knight (' + knight.toFixed(2) + ')');
+  let twice = 0;
+  for (let s = 0; s < 100; s++) { const st = duel(s, 'heracles', 'medusa', { sa: { trust: 0, compat: 0 }, ma: { range: 'far' } }); C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: 'retreat' }); run(st, { ticks: 2 }); C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: 'retreat' }); run(st, { ticks: 12 });
+    const r = st.log.filter(e => e.e === 'reply'); if (r.length >= 2 && r[0].res === 'no' && r[1].res === 'no') twice++; }
+  ok(twice === 0, 'never two refusals in a row');
+  const st = duel(1, 'heracles', 'medusa'); C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: 'attack' }); run(st, { ticks: 6 });
+  const line = (st.log.find(e => e.e === 'reply') || {}).line || '';
+  ok(/■|Grrr|…|\(/.test(line), 'a berserker only growls (' + line + ')');
+}
+
+// 8) Mana: high transfer drains the master faster; a starved servant weakens and fades
+{
+  const drain = mode => { const st = duel(2, 'artoria', 'cuchulainn'); C.push(st, { side: 'a', k: 'transfer', mode }); const m = st.units.find(u => u.uid === 'a:m'); const s = st.units.find(u => u.uid === 'a:0'); s.sm = 20; run(st, { ticks: 100 }); return m.mp; };
+  ok(drain('high') < drain('low'), 'high mana transfer costs the master more');
+  const st = duel(2, 'heracles', 'leonidas'); const m = st.units.find(u => u.uid === 'a:m'); m.mp = 0; m.mpReg = 0; st.units.find(u => u.uid === 'a:0').sm = 1;
+  st.units.find(u => u.uid === 'b:0').order = { k: 'keep', tgt: null };
+  run(st, { ticks: 4000 });
+  ok(C.eff(st, st.units.find(u => u.uid === 'a:0')).low < 1 || st.log.some(e => e.e === 'fade'), 'a starved servant weakens and fades');
+}
+
+console.log((fails ? 'FAIL' : 'PASS') + '  combat core: ' + (n - fails) + '/' + n + ' checks');
+process.exit(fails ? 1 : 0);

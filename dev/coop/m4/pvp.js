@@ -69,13 +69,13 @@ function toReady(seed, taken) {
 // The test driver's pick: raid another master on half of the nights it can, otherwise the auto-pick
 function pick(sim) {
   const d = sim.S.pending, cs = d.choices || [];
-  const raid = cs.findIndex(c => c.t === '다른 마스터를 습격한다' && !c.off);
+  const raid = cs.findIndex(c => c.t === 'Raid another master' && !c.off);
   if (raid >= 0 && rnd() < 0.5) return raid;
   const scout = cs.findIndex(c => c.t === '정찰을 나간다' && !c.off);
   if (raid >= 0 && scout >= 0 && rnd() < 0.5) return scout;   // two scouts may run into each other
-  if (d.title === '어느 마스터를 칠 것인가') { const k = cs.findIndex(c => c.t !== '그만둔다'); if (k >= 0) return k; }
+  if (d.title === 'Which master will you strike?') { const k = cs.findIndex(c => c.t !== '그만둔다'); if (k >= 0) return k; }
   // duel moves: a mix, so Noble Phantasms, seals and retreats all happen
-  if (/· \d합$/.test(d.title || '')) { const ok = cs.map((c, i) => c.off ? -1 : i).filter(i => i >= 0); return ok[Math.floor(rnd() * ok.length)]; }
+  if (/· round \d$/.test(d.title || '')) { const ok = cs.map((c, i) => c.off ? -1 : i).filter(i => i >= 0); return ok[Math.floor(rnd() * ok.length)]; }
   return sim.autoChoice(d);
 }
 
