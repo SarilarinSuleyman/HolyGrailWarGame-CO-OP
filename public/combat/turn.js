@@ -7,7 +7,7 @@
 //   T.resolve(st)          // runs the turn: 'turn' (next turn open) · 'window' (a reaction window waits) · 'over'
 //   T.react(st, side, choice) then T.resolve(st)          // choice: block · dodge · seal · np  (what the side may pick: st.win.opts[side])
 //   T.ai(st, side) → a choice for that side (an NPC, or a player who did not choose in time) · T.aiReact(st, side)
-//   setup: { seed, day?, maxTurns?, env?, sides: [{ id, human, team?, know?: { [sideId]: 0–100 }, relic?,
+//   setup: { seed, day?, maxTurns?, env?, noEscape?, sides: [{ id, human, team?, know?: { [sideId]: 0–100 }, relic?,
 //            master: { name, circuits, magic: [spell], magicLv?: { spell: 1–4 }, body?, seals, hpPct? },
 //            servants: [{ hero, hpPct?, sm?, trust?, compat? }] }] }
 //   Events of the last resolve: st.ev (also appended to st.log).
@@ -59,7 +59,7 @@
   const turnsOf = sec => Math.max(1, Math.round(sec / 6));
   const cdOf = sec => Math.max(2, Math.round(sec / 6));
   function create(setup) {
-    const st = { v: 1, t: 1, rs: (setup.seed | 0) || 1, day: !!setup.day, maxTurns: setup.maxTurns || MAX_TURNS, env: { terrain: (setup.env && TERRAIN[setup.env.terrain]) ? setup.env.terrain : 'street', workshop: (setup.env && setup.env.workshop) || null },
+    const st = { v: 1, t: 1, rs: (setup.seed | 0) || 1, day: !!setup.day, noEscape: !!setup.noEscape, maxTurns: setup.maxTurns || MAX_TURNS, env: { terrain: (setup.env && TERRAIN[setup.env.terrain]) ? setup.env.terrain : 'street', workshop: (setup.env && setup.env.workshop) || null },
       sides: [], units: [], dist: {}, pick: {}, win: null, q: null, over: null, ev: [], log: [], seq: 0, phase: 'choose' };
     for (const sd of setup.sides) {
       const team = sd.team || sd.id, m = sd.master || {}, circ = clamp(m.circuits == null ? 50 : m.circuits, 0, 100), body = clamp(m.body | 0, 0, 4);
@@ -128,6 +128,7 @@
       if (ok && c === 'np' && u.gauge < 100) { ok = false; why = `Noble Phantasm gauge ${Math.floor(u.gauge)}%`; }
       if (ok && c === 'advance' && out.targets.every(t => distOf(st, id, t) === 'close')) { ok = false; why = 'Already face to face'; }
       if (ok && c === 'retreat' && out.targets.every(t => distOf(st, id, t) === 'far')) { ok = false; why = 'Already at the far end'; }
+      if (ok && c === 'escape' && st.noEscape) { ok = false; why = 'There is no retreat from this battle'; }
       if (ok && c === 'escape' && out.targets.some(t => distOf(st, id, t) !== 'far')) { ok = false; why = 'Only from far away'; }
       out.cmds.push({ k: c, ok, why });
     }
@@ -136,7 +137,7 @@
     if (live(m)) {
       for (const k of m.magic) { const M = MAGIC[k], cd = (m.cds[k] || 0) - st.t, cost = M.mp;
         out.magic.push({ k, n: M.n, info: M.info, mp: cost, lv: m.lv[k], ok: cd <= 0 && m.mp >= cost, why: cd > 0 ? `Ready in ${cd} turn${cd > 1 ? 's' : ''}` : m.mp < cost ? `Mana ${Math.floor(m.mp)} / ${cost}` : '' }); }
-      for (const k of Object.keys(SEALS)) out.seals.push({ k, n: SEALS[k].n, info: SEALS[k].info, ok: m.seals > 0, why: m.seals > 0 ? '' : 'No Command Seals left' });
+      for (const k of Object.keys(SEALS)) { const no = k === 'escape' && st.noEscape; out.seals.push({ k, n: SEALS[k].n, info: SEALS[k].info, ok: m.seals > 0 && !no, why: no ? 'There is no retreat from this battle' : m.seals > 0 ? '' : 'No Command Seals left' }); }
     }
     return out;
   }
@@ -269,14 +270,15 @@
       return;
     }
     const M = MAGIC[a.spell], lv = m.lv[a.spell] || 1; if (!M || m.mp < M.mp) return;
-    m.mp -= M.mp; m.cds[a.spell] = st.t + Math.max(2, Math.round(M.cd / 5));
-    const k = 0.8 + lv * 0.2;
-    if (a.spell === 'heal') { const v = Math.round((35 + lv * 12)); u.hp = Math.min(u.hpMax, u.hp + v); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: u.uid, v, ok: 1 }); return; }
-    if (a.spell === 'reinforce') { buff(st, u, 'atk', 0.18 * k, 3, 'reinf'); buff(st, u, 'def', 0.12 * k, 3, 'reinfD'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: u.uid, ok: 1 }); return; }
+    // magecraft supports the servant; it does not decide the battle (C12 balance: a level adds a little, cooldowns of 2–4 turns)
+    m.mp -= M.mp; m.cds[a.spell] = st.t + clamp(Math.round(M.cd / 5), 2, 4);
+    const k = 0.85 + lv * 0.1;
+    if (a.spell === 'heal') { const v = Math.round(24 + lv * 8); u.hp = Math.min(u.hpMax, u.hp + v); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: u.uid, v, ok: 1 }); return; }
+    if (a.spell === 'reinforce') { buff(st, u, 'atk', 0.14 * k, 3, 'reinf'); buff(st, u, 'def', 0.1 * k, 3, 'reinfD'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: u.uid, ok: 1 }); return; }
     if (a.spell === 'ward') { m.shield = Math.max(m.shield, Math.round(20 + lv * 8)); buff(st, u, 'def', 0.08 * k, 2, 'ward'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: m.uid, ok: 1 }); return; }
     if (!live(t)) return;
-    if (a.spell === 'gandr') { const v = Math.round(8 + lv * 4); hurt(st, null, t, v, { raw: 1 }); buff(st, t, 'weaken', 0.12 * k, 2, 'gandr'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: t.uid, v, ok: 1 }); return; }
-    if (a.spell === 'bindM') { const p = clamp(0.3 + lv * 0.1 - t.mr * 0.06, 0.05, 0.7), ok = rnd(st) < p; if (ok) buff(st, t, 'stun', 1, 1, 'bind'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: t.uid, ok: ok ? 1 : 0 }); return; }
+    if (a.spell === 'gandr') { const v = Math.round(6 + lv * 3); hurt(st, null, t, v, { raw: 1 }); buff(st, t, 'weaken', 0.08 * k, 2, 'gandr'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: t.uid, v, ok: 1 }); return; }
+    if (a.spell === 'bindM') { const p = clamp(0.25 + lv * 0.07 - t.mr * 0.06, 0.05, 0.55), ok = rnd(st) < p; if (ok) buff(st, t, 'stun', 1, 1, 'bind'); emit(st, { e: 'spell', unit: m.uid, spell: a.spell, n: M.n, tgt: t.uid, ok: ok ? 1 : 0 }); return; }
   }
 
   // ---- A servant skill

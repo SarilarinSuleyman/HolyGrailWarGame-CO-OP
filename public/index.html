@@ -16399,23 +16399,30 @@ function makeSim(){
   const NPC_MG=[['gandr','reinforce','heal'],['gandr','ward','heal'],['bindM','gandr','reinforce'],['reinforce','heal','ward']];
   function npcRT(e,ctx){ const w=W(), h=hero();
     if(!S.coop||!H.coopNpcBattle||!w.cw||CXW()||!h||!w.heroAlive||e.cx||e.bx||e.bxNun||!e.master||e.ally||ctx.remote||ctx.hostage||!H_BY[e.hero]) return false;
-    const m=pvpMaster(), seed=(R()*2147483647)|0, lv=Math.max(1,Math.min(4,Math.round((e.pw||50)/20)));
+    const m=pvpMaster(), seed=(R()*2147483647)|0, lv=Math.max(1,Math.min(3,Math.round((e.pw||50)/25)));   // C12: NPC magecraft at most level 3
     const env=ctx.defend||ctx.ambushed?{terrain:'hideout',...(h.cls==='caster'?{workshop:'a'}:{})}:ctx.attack&&e.cls==='caster'?{terrain:'hideout',workshop:'b'}:{terrain:['street','park','forest','river'][(seed>>>0)%4]};
     const mg=NPC_MG[(e.i|0)%NPC_MG.length];
+    // C12: what each side knows about the other servant (turn combat: class ≥45 opens a reaction window, true name ≥80 lets it answer with a Noble Phantasm)
+    const clsSeen=x=>!(CLS[x.cls]&&CLS[x.cls].sp), kFoe=e.revealed?100:Math.round(clsSeen(e)||e.clsKnown?Math.max(45,Math.min(79,e.intel||0)):Math.min(44,e.intel||0));
+    const kMe=Math.round(Math.max(kOf(e,'S'),clsSeen(h)?45:0));
     const setup={seed,env,noEscape:!!ctx.final,sides:[
-      {id:'a',human:true,master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(S.relic&&S.relic===h.id?{relic:1}:{})},
+      {id:'a',human:true,know:{b:kFoe},master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(S.relic&&S.relic===h.id?{relic:1}:{})},
         servants:[{hero:h.id,hpPct:Math.max(1,Math.round(w.hp)),sm:Math.round(w.sm),trust:Math.round(w.trust),compat:Math.round(w.fit==null?50:w.fit)}]},
-      {id:'b',human:false,master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0},
+      {id:'b',human:false,know:{a:kMe},master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0},
         servants:[{hero:e.hero,hpPct:Math.max(1,Math.round(e.hp)),sm:80,trust:60,compat:55}]}]};
     w.npcN=(w.npcN|0)+1; const key=`n${w.day}.${e.i}.${w.npcN}`;
-    w.npcBt={key,setup,names:{a:'You',b:cwT(e.mname)}}; w.npcRes=null; w.cw.wait={k:'npcbt',key};
-    log('The battle begins. Give your orders in the battle window — your servant fights on its own judgement until you do.','war');
+    w.npcBt={key,setup,names:{a:'You',b:cwT(e.mname)},kMe}; w.npcRes=null; w.cw.wait={k:'npcbt',key};
+    log('The battle begins. Choose your commands in the battle window, turn by turn.','war');
     return true; }
-  function npcRTEnd(r){ const w=W(), b=w.battle; w.npcBt=null; w.npcRes=null; if(!b||!b.e) return;
+  function npcRTEnd(r){ const w=W(), b=w.battle, nb0=w.npcBt; w.npcBt=null; w.npcRes=null; if(!b||!b.e) return;
     const e=b.e, s=r.sum||{};
     if(s.error){ soon(()=>battleRound(),.5); return; }   // the window could not run it: the original battle
-    const M=(s.sides||{}).a, O=(s.sides||{}).b, sec=Math.round(s.t||0), eh=H_BY[e.hero], foe=`${cwT(e.mname)}'s ${cwC(eh)}`;
-    e.revealed=true; e.clsKnown=true;
+    const M=(s.sides||{}).a, O=(s.sides||{}).b, eh=H_BY[e.hero], foe=`${cwT(e.mname)}'s ${cwC(eh)}`, sec=s.turns?`${s.turns} turn${s.turns>1?'s':''}`:`${Math.round(s.t||0)} s`;
+    // C12: what the battle showed — Buster glimpses and released Noble Phantasms — stays known afterwards
+    const kb=M&&M.know?M.know.b|0:0, ka=O&&O.know?O.know.a|0:0, kMe0=(nb0&&nb0.kMe)|0;
+    if(kb>(e.intel|0)) e.intel=Math.min(100,kb);
+    if(kb>=80) revealPair(e,''); else if(kb>=45) clsReveal(e,'');
+    if(ka>kMe0) kGain(e,'S',ka-kMe0,'fight');
     if(O){ e.hp=clamp(O.hp); e.seals=Math.max(0,Math.min(e.seals|0,O.seals|0)); }
     if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); if(M.malive) S.st.health=Math.max(1,Math.min(S.st.health,M.mhp)); if(M.trust!=null) w.trust=clamp(M.trust);
       if(M.breach>0&&typeof kAdd==='function'){ w.breach=(w.breach|0)+M.breach; kAdd('S',Math.min(30,M.breach*12),'all','pub'); log('Your Noble Phantasm lit up the city. There were witnesses — the other masters now know more about your servant.','war'); } }
@@ -16423,10 +16430,10 @@ function makeSim(){
     const foeDown=!!(O&&(!O.alive||!O.malive)), meDown=!!(M&&!M.alive);
     if(foeDown){ e.usedRevive=true;   // God Hand and the like were already spent inside the battle
       if(O.alive&&!O.malive) log(`${cwT(e.mname)} fell. Without a master's mana, ${cwN(eh)} faded away.`,'war'); defeatNpc(e,'우리'); }
-    if(meDown){ w.usedRevive=true; log(`You were overwhelmed by ${foe}. (${sec} s)`,'loss'); myHeroDown(e); }
+    if(meDown){ w.usedRevive=true; log(`You were overwhelmed by ${foe}. (${sec})`,'loss'); myHeroDown(e); }
     if(foeDown&&meDown) b.res='mutual';
-    else if(foeDown) log(`You won the battle. (${sec} s)`,'war');
-    else if(!meDown){ if(O&&O.gone){ b.res='fled'; log(`${foe} withdrew from the battlefield. (${sec} s)`,'war'); }
+    else if(foeDown) log(`You won the battle. (${sec})`,'war');
+    else if(!meDown){ if(O&&O.gone){ b.res='fled'; log(`${foe} withdrew from the battlefield. (${sec})`,'war'); }
       else if(M&&M.gone){ b.res='retreat'; log('Your servant got away from the battlefield.','war'); }
       else { b.res='draw'; log(s.timeout?'Neither side could finish it. Both sides withdrew into the dark.':'The battle ended without a winner.','war'); } }
     endBattle(); }

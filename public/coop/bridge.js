@@ -83,7 +83,7 @@
     coopMe: () => myPid() || null,
     coopBoard: (n, slot) => { const w = W(), B = w && w.boards[n] && w.boards[n][slot]; return B ? JSON.parse(JSON.stringify(B)) : null; },
     coopPut: (n, slot, val) => { if (!W() || !myPid()) return; outbox.push({ t: 'put', n, x: { slot, val } }); saveQ(); flush(); },
-    coopNpcBattle: false,   // C11: NPC pairs could be fought in the battle window (npcView) — off until the turn-based combat (the real-time one was too deadly)
+    coopNpcBattle: true,    // C11 + C12: NPC pairs are fought in the battle window (npcView), turn by turn (TurnArena)
   };
   // Players still on the shared clock: in the roster, still in the room, not out of the war
   function livePids() { const w = W(), r = client.state.room; if (!w || !w.roster || !r) return []; return w.roster.humans.map(h => h.pid).filter(p => r.players.some(x => x.playerId === p) && !w.done.includes(p)); }
@@ -275,7 +275,8 @@
     const fail = () => { try { Sim.coopNpcResult(nb.key, { error: 1 }); } catch (e) {} btShut[nb.key] = 1; btBox.style.display = 'none'; btKey = null; };
     btFrame.onload = () => {
       try {
-        const ok = btFrame.contentWindow.CombatArena.solo(nb.setup, { side: 'a', names: nb.names,
+        const cw = btFrame.contentWindow, run = cw.TurnArena ? cw.TurnArena.solo : cw.CombatArena.solo;   // C12: the turn-based arena
+        const ok = run(nb.setup, { side: 'a', names: nb.names,
           done: sum => { try { Sim.coopNpcResult(nb.key, sum); } catch (e) {} },
           close: () => { btShut[nb.key] = 1; btBox.style.display = 'none'; btKey = null; } });
         if (ok === false) fail(); else btReady = true;

@@ -46,6 +46,8 @@ rivals (C6), terrain and the Caster workshop (C7), secrecy of magecraft (C7), NP
 ## Build order (branch `murat`)
 1. `public/combat/turn.js`: the deterministic turn core (create · choose · resolve · ai · summary) + `dev/combat/turn_test.js`.
 2. ✅ The arena in turn mode (`public/combat/tarena.js`, solo against the AI): command panel, turn timer, step-by-step playback with sprites, the reaction window; an unknown enemy is a silhouette until its true name is known.
-3. Co-op NPC battles in the window (C11 path, switched on).
+3. ✅ Co-op NPC battles in the window (C11 path, switched on, `TurnArena.solo`). Intel goes in both ways: what you know about the NPC servant
+   (its class is seen unless it is an extra class; its true name once revealed) and what it knows about yours; afterwards Buster glimpses and released
+   Noble Phantasms stay known (class / true name revealed in the engine). The final night has no escape. Magecraft toned down; NPC magecraft at most level 3.
 4. PvP: the room server collects both sides' choices per turn (30 s), resolves, broadcasts; engines read the result as before.
 5. Balance: the win-rate table and tuning for the turn core.

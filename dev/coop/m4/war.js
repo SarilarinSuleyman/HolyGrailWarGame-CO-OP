@@ -1,6 +1,6 @@
 // co-op M4.1: several real engines play one shared Holy Grail War through a fake room (the same rules as src/coop/room.js).
 //   node dev/coop/m4/war.js [public/index.html] [rooms] [players] [--npc-rt]
-//   --npc-rt (C11): battles against NPC pairs go to the combat core (as the battle window would run them); checks they happen and end cleanly.
+//   --npc-rt (C11/C12): battles against NPC pairs go to the turn combat core (as the battle window would run them); checks they happen and end cleanly.
 // Per room: every engine lives to READY with unique classes · the host builds the roster · every engine starts the war ·
 // the room opens day N only when every player still in the war reported night N-1 · non-hosts wait for the host's NPC night.
 // Checks: nobody gets stuck (every engine leaves the war) · no class is held twice (humans + NPC pairs) ·
@@ -11,9 +11,9 @@ const { load, recorder } = require('../simload');
 const file = process.argv.slice(2).filter(a => !a.startsWith('--'))[0] || path.join(__dirname, '../../../public/index.html');
 const ARGS = process.argv.slice(2).filter(a => !a.startsWith('--')), RT = process.argv.includes('--npc-rt');
 const ROOMS = +(ARGS[1] || 6), P = +(ARGS[2] || 3);
-const CC = require('../../../public/combat/core.js');
-// C11: what the battle window does with an NPC battle — the core plays it out (the player's side with no orders: its servant decides alone)
-function coreRun(setup) { const st = CC.create(setup); for (let i = 0; i < 20000 && !st.over; i++) CC.step(st); return CC.summary(st); }
+const TC = require('../../../public/combat/turn.js');
+// C11/C12: what the battle window does with an NPC battle — the turn core plays it out (the player who does not choose: its servant decides each turn)
+function coreRun(setup) { if (process.env.DUMP_NPC) require('fs').appendFileSync(process.env.DUMP_NPC, JSON.stringify(setup) + '\n'); const st = TC.create(setup); TC.auto(st); return TC.summary(st); }
 const { makeSim } = load(file, { ghostP: 0, crisis: false });
 const fails = [], stat = { rooms: 0, days: [], ends: {}, worlds: 0, reports: 0, fallback: 0, npcBt: 0, npcRes: {} };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
@@ -82,7 +82,8 @@ function runRoom(ri) {
     const e = E[g % P]; if (!inWar(e)) continue;
     for (let s = 0; s < 4 && inWar(e); s++) {
       const S = e.sim.S, nb = RT && S.war && S.war.npcBt;
-      if (nb && !S.war.npcRes) { const sum = coreRun(nb.setup); stat.npcBt++; const k = sum.winner || (sum.timeout ? 'timeout' : 'none'); stat.npcRes[k] = (stat.npcRes[k] || 0) + 1;
+      if (nb && !S.war.npcRes) { if (!nb.setup.sides.every(x => x.know && Object.keys(x.know).length)) fail(ri, 'C12: the NPC battle setup carries no intel ' + nb.key);
+        const sum = coreRun(nb.setup); stat.npcBt++; const k = sum.winner || (sum.timeout ? 'timeout' : 'none'); stat.npcRes[k] = (stat.npcRes[k] || 0) + 1;
         if (!e.sim.coopNpcResult(nb.key, sum)) fail(ri, 'coopNpcResult refused ' + nb.key); }
       if (S.pending) e.sim.resolve(e.sim.autoChoice(S.pending), 'x'); else e.sim.tick(1);
       const d = e.sim.S.war && e.sim.S.war.day;
@@ -123,7 +124,7 @@ function runRoom(ri) {
 for (let ri = 0; ri < ROOMS; ri++) {
   try { runRoom(ri); } catch (e) { fail(ri, 'threw ' + String(e && e.stack || e).split('\n').slice(0, 4).join(' / ')); }
 }
-console.log(`co-op war${RT ? ' (C11: NPC battles in the combat core: ' + stat.npcBt + ' ' + JSON.stringify(stat.npcRes) + ')' : ''}: rooms ${stat.rooms}/${ROOMS} × ${P} players · last day ${stat.days.join(',')} · worlds ${stat.worlds} · reports ${stat.reports} · ends ${JSON.stringify(stat.ends)}`);
+console.log(`co-op war${RT ? ' (C11/C12: NPC battles in the turn core: ' + stat.npcBt + ' ' + JSON.stringify(stat.npcRes) + ')' : ''}: rooms ${stat.rooms}/${ROOMS} × ${P} players · last day ${stat.days.join(',')} · worlds ${stat.worlds} · reports ${stat.reports} · ends ${JSON.stringify(stat.ends)}`);
 if (RT && stat.npcBt < ROOMS) fail('-', `only ${stat.npcBt} NPC battles went to the combat core`);
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
 console.log('PASS');
