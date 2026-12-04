@@ -1,0 +1,458 @@
+{
+"lancelot": {
+"title": "Lancelot",
+"file": "S048_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/f/f3/S048_Sprite_Ver2_Stage1.png/revision/latest?cb=20240920181712"
+},
+"alexander": {
+"title": "Iskandar",
+"file": "S108_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/9/96/S108_Sprite_Ver2_Stage1.png/revision/latest?cb=20240922101653"
+},
+"boudica": {
+"title": "Boudica",
+"file": "S026_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/1/10/S026_Sprite_Ver2_Stage1.png/revision/latest?cb=20240923095155"
+},
+"achilles": {
+"title": "Achilles",
+"file": "S206_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/9/90/S206_Sprite_Ver1_Stage1.png/revision/latest?cb=20240922101409"
+},
+"medea": {
+"title": "Medea",
+"file": "S031_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/1/18/S031_Sprite_Ver2_Stage1.png/revision/latest?cb=20241002135629"
+},
+"merlin": {
+"title": "Merlin",
+"file": "S150_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/c/cf/S150_Sprite_Ver2_Stage1.png/revision/latest?cb=20241008152421"
+},
+"paracelsus": {
+"title": "Paracelsus von Hohenheim",
+"file": "S079_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/7/7a/S079_Sprite_Ver1_Stage1.png/revision/latest?cb=20241003134423"
+},
+"jingke": {
+"title": "Jing Ke",
+"file": "S042_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/4/41/S042_Sprite_Ver2_Stage1.png/revision/latest?cb=20240921093137"
+},
+"heracles": {
+"title": "Heracles",
+"file": "S047_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/c/ca/S047_Sprite_Ver2_Stage1.png/revision/latest?cb=20240919173327"
+},
+"spartacus": {
+"title": "Spartacus",
+"file": "S050_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/9/96/S050_Sprite_Ver2_Stage1.png/revision/latest?cb=20240921092441"
+},
+"lubu": {
+"title": "Lu Bu Fengxian",
+"file": "S049_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/5/5d/S049_Sprite_Ver2_Stage1.png/revision/latest?cb=20240921093216"
+},
+"dantes": {
+"title": "Edmond Dantès",
+"file": "S096_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/06/S096_Sprite_Ver2_Stage1.png/revision/latest?cb=20240929135155"
+},
+"salieri": {
+"title": "Antonio Salieri",
+"file": "S204_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/6/67/S204_Sprite_Ver1_Stage1.png/revision/latest?cb=20241011081502"
+},
+"jeanne": {
+"title": "Jeanne d'Arc",
+"file": "S059_Sprite_Ver3_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/a/a1/S059_Sprite_Ver3_Stage1.png/revision/latest?cb=20241003140121"
+},
+"qinshihuang": {
+"title": "Shi Huang Di",
+"file": "S229_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/a/ad/S229_Sprite_Ver1_Stage1.png/revision/latest?cb=20240923100006"
+},
+"tomoe": {
+"title": "Tomoe Gozen",
+"file": "S184_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/e/e5/S184_Sprite_Ver1_Stage1.png/revision/latest?cb=20241010142912"
+},
+"medusa": {
+"title": "Medusa",
+"file": "S023_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/5/56/S023_Sprite_Ver2_Stage1.png/revision/latest?cb=20240921093101"
+},
+"drake": {
+"title": "Francis Drake",
+"file": "S065_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/a/a5/S065_Sprite_Ver2_Stage1.png/revision/latest?cb=20240919175629"
+},
+"astolfo": {
+"title": "Astolfo",
+"file": "S094_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/c/cc/S094_Sprite_Ver1_Stage1.png/revision/latest?cb=20241003163259"
+},
+"georgios": {
+"title": "Georgios",
+"file": "S024_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/3/3d/S024_Sprite_Ver2_Stage1.png/revision/latest?cb=20240922102129"
+},
+"teach": {
+"title": "Edward Teach",
+"file": "S025_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/8/89/S025_Sprite_Ver2_Stage1.png/revision/latest?cb=20240923050600"
+},
+"ozymandias": {
+"title": "Ozymandias",
+"file": "S118_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/6/6a/S118_Sprite_Ver1_Stage1.png/revision/latest?cb=20240929145051"
+},
+"medb": {
+"title": "Queen Medb",
+"file": "S099_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/9/96/S099_Sprite_Ver2_Stage1.png/revision/latest?cb=20241002144546"
+},
+"ushiwaka": {
+"title": "Ushiwakamaru",
+"file": "S027_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/a/a3/S027_Sprite_Ver2_Stage1.png/revision/latest?cb=20240922102139"
+},
+"ivan": {
+"title": "Ivan the Terrible",
+"file": "S205_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/d/d7/S205_Sprite_Ver1_Stage1.png/revision/latest?cb=20240922095902"
+},
+"odysseus": {
+"title": "Odysseus",
+"file": "S277_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/01/S277_Sprite_Ver1_Stage1.png/revision/latest?cb=20241023142206"
+},
+"hippolyta": {
+"title": "Hippolyta",
+"file": "S468_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/8/81/S468_Sprite_Ver1_Stage1.png/revision/latest?cb=20260517065221"
+},
+"gilles": {
+"title": "Gilles de Rais",
+"file": "S032_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/b/bb/S032_Sprite_Ver2_Stage1.png/revision/latest?cb=20260803135824"
+},
+"tamamo": {
+"title": "Tamamo no Mae",
+"file": "S062_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/d/d9/S062_Sprite_Ver2_Stage1.png/revision/latest?cb=20240923095342"
+},
+"andersen": {
+"title": "Hans Christian Andersen",
+"file": "S033_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/f/f6/S033_Sprite_Ver2_Stage1.png/revision/latest?cb=20240926135402"
+},
+"shakespeare": {
+"title": "William Shakespeare",
+"file": "S034_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/0a/S034_Sprite_Ver2_Stage1.png/revision/latest?cb=20250804113038"
+},
+"davinci": {
+"title": "Leonardo Da Vinci",
+"file": "S127_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/f/f1/S127_Sprite_Ver1_Stage1.png/revision/latest?cb=20241005095848"
+},
+"nitocris": {
+"title": "Nitocris",
+"file": "S120_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/3/36/S120_Sprite_Ver1_Stage1.png/revision/latest?cb=20240929143707"
+},
+"mozart": {
+"title": "Wolfgang Amadeus Mozart",
+"file": "S036_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/b/bd/S036_Sprite_Ver2_Stage1.png/revision/latest?cb=20260803142922"
+},
+"sanzang": {
+"title": "Xuanzang Sanzang",
+"file": "S113_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/b/b6/S113_Sprite_Ver1_Stage1.png/revision/latest?cb=20240929150110"
+},
+"circe": {
+"title": "Circe",
+"file": "S192_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/03/S192_Sprite_Ver1_Stage1.png/revision/latest?cb=20241010161824"
+},
+"prelati": {
+"title": "François Prelati (Francesca Prelati)",
+"file": "S467_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/b/ba/S467_Sprite_Ver1_Stage1.png/revision/latest?cb=20260517065301"
+},
+"kojiro": {
+"title": "Sasaki Kojirō",
+"file": "S039_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/5/54/S039_Sprite_Ver2_Stage1.png/revision/latest?cb=20240922055605"
+},
+"cursedarm": {
+"title": "Hassan of the Cursed Arm",
+"file": "S040_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/6/69/S040_Sprite_Ver2_Stage1.png/revision/latest?cb=20240919173016"
+},
+"hundred": {
+"title": "Hassan of the Hundred Faces",
+"file": "S110_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/3/3d/S110_Sprite_Ver1_Stage1.png/revision/latest?cb=20240919172848"
+},
+"serenity": {
+"title": "Hassan of the Serenity",
+"file": "S124_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/9/90/S124_Sprite_Ver1_Stage1.png/revision/latest?cb=20241002143841"
+},
+"kinghassan": {
+"title": "\"The Old Man of the Mountain\"",
+"file": "S154_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/b/b4/S154_Sprite_Ver1_Stage1.png/revision/latest?cb=20240922050720"
+},
+"semiramis": {
+"title": "Semiramis",
+"file": "S199_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/3/3e/S199_Sprite_Ver1_Stage1.png/revision/latest?cb=20240921182805"
+},
+"jack": {
+"title": "Jack the Ripper",
+"file": "S075_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/d/de/S075_Sprite_Ver2_Stage1.png/revision/latest?cb=20240923080741"
+},
+"lishuwen": {
+"title": "Li Shuwen",
+"file": "S235_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/f/f4/S235_Sprite_Ver1_Stage1.png/revision/latest?cb=20241013075550"
+},
+"sanson": {
+"title": "Charles-Henri Sanson",
+"file": "S043_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/08/S043_Sprite_Ver2_Stage1.png/revision/latest?cb=20250804114251"
+},
+"shuten": {
+"title": "Shuten Dōji",
+"file": "S112_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/b/bd/S112_Sprite_Ver1_Stage1.png/revision/latest?cb=20240922050824"
+},
+"frankenstein": {
+"title": "Frankenstein",
+"file": "S082_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/2/2c/S082_Sprite_Ver1_Stage1.png/revision/latest?cb=20240921092934"
+},
+"asterios": {
+"title": "Asterios",
+"file": "S053_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/f/f5/S053_Sprite_Ver2_Stage1.png/revision/latest?cb=20241113163454"
+},
+"darius": {
+"title": "Darius III",
+"file": "S055_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/6/6f/S055_Sprite_Ver2_Stage1.png/revision/latest?cb=20250804120325"
+},
+"beowulf": {
+"title": "Beowulf",
+"file": "S089_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/d/d5/S089_Sprite_Ver1_Stage1.png/revision/latest?cb=20240920154252"
+},
+"kintoki": {
+"title": "Sakata Kintoki",
+"file": "S051_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/4/46/S051_Sprite_Ver2_Stage1.png/revision/latest?cb=20240929133754"
+},
+"raikou": {
+"title": "Minamoto no Raikō",
+"file": "S114_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/0a/S114_Sprite_Ver1_Stage1.png/revision/latest?cb=20240922101739"
+},
+"ibaraki": {
+"title": "Ibaraki Dōji",
+"file": "S116_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/d/dc/S116_Sprite_Ver1_Stage1.png/revision/latest?cb=20240921092128"
+},
+"penthesilea": {
+"title": "Penthesilea",
+"file": "S171_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/8/82/S171_Sprite_Ver2_Stage1.png/revision/latest?cb=20241009154935"
+},
+"hijikata": {
+"title": "Hijikata Toshizō",
+"file": "S161_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/c/ce/S161_Sprite_Ver2_Stage1.png/revision/latest?cb=20250924152222"
+},
+"caligula": {
+"title": "Caligula",
+"file": "S054_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/3/39/S054_Sprite_Ver2_Stage1.png/revision/latest?cb=20240921134317"
+},
+"hessian": {
+"title": "Hessian Lobo",
+"file": "S158_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/6/68/S158_Sprite_Ver1_Stage1.png/revision/latest?cb=20241009144012"
+},
+"kagekiyo": {
+"title": "Taira no Kagekiyo",
+"file": "S303_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/3/33/S303_Sprite_Ver1_Stage1.png/revision/latest?cb=20241026054347"
+},
+"angra": {
+"title": "Angra Mainyu",
+"file": "S107_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/a/a2/S107_Sprite_Ver1_Stage1.png/revision/latest?cb=20240919172055"
+},
+"amakusa": {
+"title": "Amakusa Shirō",
+"file": "S093_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/a/a5/S093_Sprite_Ver2_Stage1.png/revision/latest?cb=20241003154327"
+},
+"holmes": {
+"title": "Sherlock Holmes",
+"file": "S173_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/05/S173_Sprite_Ver1_Stage1.png/revision/latest?cb=20240929123903"
+},
+"morgan": {
+"title": "Morgan",
+"file": "S309_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/5/5b/S309_Sprite_Ver1_Stage1.png/revision/latest?cb=20241026083956"
+},
+"shingen": {
+"title": "Takeda Shingen",
+"file": "S397_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/e/ec/S397_Sprite_Ver1_Stage1.png/revision/latest?cb=20241117132248"
+},
+"ptolemaios": {
+"title": "Ptolemaios",
+"file": "S394_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/5/55/S394_Sprite_Ver1_Stage1.png/revision/latest?cb=20241117125742"
+},
+"kriemhild": {
+"title": "Kriemhild",
+"file": "S345_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/1/1f/S345_Sprite_Ver1_Stage1.png/revision/latest?cb=20241102111223"
+},
+"solomon": {
+"title": "Solomon",
+"file": "S459_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/9/9e/S459_Sprite_Ver1_Stage1.png/revision/latest?cb=20251205122827"
+},
+"baobhan": {
+"title": "Baobhan Sith",
+"file": "S311_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/e/e6/S311_Sprite_Ver1_Stage1.png/revision/latest?cb=20241027075200"
+},
+"barghest": {
+"title": "UDK-Barghest",
+"file": "S391_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/7/79/S391_Sprite_Ver1_Stage1.png/revision/latest?cb=20241116080706"
+},
+"melusine": {
+"title": "Mélusine",
+"file": "S312_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/8/89/S312_Sprite_Ver1_Stage1.png/revision/latest?cb=20241027075423"
+},
+"muramasa": {
+"title": "Senji Muramasa",
+"file": "S302_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/6/6e/S302_Sprite_Ver1_Stage1.png/revision/latest?cb=20241025143914"
+},
+"ishtar": {
+"title": "Ishtar",
+"file": "S142_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/2/2f/S142_Sprite_Ver2_Stage1.png/revision/latest?cb=20241008180950"
+},
+"lanling": {
+"title": "Lanling Wang",
+"file": "S227_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/a/aa/S227_Sprite_Ver1_Stage1.png/revision/latest?cb=20241013055610"
+},
+"habetrot": {
+"title": "Habetrot",
+"file": "S315_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/c/c6/S315_Sprite_Ver1_Stage1.png/revision/latest?cb=20241027084647"
+},
+"quetzalcoatl": {
+"title": "Quetzalcoatl",
+"file": "S144_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/1/1b/S144_Sprite_Ver1_Stage1.png/revision/latest?cb=20240929125622"
+},
+"kama": {
+"title": "Kama",
+"file": "S239_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/3/3c/S239_Sprite_Ver1_Stage1.png/revision/latest?cb=20241013095653"
+},
+"sheba": {
+"title": "Queen of Sheba",
+"file": "S194_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/3/31/S194_Sprite_Ver1_Stage1.png/revision/latest?cb=20241011054514"
+},
+"asclepius": {
+"title": "Asclepius",
+"file": "S249_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/2/2a/S249_Sprite_Ver1_Stage1.png/revision/latest?cb=20241015130827"
+},
+"constantine": {
+"title": "Constantine XI",
+"file": "S342_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/1/13/S342_Sprite_Ver1_Stage1.png/revision/latest?cb=20241101161131"
+},
+"huyan": {
+"title": "Huyan Zhuo",
+"file": "S365_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/8/82/S365_Sprite_Ver1_Stage1.png/revision/latest?cb=20241104070227"
+},
+"lilith": {
+"title": "Lilith",
+"file": "S440_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/8/89/S440_Sprite_Ver1_Stage1.png/revision/latest?cb=20250509093945"
+},
+"bb": {
+"title": "BB",
+"file": "S166_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/2/2d/S166_Sprite_Ver1_Stage1.png/revision/latest?cb=20241005085908"
+},
+"meltryllis": {
+"title": "Meltryllis",
+"file": "S163_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/6/6b/S163_Sprite_Ver2_Stage1.png/revision/latest?cb=20241009151436"
+},
+"passionlip": {
+"title": "Passionlip",
+"file": "S164_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/0f/S164_Sprite_Ver1_Stage1.png/revision/latest?cb=20240928104549"
+},
+"suzuka": {
+"title": "Suzuka Gozen",
+"file": "S165_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/7/79/S165_Sprite_Ver1_Stage1.png/revision/latest?cb=20241002132206"
+},
+"tamamocat": {
+"title": "Tamamo Cat",
+"file": "S058_Sprite_Ver2_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/b/bb/S058_Sprite_Ver2_Stage1.png/revision/latest?cb=20240924152948"
+},
+"emiya_alter": {
+"title": "EMIYA (Alter)",
+"file": "S157_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/0/0b/S157_Sprite_Ver1_Stage1.png/revision/latest?cb=20240921125039"
+},
+"avicebron": {
+"title": "Avicebron",
+"file": "S203_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/4/40/S203_Sprite_Ver1_Stage1.png/revision/latest?cb=20241011073904"
+},
+"jalter": {
+"title": "Jeanne d'Arc (Alter)",
+"file": "S106_Sprite_Ver3_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/9/9e/S106_Sprite_Ver3_Stage1.png/revision/latest?cb=20241003151635"
+},
+"ereshkigal": {
+"title": "Ereshkigal",
+"file": "S196_Sprite_Ver1_Stage1.png",
+"url": "https://static.wikia.nocookie.net/fategrandorder/images/1/10/S196_Sprite_Ver1_Stage1.png/revision/latest?cb=20241011061553"
+},
+"yuyoku": {
+"title": null
+},
+"nameless": {
+"title": null
+}
+}
