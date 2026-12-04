@@ -826,7 +826,8 @@
     for (const sd of st.sides) {
       const m = masterOf(st, sd.id), u = servantOf(st, sd.id);
       out.sides[sd.id] = { team: sd.team, breach: sd.breach || 0, leaks: sd.leaks, know: { ...sd.know }, trust: u ? Math.round(u.trust) : 0, hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0,
-        alive: !!(u && u.alive), gone: !!(u && u.gone), mhp: m ? Math.max(0, Math.round(m.hp / m.hpMax * 100)) : 0, malive: !!(m && m.alive), seals: m ? m.seals : 0 };
+        alive: !!(u && u.alive), gone: !!(u && u.gone), mhp: m ? Math.max(0, Math.round(m.hp / m.hpMax * 100)) : 0, malive: !!(m && m.alive), seals: m ? m.seals : 0,
+        ...(u && u.bondUsed && u.bond ? { bond: u.bond.t === 'love' ? 'forYou' : 'backToBack' } : {}) };   // the bond held in this battle (the life's bond scene the morning after)
     }
     return out;
   }

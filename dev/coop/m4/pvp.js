@@ -12,8 +12,10 @@ const { load, recorder } = require('../simload');
 const TC = require('../../../public/combat/turn.js'), Core = TC.CORE;   // C12: battles in the turn core, as the room server runs them
 const file = process.argv[2] || path.join(__dirname, '../../../public/index.html');
 const ROOMS = +(process.argv[3] || 6), P = +(process.argv[4] || 4);
-const { makeSim } = load(file, { ghostP: 0, crisis: false });
-const fails = [], stat = { groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const { makeSim, ctx } = load(file, { ghostP: 0, crisis: false });
+ctx.COOP_ROMANCE = require('../../../public/coop/romance.js');   // the co-op bond scenes' servant lines (the page loads coop/romance.js)
+const BOND_T = ['A quiet night', 'Night watch', 'For you', 'Back to back', 'Another servant', 'A worthy rival'];
+const fails = [], stat = { bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -184,6 +186,7 @@ function runRoom(ri) {
   if (fin.length > 1) fail(ri, "more than one master standing after the final night: " + fin.map(e => e.pid) + " · duels " + E.map(e => e.pid + "=" + Object.keys(e.duels)).join(" "));
   const win = E.filter(e => ['victor', 'won', 'wish'].includes(e.sim.S.flags && e.sim.S.flags.war));
   if (win.length > 1) fail(ri, 'two Grail winners: ' + win.map(e => e.pid));
+  for (const e of E) for (const t of e.r.rec.dec) if (BOND_T.includes(t)) stat.bond[t] = (stat.bond[t] || 0) + 1;   // the co-op bond scenes that came up
   stat.days.push(Math.max(...E.map(e => e.maxDay)));
   stat.rooms++;
 }
@@ -193,6 +196,7 @@ for (let ri = 0; ri < ROOMS; ri++) {
 }
 console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.days.join(',')} · duels ${stat.duels} (raids ${stat.raids} · meets ${stat.meets} · final ${stat.finals}) · ko ${stat.ko} · no winner ${stat.flee} · down ${stat.down} · auto fills ${stat.autos} · group battles ${stat.groups} (raids with allies ${stat.allies}) · cards ${stat.cards} (mages ${stat.mages} · martial ${stat.fighters}) · masters fallen ${stat.mdead} · trust kept ${stat.trust} · battle ${stat.secs.length ? (stat.secs.reduce((a, b) => a + b, 0) / stat.secs.length).toFixed(1) : 0} turns avg`);
 if (stat.noKnow) fails.push(`C12: ${stat.noKnow} duel cards carried no intel (know)`);
+console.log('bond scenes: ' + JSON.stringify(stat.bond));
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
 if (!stat.duels || !stat.finals) { console.log('FAIL: the run had no duels or no final bracket (the test would be idle)'); process.exit(1); }
 console.log('PASS');

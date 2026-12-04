@@ -8629,6 +8629,7 @@ function makeSim(){
   const relEvMark=id=>{ const r=relOf(); r.ev=r.ev||{}; r.ev[id]=S.war.day||1; };
   // Dawn: dream · wound · on the roof
   function relDawn(){ const w=W(), h=hero(), r=relOf(); if(!r||!w.heroAlive) return false;
+    if(w.cw&&cwBondDawn()) return true;   // co-op: the bond scenes of the shared war come first
     if(relEvOk('dream',1)&&w.frag<h.frags.length&&ch(.3)){ relEvMark('dream');
       log(`${rlp(h,RLX.dream)} ${h.frags[w.frag].replace(/^\((.*)\)$/,'$1')}`,'voice'); w.frag++; w.trust=clamp(w.trust+3); relGain(5); return true; }
     if(relEvOk('wound',1)&&w.hp<40&&ch(.5)){ relEvMark('wound'); const E=RLX.wound;
@@ -8664,6 +8665,46 @@ function makeSim(){
   function relBattleOpen(ctx){ const w=W(), h=hero(), r=relOf(); if(!r) return;
     if(ctx&&ctx.final&&w.relEve){ w.relEve=0; S.flags.relCall=1; log(rlp(h,VREG(h)==='mute'?RLX.call.m:RLX.call.v),'voice'); return; }
     if(w.relBack){ w.relBack=0; log(rlp(h,RLX.back.open),'voice'); } }
+  /* ---------- co-op: bond scenes of the shared war (English; each servant's own lines are in coop/romance.js) ----------
+     night: a quiet war night (stage 1+, once) · saved: the morning after the bond held in a turn battle ("For you" · "Back to back", once)
+     · rival: the morning after a battle against another master's servant (stage 2+, once). Single play never reaches this (no w.cw) */
+  const CRM=()=>(typeof globalThis!=='undefined'&&globalThis.COOP_ROMANCE)||null;
+  const crmLine=(h,tr,i,o)=>{ const d=CRM(), x=d&&d[h.id]&&d[h.id][tr==='love'?'l':'f']; return x&&x[i]?x[i].replace(/\{O\}/g,o||'the other servant'):''; };
+  const CRM_TXT={
+    night:{love:['The war kept its distance tonight. Neither of you could sleep, and neither of you pretended to.','A quiet night between battles. You found your servant awake, waiting, as if they had known you would come.'],
+      friend:['A rare quiet night in the middle of the war. You both ended up on the roof without planning to.','No raids tonight, no alarms. Just the city lights and your servant, keeping watch beside you.']},
+    saved:{love:['Morning came, and your servant was still here. Last night they took a blow that should have ended them — and stayed, for you.'],
+      friend:['The morning after the battle. You had fought back to back, and both of you were still standing.']},
+    rival:{love:['The battle with another master was over, but something lingered in your servant\'s eyes this morning.'],
+      friend:['The morning after the clash with another master\'s servant. Your servant was still turning the fight over in their head.']}};
+  const CRM_R={night:{love:[['You stayed up together until the sky turned grey.','Neither of you said much. It was enough.'],['You told them to rest. They smiled, and did not let go of your hand until you slept.']],
+      friend:[['You kept watch together until dawn, trading stories.','By morning the two of you had talked about everything and nothing.'],['You went over tomorrow\'s plan together. It felt less like orders and more like a promise.']]},
+    saved:{love:[['You thanked them. They looked away, embarrassed, and held you a moment longer than needed.'],['You scolded them for taking such a risk. They listened, quietly, and promised nothing.']],
+      friend:[['You clasped hands. No words were needed.'],['You both laughed it off. Somehow that made it real.']]},
+    rival:{love:[['You told them they were the only one. Their shoulders finally eased.'],['You teased them for being jealous. They pretended to be offended — badly.']],
+      friend:[['You promised each other a rematch — together.'],['You went over the fight move by move. You know that servant a little better now.']]}};
+  function cwBondDawn(){ const w=W(), h=hero(), r=relOf(); if(!r||!r.stage||!w.heroAlive||!CRM()) return false; const tr=r.track==='love'?'love':'friend';
+    const scene=(k,i,o,ch2)=>{ const line=crmLine(h,tr,i,o); if(!line) return false; relEvMark('cw'+k);
+      decide({title:{night:tr==='love'?'A quiet night':'Night watch',saved:tr==='love'?'For you':'Back to back',rival:tr==='love'?'Another servant':'A worthy rival'}[k],body:[pick(CRM_TXT[k][tr]),rluQ(h,line)].join(' '),war:true,choices:ch2.map((c,j)=>({t:c.t,auto:j===0,chips:c.chips,f:()=>{ c.f(); return pick(CRM_R[k][tr][j]); }}))});
+      return true; };
+    const tg=n=>{ w.trust=clamp(w.trust+fitT(n)); };
+    if(w.cwSaved){ const k=w.cwSaved; w.cwSaved=0; if(relEvOk('cwsaved',1)) return scene('saved',1,'',tr==='love'?[
+        {t:'Thank them',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(4); relGain(8); }},
+        {t:'Scold them for the risk',chips:[{l:'Will +2',c:'up'}],f:()=>{ tg(1); add({will:2}); relGain(4); }}]:[
+        {t:'Clasp hands',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(4); relGain(8); }},
+        {t:'Laugh it off',chips:[{l:'Will +3',c:'up'}],f:()=>{ add({will:3}); relGain(4); }}]); }
+    if(w.cwRival){ const x=w.cwRival; w.cwRival=null; const oh=H_BY[x.hero];
+      if(oh&&r.stage>=2&&relEvOk('cwrival',2)) return scene('rival',2,cwN(oh),tr==='love'?[
+        {t:'Tell them they are the only one',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(4); relGain(6); }},
+        {t:'Tease them for being jealous',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}]:[
+        {t:'Promise a rematch together',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(3); relGain(5); }},
+        {t:'Study the fight together',chips:[{l:'Know that servant better',c:'up'}],f:()=>{ relGain(3); if(x.pid&&w.cw){ const kn=w.cw.kn||(w.cw.kn={}); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+15); } else { const e=w.pairs.find(p=>p.i===x.ei); if(e) e.intel=Math.min(100,(e.intel|0)+15); } }}]); }
+    if(relEvOk('cwnight',1)&&w.day>=2&&ch(.3)) return scene('night',0,'',tr==='love'?[
+        {t:'Stay up together',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(3); relGain(6); }},
+        {t:'Tell them to rest',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}]:[
+        {t:'Keep watch together',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(3); relGain(5); }},
+        {t:'Go over tomorrow\'s plan',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}]);
+    return false; }
   // Eve of the showdown: at stage 3, a word on the last night · calls the name in the first round of the showdown
   function relEve(){ const w=W(), h=hero(), r=relOf(); if(!r||!w.heroAlive||r.stage<3) return; w.relEve=1;
     const u=rlu(h,'eve'); log(u?rluL(h,u):rlSay(h,RLX.eve[r.track],RLX.eve[r.track+'m']),'voice'); }
@@ -13256,8 +13297,12 @@ function makeSim(){
     if(e.hp<RET&&ch(Math.min(.9,st.rp*fleeP(H_BY[e.hero],npcParams(e).p)/.6)-npFleeMinus(b,'en'))) return 'run';
     return false;
   }
-  function npcFight(a,b,final,init){ const r=npcDuel(a,b,final,init); addKnow(a,b,20); addKnow(b,a,20); famSeeFight(a,b);
+  function npcFight(a,b,final,init){ const w=W();
+    // co-op: the host notes each fight of two NPC pairs tonight (who, health before, who won) — the other masters can watch it as a replay
+    const bt=w&&w.cw&&!w.final&&cwHost()&&H_BY[a.hero]&&H_BY[b.hero]?{a:{hero:a.hero,hp:Math.max(1,Math.round(a.hp)),m:cwT(a.mname||''),pw:a.pw|0,i:a.i},b:{hero:b.hero,hp:Math.max(1,Math.round(b.hp)),m:cwT(b.mname||''),pw:b.pw|0,i:b.i}}:null;
+    const r=npcDuel(a,b,final,init); addKnow(a,b,20); addKnow(b,a,20); famSeeFight(a,b);
     if(r&&r.win&&r.lose&&r.lose.hp<=0&&!r.win.cx&&H_BY[r.win.hero]&&H_BY[r.win.hero].cls==='ego') r.win.hp=clamp(r.win.hp+15); // Alter Ego: absorbs the power of defeated opponents
+    if(bt&&r){ bt.win=r.win===a?'a':r.win===b?'b':null; bt.ko=!!(r.lose&&r.lose.hp<=0); const L=w.cw.bouts||(w.cw.bouts=[]); if(L.length<6) L.push(bt); }
     return r; }
 
   // Round battles between NPCs (no. 13): the player-battle round · NP rules (field · barrier · support · special · buff · special cases · skills) ported with the same tables and values.
@@ -16250,16 +16295,16 @@ function makeSim(){
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
   function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(pvp&&pvp.length?{pvp}:{}),...(miss&&miss.length?{miss}:{})}); }
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(pvp&&pvp.length?{pvp}:{}),...(miss&&miss.length?{miss}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
   function cwWorldIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor(n); if(!x){ npcNight0(); return; }
-    cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase();
+    cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); w.cw.bouts=Array.isArray(x.bouts)?x.bouts.slice(0,6):[]; w.cw.boutsD=n;
     for(const t of x.notices||[]) log(t,'notice');
     cwPvpQueue(x.pvp,x.miss); }
   // Host: tonight's NPC night + the duels between masters, drawn from everyone's intent (M4.2). A replayed night gets the world already sent
   function cwNightHost(){ const w=W();
     if(H.coopWorldFor&&H.coopWorldFor(w.day)){ cwWorldIn(w.day); return; }
     if(H.coopBoard&&H.coopGate&&!H.coopGate('intents',w.day)){ w.cw.wait={k:'intents',n:w.day,slot:'i'}; return; }
-    CW_LOG=[]; let pv=[]; try{ npcNight0(); pv=H.coopBoard?cwPair():[]; } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L,pv,pv.miss); }
+    CW_LOG=[]; let pv=[]; w.cw.bouts=[]; w.cw.boutsD=w.day; try{ npcNight0(); pv=H.coopBoard?cwPair():[]; } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L,pv,pv.miss); }
     cwPvpQueue(pv,pv.miss); }
   function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
     const r={me,pairs:c.pend}; c.pend={}; c.sent=w.day; if(me.done) c.fin=1; if(H.coopSend) H.coopSend('report',w.day,r); }
@@ -16452,6 +16497,7 @@ function makeSim(){
       if(!O) continue; x.hp=O.hp;
       if(!O.alive||(v.fin&&!win.includes(p))){ x.alive=false; x.hp=0; if(v.foes.includes(p)){ killed++; log(`${nm(p)} scattered into light.`,'war'); } else log(`Your ally ${nm(p)} fell.`,'loss'); } }
     if(r.none){ log(win.includes(me)?(v.ps.length>2?'The others were in no shape to fight.':`${nm(v.foes[0])} was already in no shape to fight.`):'Without a servant you could not face them. You slipped away into the dark.','war'); next(); return; }
+    if(M&&M.alive){ if(M.bond) w.cwSaved=M.bond; const fp=v.foes.find(p=>cwH(p)&&cwH(p).hero); if(fp) w.cwRival={hero:cwH(fp).hero,pid:fp}; }   // co-op bond scenes the morning after
     if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); if(M.malive) S.st.health=Math.max(1,Math.min(S.st.health,M.mhp)); if(M.trust!=null) w.trust=clamp(M.trust);
       if(M.breach>0&&typeof kAdd==='function'){ w.breach=(w.breach|0)+M.breach; kAdd('S',Math.min(30,M.breach*12),'all','pub'); log('Your Noble Phantasm lit up the city. There were witnesses — the other masters now know more about your servant.','war'); } }   // C3 · C7: a broken secrecy exposes you: wounds and spent seals stay · C5: trust won or lost in the battle
     const myDead=!!(M&&(!M.alive||(v.fin&&!win.includes(me)))), by=v.foes.find(p=>win.includes(p))||v.foes[0], bx=cwH(by);
@@ -16498,6 +16544,7 @@ function makeSim(){
     if(O){ e.hp=clamp(O.hp); e.seals=Math.max(0,Math.min(e.seals|0,O.seals|0)); }
     if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); if(M.malive) S.st.health=Math.max(1,Math.min(S.st.health,M.mhp)); if(M.trust!=null) w.trust=clamp(M.trust);
       if(M.breach>0&&typeof kAdd==='function'){ w.breach=(w.breach|0)+M.breach; kAdd('S',Math.min(30,M.breach*12),'all','pub'); log('Your Noble Phantasm lit up the city. There were witnesses — the other masters now know more about your servant.','war'); } }
+    if(M&&M.alive){ if(M.bond) w.cwSaved=M.bond; w.cwRival={hero:e.hero,ei:e.i}; }   // co-op bond scenes the morning after
     if(M&&!M.malive){ log(`${foe} broke through to you. Your Command Seals went dark.`,'loss'); S.st.health=0; S.flags.war='dead'; w.battle=null; die(`Fell in battle against ${foe}`); return; }
     const foeDown=!!(O&&(!O.alive||!O.malive)), meDown=!!(M&&!M.alive);
     if(foeDown){ e.usedRevive=true;   // God Hand and the like were already spent inside the battle
@@ -16632,7 +16679,7 @@ function makeSim(){
   function coopView(){ const c=S.coop, ready=!!(S.war&&S.war.coopHold);
     const w=S.war, cw=w&&w.cw;
     return {ready,summoned:!!S.hero,age:S.age,year:S.year,phase:S.phase,warAge:S.warAge,hero:S.hero||null,cls:S.hero?H_BY[S.hero].cls:null,taken:(c.taken||[]).slice(),entry:ready?coopEntry():null,
-      war:cw?{day:w.day,tod:w.tod,wait:cw.wait,pv:w.pv?{key:w.pv.key,opp:w.pv.opp,r:w.pv.r,fin:w.pv.fin}:null,ended:!!w.ended,me:cwMe(),humans:cw.humans.map(h=>({...h})),npcs:w.pairs.map(p=>({i:p.i,cls:p.cls,alive:!!p.alive,master:!!p.master}))}:null}; }
+      war:cw?{day:w.day,tod:w.tod,wait:cw.wait,pv:w.pv?{key:w.pv.key,opp:w.pv.opp,r:w.pv.r,fin:w.pv.fin}:null,ended:!!w.ended,me:cwMe(),humans:cw.humans.map(h=>({...h})),npcs:w.pairs.map(p=>({i:p.i,cls:p.cls,alive:!!p.alive,master:!!p.master})),bouts:(cw.bouts||[]).map(b=>JSON.parse(JSON.stringify(b))),boutsD:cw.boutsD|0}:null}; }
 
   /* ---------- Save ---------- */
   // Save: leave a point to return to even while a choice is open
@@ -22658,7 +22705,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 
 // co-op M3: a co-op room life loads the room bridge (single-player never does)
 if(COOP){ window.__coopUI={showDecision:d=>showDecision(d),choose:i=>choose(i),syncCtrl:()=>syncCtrl()};   // M4.1: war time limit · host speed
-  for(const f of ['combat/heroes.js','combat/kits.js','combat/core.js','combat/turn.js','coop/lobby-core.js','coop/life-core.js','coop/epi-core.js','coop/bridge.js']){ const sc=document.createElement('script'); sc.src=f; sc.async=false; document.body.appendChild(sc); } }
+  for(const f of ['combat/heroes.js','combat/kits.js','combat/core.js','combat/turn.js','coop/lobby-core.js','coop/life-core.js','coop/epi-core.js','coop/romance.js','coop/bridge.js']){ const sc=document.createElement('script'); sc.src=f; sc.async=false; document.body.appendChild(sc); } }
 })();
 </script>
 

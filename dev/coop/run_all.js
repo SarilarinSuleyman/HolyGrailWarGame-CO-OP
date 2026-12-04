@@ -56,6 +56,7 @@ function suite(file, fx) {
     ['co-op C11/C12 NPC battles through the turn combat core (as the battle window runs them)', () => node('m4/war.js', [file, QUICK ? '3' : '4', '3', '--npc-rt'])],
     ['co-op M5 epilogue server (year clock · meetings · restart)', () => node('m5/server.js', [])],
     ['co-op battle news for the players not in a battle (detail by intel)', () => node('m4/watch.js', [file])],
+    ['co-op bond scenes (every servant with its own lines · the morning after the bond held · rivals · a quiet night)', () => node('m4/bond.js', [file])],
     ...(QUICK ? [] : [
       ['dev/sim.js smoke (30 lives)', () => simSmoke(file, 30)],
       ['dev/sim.js smoke beast (15)', () => simSmoke(file, 15, { crisis: 'beast3R' })],
