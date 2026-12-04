@@ -215,14 +215,14 @@ test('05b a reaction window nobody answers closes at its deadline and the turn g
       const st = pageState(b, x.host);
       if (st.over) break;
       if (st.phase === 'window') {
-        const n0 = inputs(x.host, key).length;
+        const n0 = inputs(x.host, key).length, w0 = st.win && st.win.id;
         await x.w.advance(9000);
         assert.equal(inputs(x.host, key).length, n0, 'still open within its time');
         await x.w.advance(9000);
         const ins = inputs(x.host, key);
         assert.ok(ins.length > n0 && ins[ins.length - 1][1] === 'done', 'the window closed by itself and the turn resolved');
         const st2 = pageState(b, x.host);
-        assert.ok(st2.over || st2.phase === 'choose', 'the battle goes on: ' + st2.phase);
+        assert.ok(st2.over || st2.phase === 'choose' || (st2.phase === 'window' && st2.win && st2.win.id !== w0), 'the battle goes on: ' + st2.phase);   // a second Noble Phantasm in the same turn opens its own window
         return;
       }
       for (const p of [x.host, x.ps[0]]) { const sd = sideOf(b, p.playerId); if (st.phase === 'choose' && TC.waiting(st).includes(sd)) await pickM(p, key, { ...npFirst(st, sd), tgt: sd === 'a' ? 'b' : 'a' }); }
