@@ -16342,8 +16342,10 @@ function makeSim(){
     const magic=Object.fromEntries(Object.entries(mg).sort((a,b)=>b[1]-a[1]).slice(0,3));
     return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body}; }
   function pvpCard(v){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1,with:v.ps.slice().sort()};
+    // C12: what I know about each other master's servant (its class is seen unless it is an extra class; more after a battle)
+    const know={}; for(const p of v.ps){ if(p===cwMePid()) continue; const o=cwH(p), oh=o&&H_BY[o.hero]; know[p]=Math.max((w.cw.kn||{})[p]|0,oh&&!(CLS[oh.cls]&&CLS[oh.cls].sp)?45:0); }
     return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster(),...(S.relic&&S.relic===h.id?{relic:1}:{}),
-      with:v.ps.slice().sort(),...(v.team?{team:v.team}:{})}; }
+      know,with:v.ps.slice().sort(),...(v.team?{team:v.team}:{})}; }
   // A card on the board: 'auto' = an absent master (their servant fights alone) · anything that is not a live card = no servant to fight with
   const pvpDown=v=>v!=='auto'&&(!v||typeof v!=='object'||!!v.down);
   const pvpB=(d,slot)=>(H.coopBoard&&H.coopBoard(d,slot))||{};
@@ -16368,9 +16370,11 @@ function makeSim(){
   function pvpStep(){ const w=W(), v=w.pv; if(!v) return;
     if(!pvpCards(v)){ w.cw.wait={k:'pvp',n:v.d,slot:'c:'+v.key,pids:v.ps.slice()}; return; }
     const r=pvpRes(v); if(r){ pvpEnd(v,r); return; }
-    if(!v.told){ v.told=1; log('The battle begins. Give your orders in the battle window — your servant fights on its own judgement until you do.','war'); }
+    if(!v.told){ v.told=1; log('The battle begins. Choose your commands in the battle window, turn by turn.','war'); }
     w.cw.wait={k:'combat',n:v.d,key:v.key,pids:v.ps.slice()}; }
-  function pvpEnd(v,r){ const w=W(), me=cwMePid(), win=pvpWin(r), M=(r.sides||{})[me], sec=Math.round(r.t||0);
+  function pvpEnd(v,r){ const w=W(), me=cwMePid(), win=pvpWin(r), M=(r.sides||{})[me], sec=r.turns?`${r.turns} turn${r.turns>1?'s':''}`:`${Math.round(r.t||0)} s`;
+    // C12: what the battle showed about the other servants stays known (sides by the sorted player ids, as the server numbers them)
+    if(M&&M.know){ const ids=v.ps.slice().sort(), kn=w.cw.kn||(w.cw.kn={}); for(const p of v.ps) if(p!==me){ const k=M.know['abcdefg'[ids.indexOf(p)]]|0; if(k>(kn[p]|0)) kn[p]=Math.min(100,k); } }
     (w.pvDone=w.pvDone||{})[v.key]=1; w.pv=null; if(w.cw.wait&&(w.cw.wait.k==='pvp'||w.cw.wait.k==='combat')) w.cw.wait=null;
     const nm=p=>{ const o=cwH(p), h=o&&H_BY[o.hero]; return `${cwHName(p)}'s ${h?cwN(h):'servant'}`; };
     const next=()=>{ if(v.fin) cwFinalTail(); };   // the final battle settles the night
@@ -16386,8 +16390,8 @@ function makeSim(){
     const myDead=!!(M&&(!M.alive||(v.fin&&!win.includes(me)))), by=v.foes.find(p=>win.includes(p))||v.foes[0], bx=cwH(by);
     if(killed&&!myDead) wrec('mine',`Won a battle against ${v.foes.map(nm).join(', ')}`);
     if(M&&!M.malive){ log(`${nm(by)} broke through to you. Your Command Seals went dark.`,'loss'); S.st.health=0; S.flags.war='dead'; die(`Fell in battle against ${nm(by)}`); return; }   // C3: the master fell
-    if(myDead){ log(`You were overwhelmed by ${nm(by)}. (${sec} s)`,'loss'); w.usedRevive=true; w.hp=0; myHeroDown({hero:bx?bx.hero:'',cls:bx?bx.cls:'',alive:!!(bx&&bx.alive),revealed:true,mname:cwHName(by)}); }
-    else if(win.includes(me)) log(killed?`You won the battle. (${sec} s)`:`Your enemies withdrew from the battlefield. (${sec} s)`,'war');
+    if(myDead){ log(`You were overwhelmed by ${nm(by)}. (${sec})`,'loss'); w.usedRevive=true; w.hp=0; myHeroDown({hero:bx?bx.hero:'',cls:bx?bx.cls:'',alive:!!(bx&&bx.alive),revealed:true,mname:cwHName(by)}); }
+    else if(win.includes(me)) log(killed?`You won the battle. (${sec})`:`Your enemies withdrew from the battlefield. (${sec})`,'war');
     else if(M&&M.gone) log('Your servant got away from the battlefield.','war');
     else log(r.timeout?'Neither side could finish it. Both sides withdrew into the dark.':'The battle ended without a winner.','war');
     next(); }

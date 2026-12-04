@@ -5,9 +5,11 @@
 // (M4.2) live battles between players: a small per-night board (intents · duel cards · duel moves), first write wins.
 // (C2) real-time battles between players: when both duel cards are on the board the server starts the battle and is its authority —
 // the combat core (src/coop/combat.gen.js, built from public/combat/) runs here in lockstep with the pages; the result goes on the board.
+// (C12) turn-based battles between players (the default): every turn the server collects the masters' choices (hidden until the turn
+// resolves, 30 s), resolves the turn with the turn core and sends the inputs; pages replay them. COOP_BT_MODE=rt keeps the real-time C2 battles.
 // An old-style DO class that does not import 'cloudflare:workers', so it also runs as is in the Node tests (dev/coop/m2).
 
-import CombatCore from './combat.gen.js';
+import CombatCore, { CombatTurn } from './combat.gen.js';
 
 export const PROTOCOL_VERSION = 1;
 export const MAX_PLAYERS = 7;
@@ -33,12 +35,14 @@ export const TIMES = {
 };
 const MSG_MAX = 4096, BODY_MAX = 1024, SOCK_MAX = 32;
 const WAR_MAX = 16384; // M4.1: war messages carry the roster · a world · a report (still bounded)
-const WAR_T = new Set(['war_start', 'war_report', 'war_world', 'war_cfg', 'war_sync', 'war_put', 'bt_cmd']);
+const WAR_T = new Set(['war_start', 'war_report', 'war_world', 'war_cfg', 'war_sync', 'war_put', 'bt_cmd', 'bt_pick', 'bt_react']);
 const SLOT_RE = /^[A-Za-z0-9:._-]{1,40}$/, BOARD_MAX = 300, VAL_MAX = 2048; // M4.2 board: slot names · slots per night · one value
 const WAR_DAYS = 30, WAR_KEEP = 3; // highest day number accepted · days of worlds/reports kept in storage
 // C2 battles: one step of the core every BT_MS ms (env.COOP_BT_FAST speeds it up in tests) · a command acts BT_LEAD steps after it reached
 // the server (so every page gets it before that step) · the fight starts BT_WAIT ms after both cards are in · at most BT_CMDS commands per battle
 const BT_MS = 100, BT_LEAD = 2, BT_WAIT = 3000, BT_CMDS = 800;
+// C12 turn battles: time to choose · time in a reaction window · time the pages need to play a turn out (added to the next deadline)
+const BT_TURN_MS = 30000, BT_WIN_MS = 10000, BT_PLAY_MS = 6000;
 const BT_IDS = 'abcdefg'; // side ids of a battle, by the sorted player ids of the meeting
 const BT_K = new Set(['order', 'skill', 'np', 'seal', 'spell', 'range', 'transfer', 'pump', 'react']);
 const BT_F = ['unit', 'tgt', 'order', 'skill', 'seal', 'spell', 'range', 'mode', 'choice'];
@@ -158,6 +162,7 @@ const SHAPE = {
   war_report: { day: 'n', report: 'o' }, war_sync: {}, // M4.1
   war_put: { day: 'n', slot: 's', val: 'v', as: 's' }, // M4.2 (as: '' = my own slot · a player id = fill an absent player's slot with 'auto')
   bt_cmd: { key: 's', cmd: 'o' }, // C2: a command for my side of a running battle
+  bt_pick: { key: 's', pick: 'o' }, bt_react: { key: 's', choice: 's', win: 'n' }, // C12: my choice for this turn · my answer in a reaction window
 };
 const TYPE_OK = { s: x => typeof x === 'string', n: x => typeof x === 'number' && Number.isFinite(x), o: x => !!x && typeof x === 'object' && !Array.isArray(x), a: x => Array.isArray(x), v: x => typeof x === 'string' || (!!x && typeof x === 'object' && !Array.isArray(x)) };
 export function parseMsg(data) {
@@ -333,6 +338,8 @@ export class CoopRoom {
     if (m.t === 'war_sync') return this.warSync(ws, a.pid, m.id);
     if (m.t === 'war_put') return this.warPut(ws, a.pid, m);
     if (m.t === 'bt_cmd') return this.btCmd(ws, a.pid, m);
+    if (m.t === 'bt_pick') return this.btPick(ws, a.pid, m, false);
+    if (m.t === 'bt_react') return this.btPick(ws, a.pid, m, true);
   }
 
   // ---- M3: life phase
@@ -547,7 +554,7 @@ export class CoopRoom {
     const d = await this.wload(), r = this.room, reports = {};
     if (pid === r.hostId) for (const n of Object.keys(d.rep)) reports[n] = Object.entries(d.rep[n]).filter(([k]) => k !== pid).map(([k, report]) => ({ pid: k, report }));
     const boards = {}; for (const [n, B] of Object.entries(d.boards)) boards[n] = B.s;
-    const bts = {}; for (const [k, b] of Object.entries(d.bts)) bts[k] = { ...b, now: this.now() };
+    const bts = {}; for (const [k, b] of Object.entries(d.bts)) bts[k] = this.btPub(b);
     this.send(ws, { t: 'war_state', re: id, day: W.day, cfg: W.cfg, done: Object.keys(W.done), roster: d.roster, worlds: d.worlds, boards, bts, ...(pid === r.hostId ? { reports } : {}), room: this.view() });
   }
   // M4.2: the night board — small per-player values everyone sees: intents ('i'), duel cards ('c:<key>'), duel moves ('m:<key>:<round>').
@@ -602,6 +609,9 @@ export class CoopRoom {
     const card = Object.values(S).find(v => TYPE_OK.o(v) && TYPE_OK.o(v.team)) || {}, team = p => (card.team && typeof card.team[p] === 'string' ? card.team[p].slice(0, 8) : undefined);
     const seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0 || 1;
     const sides = live.map(p => ({ id: BT_IDS[pids.indexOf(p)], ...(team(p) ? { team: team(p) } : {}), ...this.btSide(S[p], hs[pids.indexOf(p)]) }));
+    // C12: what each master knows about the other servants (from their card; a master who sent none: the class, which everyone sees)
+    for (const p of live) { const c = TYPE_OK.o(S[p]) && TYPE_OK.o(S[p].know) ? S[p].know : {}, sd = sides.find(x => x.id === BT_IDS[pids.indexOf(p)]);
+      sd.know = Object.fromEntries(live.filter(q => q !== p).map(q => [BT_IDS[pids.indexOf(q)], typeof c[q] === 'number' && Number.isFinite(c[q]) ? Math.min(100, Math.max(0, Math.round(c[q]))) : 45])); }
     // C7: where it happens — the final night on the Greater Grail's ground · a raid at the raided master's hideout (a Caster defending it
     // fights inside its workshop) · a chance meeting somewhere in the city at night
     const def = card.team ? live.find(p => team(p) === '2') : null, dh = def && CombatCore.HER.HEROES[hs[pids.indexOf(def)].hero];
@@ -609,10 +619,68 @@ export class CoopRoom {
       : { terrain: ['street', 'park', 'forest', 'river'][(seed >>> 0) % 4] };
     const setup = { seed, noEscape: key.startsWith('F'), env, sides };
     const ms = this.btMs(), b = { day, key, ps: pids, a: pids[0], b: pids[1], setup, t0: this.now() + BT_WAIT * ms / BT_MS, ms, cmds: [], end: null };
+    if (this.btTurns()) Object.assign(b, { mode: 'turn', inputs: [], pend: {}, dl: b.t0 + this.btSpan(BT_TURN_MS) });   // C12
     d.bts[key] = b;
     await this.state.storage.put('war:bt:' + key, b);
-    this.broadcast({ t: 'bt_start', ...b, now: this.now() });
+    this.broadcast({ t: 'bt_start', ...this.btPub(b) });
     await this.schedule();
+  }
+  // ---- C12: turn battles. A battle record also holds { mode: 'turn', inputs: [[turn, 'c' | 'r' | 'done', side | window id, value, window id?]],
+  // pend: { side: choice } (this turn's choices so far — never sent before the turn resolves), dl: the deadline of this turn or window }.
+  btTurns() { return this.env.COOP_BT_MODE !== 'rt'; }
+  btSpan(ms) { const f = +this.env.COOP_BT_FAST; return ms / (f > 0 && f <= 100 ? f : 1); }
+  btPub(b) { const { pend, ...x } = b; return { ...x, ...(b.mode === 'turn' ? { chosen: Object.keys(pend || {}) } : {}), now: this.now() }; }
+  btTsim(b) { // the server's turn-core state of a battle: rebuilt from its inputs when not cached
+    if (b.end) return null;
+    const sims = this.sims || (this.sims = new Map());
+    let st = sims.get(b.key);
+    if (!st) { st = CombatTurn.replay(b.setup, b.inputs); sims.set(b.key, st); }
+    return st;
+  }
+  // The sides still to answer: this turn's human sides with a servant able to act · the sides in an open reaction window
+  btWaiting(b, st) { return CombatTurn.waiting(st).filter(s => b.pend[s] === undefined); }
+  async btPick(ws, pid, m, react) {
+    const W = this.warOf(ws, pid, m.id); if (!W) return;
+    const d = await this.wload(), b = d.bts[m.key];
+    const me = b ? (b.ps || [b.a, b.b]).indexOf(pid) : -1, side = BT_IDS[me];
+    if (!b || b.mode !== 'turn' || me < 0 || !b.setup.sides.some(s => s.id === side)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+    const st = this.btTsim(b);
+    if (!st || st.over) { await this.btTick(); return this.send(ws, { t: 'error', code: 'battle_over', re: m.id }); }
+    if (this.now() < b.t0) return this.send(ws, { t: 'error', code: 'too_early', re: m.id });
+    if (b.pend[side] !== undefined) return this.send(ws, { t: 'ack', re: m.id, dup: true });
+    if (!react) {
+      if (st.phase !== 'choose' || !CombatTurn.waiting(st).includes(side)) return this.send(ws, { t: 'error', code: 'bad_phase', re: m.id });
+      const p = m.pick, c = {};   // only plain fields reach the core; the core drops what this side may not do this turn
+      for (const f of ['cmd', 'tgt', 'at', 'skill']) if (typeof p[f] === 'string' && p[f].length <= 32) c[f] = p[f];
+      if (TYPE_OK.o(p.master) && ['spell', 'seal'].includes(p.master.k)) { const v = p.master.k === 'spell' ? p.master.spell : p.master.seal; if (typeof v === 'string' && v.length <= 32) c.master = { k: p.master.k, [p.master.k]: v }; }
+      if (!CombatTurn.choose(st, side, c)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
+      b.pend[side] = st.pick[side]; delete st.pick[side];   // kept aside until the turn resolves (the cached state stays as the inputs say)
+    } else {
+      const w = st.win;
+      if (st.phase !== 'window' || !w || m.win !== w.id || !w.sides.includes(side) || !(w.opts[side] || []).includes(m.choice)) return this.send(ws, { t: 'error', code: 'bad_phase', re: m.id });
+      b.pend[side] = m.choice;
+    }
+    await this.state.storage.put('war:bt:' + b.key, b);
+    this.send(ws, { t: 'ack', re: m.id });
+    this.broadcast({ t: 'bt_chosen', key: b.key, side, now: this.now() });   // who has chosen — never what
+    if (!this.btWaiting(b, st).length) await this.btCommit(b, st);
+  }
+  // Every choice is in (or the time ran out): the inputs of this step go into the record, the turn core resolves, everyone gets them
+  async btCommit(b, st) {
+    const t = st.t, add = [];
+    if (st.phase === 'choose') {
+      for (const s of Object.keys(b.pend).sort()) { add.push([t, 'c', s, b.pend[s]]); CombatTurn.choose(st, s, b.pend[s]); }
+      add.push([t, 'done', 0]);
+    } else if (st.phase === 'window' && st.win) {
+      const id = st.win.id;
+      for (const s of Object.keys(b.pend).sort()) { add.push([t, 'r', s, b.pend[s], id]); CombatTurn.react(st, s, b.pend[s]); }
+      add.push([t, 'done', id]);
+    } else return;
+    const r = CombatTurn.resolve(st);
+    b.inputs.push(...add); b.pend = {};
+    b.dl = this.now() + this.btSpan(BT_PLAY_MS + (r === 'window' ? BT_WIN_MS : BT_TURN_MS));
+    await this.state.storage.put('war:bt:' + b.key, b);
+    this.broadcast({ t: 'bt_turn', key: b.key, inputs: add, dl: b.dl, now: this.now() });
   }
   btSim(b) { // the server's core state of a battle, advanced to now (null after the end)
     if (b.end) return null;
@@ -626,6 +694,7 @@ export class CoopRoom {
   async btCmd(ws, pid, m) {
     const W = this.warOf(ws, pid, m.id); if (!W) return;
     const d = await this.wload(), b = d.bts[m.key];
+    if (b && b.mode === 'turn') return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });   // C12: a turn battle takes bt_pick
     const me = b ? (b.ps || [b.a, b.b]).indexOf(pid) : -1;
     if (!b || me < 0 || !b.setup.sides.some(s => s.id === BT_IDS[me])) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
     const st = this.btSim(b);
@@ -644,8 +713,10 @@ export class CoopRoom {
   async btTick() {
     const d = this.wd; if (!d) return;
     for (const b of Object.values(d.bts)) {
-      const st = this.btSim(b); if (!st || !st.over) continue;
-      const ps = b.ps || [b.a, b.b], sm = CombatCore.summary(st), pid = s => (s ? ps[BT_IDS.indexOf(s)] || null : null);
+      const turn = b.mode === 'turn', st = turn ? this.btTsim(b) : this.btSim(b); if (!st) continue;
+      if (turn && !st.over && this.now() >= b.dl) await this.btCommit(b, st);   // C12: time is up — the servants decide for the ones who did not
+      if (!st.over) continue;
+      const ps = b.ps || [b.a, b.b], sm = (turn ? CombatTurn : CombatCore).summary(st), pid = s => (s ? ps[BT_IDS.indexOf(s)] || null : null);
       let team = sm.team;
       if (team == null && b.setup.noEscape) { // the final night has a winner: the team with the most servant HP still standing
         const score = {}; for (const [id, x] of Object.entries(sm.sides)) score[x.team] = (score[x.team] || 0) + (x.alive && !x.gone ? 1000 + x.hp : 0);
@@ -653,7 +724,7 @@ export class CoopRoom {
       }
       const winners = Object.entries(sm.sides).filter(([, x]) => team != null && x.team === team).map(([id]) => pid(id));
       const sides = {}; for (const [id, x] of Object.entries(sm.sides)) sides[pid(id)] = x;
-      const res = { win: winners[0] || null, winners, team, t: sm.t, timeout: sm.timeout, sides };
+      const res = { win: winners[0] || null, winners, team, t: sm.t, timeout: sm.timeout, sides, ...(turn ? { turns: sm.turns } : {}) };
       this.sims.delete(b.key);
       await this.btResult(b, res);
     }

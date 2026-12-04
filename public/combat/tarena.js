@@ -3,6 +3,9 @@
 // on screen comes from the state and the events of the last resolve.
 //   TurnArena.start(prefs, seed)          a test battle from the arena setup (against the AI)
 //   TurnArena.solo(setup, opts)           a battle this page runs by itself (co-op: an NPC pair) · opts: { side, names, limit?, done(summary), close() }
+//   TurnArena.live(rec, opts) · feed(rec) a battle the room server runs (PvP): rec = { setup, inputs, dl, t0, off, chosen } from the server;
+//                                          opts: { side, names, pick(choice), react(choice, windowId), close() }. This page only sends choices
+//                                          and replays the inputs the server resolved (the same turn core, so the same battle).
 (function () {
   'use strict';
   const T = window.CombatTurn, H = T.HER.HEROES, CLSN = T.HER.CLS, SK = T.KIT.SKILLS, MAGIC = T.CORE.MAGIC, NPK = T.KIT.K;
@@ -108,9 +111,50 @@
   function turnOpen() {
     if (st.over) return endScreen();
     pick = {}; stop();
+    if (MODE.live) { tIv = setInterval(liveTick, 250); liveTick(); draw(); return; }
     if (!sv(ME) || !sv(ME).alive || sv(ME).gone) { go(); return; }   // nothing to choose: the turn runs on its own
     if (MODE.limit) { deadline = Date.now() + MODE.limit * 1000; tIv = setInterval(tick, 200); }
     draw();
+  }
+  // ---- live (PvP): the server's clock and its inputs
+  const srvNow = () => Date.now() + ((MODE.rec && MODE.rec.off) || 0);
+  function liveTick() {
+    const r = MODE.rec; if (!r) return;
+    const total = (st.phase === 'window' ? 10 : 30) * 1000, left = Math.max(0, Math.min(total, r.dl - srvNow())), wait0 = r.t0 - srvNow();
+    $('tTimer').firstElementChild.style.width = (left / total * 100) + '%';
+    $('tTime').textContent = wait0 > 0 ? `starting in ${Math.ceil(wait0 / 1000)} s` : left ? Math.ceil(left / 1000) + ' s' : 'time is up';
+    const c = $('winCnt'), b = $('winBar'); if (c && st.win) { c.textContent = Math.ceil(left / 1000) + ' s'; if (b) b.style.width = (left / total * 100) + '%'; }
+    if (wait0 > 0 || (wait0 > -400 && MODE.wasWaiting)) { MODE.wasWaiting = wait0 > 0; draw(); }
+  }
+  function live(rec, opts) {
+    open(rec.setup, { live: 1, side: opts.side || 'a', names: opts.names, pickFn: opts.pick, reactFn: opts.react, close: opts.close, rec, ap: 0, wasWaiting: 1 });
+    pump();
+  }
+  function feed(rec) { if (!MODE || !MODE.live) return; MODE.rec = rec; pump(); draw(); }
+  // Replays the inputs the server sent, one resolved step at a time (a page that joins late catches up without the show)
+  async function pump() {
+    if (!MODE.live || MODE.pumping) return; MODE.pumping = true;
+    try {
+      for (let g = 0; g < 500; g++) {
+        const ins = MODE.rec.inputs || []; if (MODE.ap >= ins.length) break;
+        const x = ins[MODE.ap++];
+        if (x[1] === 'c') { T.choose(st, x[2], x[3]); continue; }
+        if (x[1] === 'r') { if (st.win && st.win.id === x[4]) T.react(st, x[2], x[3]); continue; }
+        if (x[1] !== 'done') continue;
+        const quiet = ins.slice(MODE.ap).some(y => y[1] === 'done');   // more steps already waiting: catch up without the show
+        $('win').classList.add('hidden'); stop();
+        playing = true; disp = snapshot(); draw();
+        T.resolve(st);
+        await play(st.ev, quiet);
+        playing = false; disp = null; skip = false;
+      }
+    } finally { MODE.pumping = false; }
+    if (!st) return;
+    draw();
+    if (st.over) return endScreen();
+    if (st.phase === 'window' && st.win && st.win.sides.includes(ME)) { if (MODE.winShown !== st.win.id) { MODE.winShown = st.win.id; openWin(); } }
+    else if (st.phase === 'window') { stop(); tIv = setInterval(liveTick, 250); draw(); }
+    else if (MODE.turnShown !== st.t) { MODE.turnShown = st.t; turnOpen(); }
   }
   function tick() {
     const left = Math.max(0, deadline - Date.now());
@@ -121,6 +165,12 @@
   // the turn: send the choice, resolve, play it
   async function go(timeout) {
     if (playing || st.over) return;
+    if (MODE.live) {   // PvP: the choice goes to the server; the turn resolves when everyone has chosen (or the time is up)
+      if (MODE.sent === st.t || !(pick.cmd || pick.skill || pick.master)) return;
+      const p = { ...pick }; if (!p.tgt) p.tgt = FOE; if (!p.cmd) p.cmd = 'guard';
+      MODE.sent = st.t; try { MODE.pickFn(p); } catch (e) {}
+      draw(); return;
+    }
     stop();
     const p = { ...pick };
     if (!p.tgt) p.tgt = FOE;
@@ -147,10 +197,10 @@
   // ---------------- playing the events ----------------
   const DELAY = { chosen: 900, hit: 650, qclash: 900, miss: 450, dodge: 500, np_start: 1100, np: 2500, clash: 2600, np_hit: 800, move: 550, skill: 550, spell: 550, seal: 700,
     down: 800, master_down: 800, revive: 800, endure: 600, leak: 700, reveal: 700, escape: 700, escape_fail: 500, react_res: 500, deathblow: 900, cover: 450, poison: 350, bound: 400, resist: 400 };
-  async function play(evs) {
+  async function play(evs, quiet) {
     for (const e of evs) {
-      apply(e); try { fx(e); } catch (err) { console.warn('turn fx', err); }
-      logEv(e); draw();
+      apply(e); if (!quiet) try { fx(e); } catch (err) { console.warn('turn fx', err); }
+      logEv(e); if (quiet) continue; draw();
       const ms0 = DELAY[e.e] || 0;
       if (ms0 && !skip) await wait(ms0 / speed);
     }
@@ -243,7 +293,8 @@
   }
   const npReady = () => { const o = T.options(st, ME), c = o.cmds.find(x => x.k === 'np'); return (c && c.ok) || (pick.master && pick.master.seal === 'np'); };
   function drawCmd() {
-    const u = sv(ME), m = ms(ME), o = T.options(st, ME), lock = playing || !!st.over || !u.alive || u.gone;
+    const u = sv(ME), m = ms(ME), o = T.options(st, ME), sent = !!MODE.live && MODE.sent === st.t, early = !!MODE.live && MODE.rec && MODE.rec.t0 > srvNow();
+    const lock = playing || !!st.over || !u.alive || u.gone || sent || early || st.phase !== 'choose';
     const tg = $('tTgt'), fs = foes();
     tg.innerHTML = fs.map(s => { const x = sv(s.id), y = ms(s.id);
       return `<button class="btn" data-t="${s.id}:sv" aria-pressed="${FOE === s.id && !pick.at}" ${x && x.alive && !x.gone ? '' : 'disabled'}>${esc(cap(svName(x)))}</button>` +
@@ -266,7 +317,11 @@
     $('tSeals').innerHTML = [0, 1, 2].map(i => `<i class="${i < m.seals ? '' : 'used'}"></i>`).join('');
     const parts = [pick.cmd ? CMD[pick.cmd][0] + (pick.at === 'm' && ['quick', 'arts', 'buster'].includes(pick.cmd) ? ' → ' + foeMs(FOE) : '') : null,
       pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.spell ? MAGIC[pick.master.spell].n : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
-    $('tSum').innerHTML = playing ? '<span class="dim">The turn is playing out…</span>' : parts.length ? 'This turn: <b>' + parts.map(esc).join(' · ') + '</b>' + (pick.cmd ? '' : ' <span class="dim">(no command: Guard)</span>') : '<span class="dim">Choose a command (keys Q · A · B · G · N), a skill and a master action, then end the turn.</span>';
+    const foeIn = MODE.live && MODE.rec && (MODE.rec.chosen || []).some(x => x !== ME);
+    $('tSum').innerHTML = playing ? '<span class="dim">The turn is playing out…</span>' : early ? '<span class="dim">The battle is about to begin…</span>'
+      : sent ? `<b>Your choice is in.</b> <span class="dim">${foeIn ? 'The other side has chosen too — resolving…' : 'Waiting for the other master…'}</span>`
+      : !u.alive || u.gone ? '<span class="dim">Your servant is out of the fight.</span>'
+      : foeIn && !parts.length ? '<span class="dim">The other master has chosen. Choose your command, skill and master action, then end the turn.</span>' : parts.length ? 'This turn: <b>' + parts.map(esc).join(' · ') + '</b>' + (pick.cmd ? '' : ' <span class="dim">(no command: Guard)</span>') : '<span class="dim">Choose a command (keys Q · A · B · G · N), a skill and a master action, then end the turn.</span>';
     $('tGo').disabled = lock || !(pick.cmd || pick.skill || pick.master);
   }
 
@@ -299,7 +354,8 @@
     if (!sv(FOE) || !sv(FOE).alive || sv(FOE).gone) { const f = foes().find(s => sv(s.id) && sv(s.id).alive && !sv(s.id).gone); if (f) FOE = f.id; }
     $('tTurn').textContent = `Turn ${Math.min(st.t, st.maxTurns)} / ${st.maxTurns}`;
     $('tState').textContent = st.over ? '— battle over' : playing ? '— the turn plays out' : st.win ? '— reaction window' : '— choose';
-    $('tTimer').classList.toggle('hidden', !MODE.limit || playing || !!st.over); $('tTime').classList.toggle('hidden', !MODE.limit || playing || !!st.over);
+    const timed = MODE.limit || MODE.live;
+    $('tTimer').classList.toggle('hidden', !timed || playing || !!st.over); $('tTime').classList.toggle('hidden', !timed || playing || !!st.over);
     $('tSkip').classList.toggle('hidden', !playing);
     setHTML($('tA'), card(sv(ME), ms(ME))); setHTML($('tB'), card(sv(FOE), ms(FOE)));
     const d = dist(ME, FOE); $('tDist').textContent = DISTN[d];
@@ -320,9 +376,13 @@
       <div class="cnt" id="winCnt"></div><div class="tbar"><b id="winBar" style="width:100%"></b></div>
       <div class="ch" id="winCh">${opts.map(o => `<button class="btn" data-r="${o}">${esc(REACT[o][0])}<small>${esc(REACT[o][1])}</small></button>`).join('')}</div>
       <div class="note">${named ? 'You know who it is — you may answer with your own Noble Phantasm when its gauge is full.' : 'You know its class, not its true name: you can only brace or dodge.'}${MODE.limit ? ' If you do not choose, the servant decides.' : ''}</div></div>`;
-    $('winCh').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; T.react(st, ME, b.dataset.r); closeWin(); };
+    $('winCh').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return;
+      if (MODE.live) { if (MODE.winSent === w.id) return; MODE.winSent = w.id; try { MODE.reactFn(b.dataset.r, w.id); } catch (e2) {}
+        $('winCh').querySelectorAll('button').forEach(x => { x.disabled = true; x.setAttribute('aria-pressed', x === b); }); box.querySelector('.note').textContent = `「${REACT[b.dataset.r][0]}」 — waiting for the window to close.`; return; }
+      T.react(st, ME, b.dataset.r); closeWin(); };
     const f = $('winCh').querySelector('button'); if (f) f.focus();
     stop();
+    if (MODE.live) { tIv = setInterval(liveTick, 250); liveTick(); draw(); return; }
     if (MODE.limit) { const total = 10000; deadline = Date.now() + total;
       tIv = setInterval(() => { const left = Math.max(0, deadline - Date.now()); const c = $('winCnt'), b0 = $('winBar'); if (c) c.textContent = Math.ceil(left / 1000) + ' s'; if (b0) b0.style.width = left / total * 100 + '%'; if (!left) winAuto(); }, 200); }
     draw();
@@ -416,5 +476,5 @@
     if (k) { const b = document.querySelector(`#tCards [data-c=${k}]`); if (b && !b.disabled) { e.preventDefault(); b.click(); } }
     else if (e.key === 'Enter' && !$('tGo').disabled && e.target === document.body) { e.preventDefault(); go(); }
   });
-  window.TurnArena = { start, solo, state: () => st, busy: () => playing };
+  window.TurnArena = { start, solo, live, feed, state: () => st, busy: () => playing };
 })();

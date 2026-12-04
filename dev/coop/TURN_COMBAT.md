@@ -49,5 +49,7 @@ rivals (C6), terrain and the Caster workshop (C7), secrecy of magecraft (C7), NP
 3. ✅ Co-op NPC battles in the window (C11 path, switched on, `TurnArena.solo`). Intel goes in both ways: what you know about the NPC servant
    (its class is seen unless it is an extra class; its true name once revealed) and what it knows about yours; afterwards Buster glimpses and released
    Noble Phantasms stay known (class / true name revealed in the engine). The final night has no escape. Magecraft toned down; NPC magecraft at most level 3.
-4. PvP: the room server collects both sides' choices per turn (30 s), resolves, broadcasts; engines read the result as before.
+4. ✅ PvP: the room server collects every side's choice per turn (hidden until the turn resolves; 30 s, then the servant decides), answers in
+   reaction windows (10 s), resolves with the turn core and sends the inputs (`bt_pick` · `bt_react` · `bt_chosen` · `bt_turn`, src/coop/PROTOCOL.md);
+   pages replay them (`TurnArena.live`). Duel cards carry what each master knows; afterwards it stays known. Tests: dev/coop/m4/tbattle.js.
 5. Balance: the win-rate table and tuning for the turn core.

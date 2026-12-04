@@ -4,6 +4,7 @@
 //   node dev/coop/m4/battle.js            all tests
 //   node dev/coop/m4/battle.js --selftest plants bugs in a copy of room.js; every one must be caught
 'use strict';
+process.env.COOP_BT_MODE = process.env.COOP_BT_MODE || 'rt';   // C12: this file tests the real-time battles (turn battles: m4/tbattle.js)
 const assert = require('assert/strict');
 const { spawnSync } = require('child_process');
 const { boot, cleanup } = require('../m2/harness');

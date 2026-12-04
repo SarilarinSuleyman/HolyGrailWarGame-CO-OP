@@ -64,7 +64,7 @@
     const note = (kind, code) => { st.notice = code ? { kind, code, at: now() } : null; };
     const nameOf = (room, pid) => { const p = room && room.players.find(x => x.playerId === pid); return p ? p.name : null; };
     const W = () => st.war || (st.war = { day: 0, cfg: null, roster: null, worlds: {}, reports: {}, done: [], boards: {}, bts: {} });
-    const btIn = (b, at) => { const w = W(), o = w.bts[b.key] || {}; w.bts[b.key] = { ...o, ...b, cmds: (b.cmds || o.cmds || []).slice(), off: at - now() }; };
+    const btIn = (b, at) => { const w = W(), o = w.bts[b.key] || {}; w.bts[b.key] = { ...o, ...b, cmds: (b.cmds || o.cmds || []).slice(), ...(b.mode === 'turn' ? { inputs: (b.inputs || o.inputs || []).slice(), chosen: (b.chosen || []).slice() } : {}), off: at - now() }; };
     const bset = (n, slot, pid, val) => { const b = W().boards, B = b[n] || (b[n] = {}), S = B[slot] || (B[slot] = {}); S[pid] = val; };
     // Keep only the last few nights in memory (the engine reads the night it is on)
     const trim = () => { const w = st.war, keep = w.day - 4; for (const k of Object.keys(w.worlds)) if (+k.replace('F', '') < keep) delete w.worlds[k]; for (const k of Object.keys(w.reports)) if (+k < keep) delete w.reports[k]; for (const k of Object.keys(w.boards)) if (+k < keep) delete w.boards[k]; for (const [k, b] of Object.entries(w.bts || {})) if (b.day < keep) delete w.bts[k]; };
@@ -158,6 +158,9 @@
         case 'bt_start': { const { t, v, seq, room, now: at, ...b } = m; btIn({ ...b, cmds: [], end: null }, at); break; }
         case 'bt_cmd': { const b = W().bts[m.key]; if (b && !b.cmds.some(c => c[0] === m.n && JSON.stringify(c[1]) === JSON.stringify(m.cmd))) { b.cmds.push([m.n, m.cmd]); b.off = m.now - now(); } break; }
         case 'bt_end': { const b = W().bts[m.key]; if (b) b.end = m.res; break; }
+        // ---- C12 turn battles: the inputs of each resolved step (in order) · who has chosen this turn (never what)
+        case 'bt_turn': { const b = W().bts[m.key]; if (b && Array.isArray(m.inputs)) { const ins = b.inputs || (b.inputs = []); if (!ins.length || JSON.stringify(ins.slice(-m.inputs.length)) !== JSON.stringify(m.inputs)) ins.push(...m.inputs); b.dl = m.dl; b.chosen = []; b.off = m.now - now(); } break; }
+        case 'bt_chosen': { const b = W().bts[m.key]; if (b) { b.chosen = b.chosen || []; if (!b.chosen.includes(m.side)) b.chosen.push(m.side); } break; }
         case 'room_closed':
           end('room_closed:' + (m.reason || ''));
           break;
@@ -237,6 +240,8 @@
       },
       warCfg: (speed, timer) => !!send('war_cfg', { speed, timer }),
       btCmd: (key, cmd) => !!send('bt_cmd', { key, cmd }), // C2: a command for my side (the side is set by the server)
+      btPick: (key, pick) => !!send('bt_pick', { key, pick }), // C12: my choice for this turn
+      btReact: (key, choice, win) => !!send('bt_react', { key, choice, win }), // C12: my answer in a reaction window
       warSync: () => !!send('war_sync'),
       me() { const r = st.room, y = st.you; return r && y ? r.players.find(p => p.playerId === y.playerId) || null : null; },
       retry() { if (st.phase === 'lost' || st.phase === 'replaced') { st.tries = 0; open(); } },

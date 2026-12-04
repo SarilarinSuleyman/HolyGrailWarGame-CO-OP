@@ -37,6 +37,7 @@ async function boot(opt = {}) {
     RL: rt.rateLimiter(opt.limit),
     ASSETS: { fetch: async r => new Response('ASSET ' + new URL(r.url).pathname, { status: 200 }) },
     __COOP_NOW: () => rt.clock.t,
+    ...(process.env.COOP_BT_MODE ? { COOP_BT_MODE: process.env.COOP_BT_MODE } : {}),   // C12: 'rt' = the real-time battles of C2
   };
   if (!opt.noCoop) env.COOP_ROOM = rt.namespace(mod.CoopRoom, env);
   const ctx = { waitUntil() {}, passThroughOnException() {} };

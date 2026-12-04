@@ -49,6 +49,7 @@ function suite(file, fx) {
     ['co-op C2 battle server (lockstep · results · restart)', () => node('m4/battle.js', [])],
     // new checks go here, after the gated ones (GATE indexes the list above)
     ['turn combat core (C12: dev/combat/turn_test.js)', () => node('dev/combat/turn_test.js', [])],
+    ['co-op C12 turn battle server (hidden choices · deadlines · reaction windows · replay · restart)', () => node('m4/tbattle.js', [])],
     ['co-op pre-war catalyst varies per player', () => node('m3/relic_variety.js', [file, QUICK ? '24' : '40'])],
     ['co-op C11/C12 NPC battles through the turn combat core (as the battle window runs them)', () => node('m4/war.js', [file, QUICK ? '3' : '4', '3', '--npc-rt'])],
     ...(QUICK ? [] : [

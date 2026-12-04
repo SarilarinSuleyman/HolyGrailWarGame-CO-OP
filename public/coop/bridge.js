@@ -298,15 +298,17 @@
       btOpen();
       btFrame.onload = () => {
         try {
-          btFrame.contentWindow.CombatArena.live(w.bts[key], { side, names,
-            send: cmd => client.btCmd(key, cmd), close: () => { btShut[key] = 1; btBox.style.display = 'none'; btKey = null; } });
+          const cw = btFrame.contentWindow, close = () => { btShut[key] = 1; btBox.style.display = 'none'; btKey = null; };
+          if (w.bts[key].mode === 'turn' && cw.TurnArena)   // C12: a turn battle — my choices and reactions go to the server
+            cw.TurnArena.live(w.bts[key], { side, names, pick: p => client.btPick(key, p), react: (c, id) => client.btReact(key, c, id), close });
+          else cw.CombatArena.live(w.bts[key], { side, names, send: cmd => client.btCmd(key, cmd), close });
           btReady = true;
         } catch (e) {}
       };
       btFrame.src = 'combat/index.html?live=1&k=' + encodeURIComponent(key);
       return;
     }
-    if (btKey && btReady && w && w.bts[btKey]) { try { btFrame.contentWindow.CombatArena.feed(w.bts[btKey]); } catch (e) {} }
+    if (btKey && btReady && w && w.bts[btKey]) { try { const r = w.bts[btKey], cw = btFrame.contentWindow; if (r.mode === 'turn') cw.TurnArena.feed(r); else cw.CombatArena.feed(r); } catch (e) {} }
   }
 
   client.subscribe(st => {
