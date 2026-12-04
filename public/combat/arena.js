@@ -91,7 +91,40 @@
     last = performance.now(); acc = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
   // Puts the battle in st on the screen (lane tokens · command panel · log)
+  // C8: a sprite per servant token (by unit id) and the line each servant says before its Noble Phantasm (only some have one)
+  const SPR = {};
+  const CHANT = {
+    artoria: 'Light of every star that ever fell — gather in this blade.', mordred: 'Father, look at me. This is MY blade!', gilgamesh: 'Wake, Ea. Let them see the world before it had a shape.',
+    emiya: 'Steel is my body, and fire is my blood.', emiya_alter: 'No hope, no regret — only steel left to shoot.', karna: 'Take my armour, god of thunder — take it, and burn with me.',
+    arjuna: 'Lord Shiva, lend me the arrow that ends all things.', cuchulainn: 'Your heart is already pierced — the spear only has to arrive.', heracles: '■■■■■■——!!',
+    jeanne: 'Lord, I give You this flag. Shield those who stand behind me.', jalter: 'Burn, all of you. This is the fire you lit for me.', medusa: 'Run while you still can.',
+    achilles: 'Come, my immortal steeds — we ride through all of it!', alexander: 'My friends across time — gather! We ride again!', gilles: 'Behold, Jeanne! The book of the deep calls them all!',
+    tamamo: 'A sun on the water, a mirror in the dark — shine.', ishtar: 'Down on your knees before the Mountain of Heaven!', ereshkigal: 'Be judged in the land of no return.',
+    lancelot: 'Arrrthurrr——!!', siegfried: 'Fall, sunset of the dragon — Balmung!', okita: 'One step, three strikes. You will not see the second.', kojiro: 'Three arcs, one moment. There is nowhere to run.',
+    ozymandias: 'Look upon my works, mighty one — and despair.', merlin: 'A garden where no one is ever sad again… welcome.', solomon: 'Return to me, everything I lent this world.',
+  };
+  function cutIn(e) {
+    const u = U(e.unit); if (!u) return; const foe = u.team !== myTeam(), L = document.body;   // above everything, the reaction window too
+    L.querySelectorAll('.cutin').forEach(x => x.remove());
+    const d = document.createElement('div'); d.className = 'cutin' + (foe ? ' foe' : ''); d.setAttribute('aria-hidden', 'true');
+    const say = CHANT[u.hero];
+    d.innerHTML = portrait(u.hero) + (say ? `<div class="say">“${esc(say)}”</div>` : '') + `<div class="np">「${esc(e.n)}」</div><div class="rk">${esc(e.rank || '')} · ${esc(npKindName(e.kind))} · ${esc(u.name)}</div>`;
+    L.appendChild(d); setTimeout(() => d.remove(), 2500);
+  }
+  // play the matching sprite action for an event
+  function animate(e) {
+    const p = (uid, a) => { const s = SPR[uid]; if (s) s.play(a); };
+    if (e.e === 'hit') { p(e.unit, 'attack'); const t = U(e.tgt); if (t && t.type === 'sv' && e.v) p(e.tgt, t.stance === 'defend' ? 'guard' : 'hit'); }
+    else if (e.e === 'np_start') { p(e.unit, 'ultimate'); cutIn(e); }
+    else if (e.e === 'np') p(e.unit, 'ultimate');
+    else if (e.e === 'np_hit') { const t = U(e.tgt); if (t && t.type === 'sv') p(e.tgt, e.re === 'defend' ? 'guard' : 'hit'); }
+    else if (e.e === 'dodge') p(e.unit, 'dodge');
+    else if (e.e === 'react_res' && e.choice === 'defend') p(e.unit, 'guard');
+    else if (e.e === 'down' || e.e === 'fade' || e.e === 'deathblow') p(e.unit, 'down');
+    else if (e.e === 'revive') { const s = SPR[e.unit]; if (s) s.play('idle_force'); }
+  }
   function open1(note) {
+    for (const k of Object.keys(SPR)) delete SPR[k];
     $('setup').classList.add('hidden'); $('battle').classList.remove('hidden'); $('end').classList.add('hidden'); $('win').classList.add('hidden');
     $('log').innerHTML = ''; seenLog = 0; endShown = false; paused = false; speed = 1; tgtMode = 'sv';
     $('pause').textContent = 'Pause'; $('pause').setAttribute('aria-pressed', false); $('spd').textContent = '×1';
@@ -101,7 +134,8 @@
     if (st && st.env) { const T = C.TERRAIN[st.env.terrain] || {}, ws = st.env.workshop && st.sides.find(s => s.id === st.env.workshop);   // C7: where the battle happens
       line(`<span class="dim">Battlefield: ${esc(T.n || st.env.terrain)} · ${st.day ? 'day' : 'night'}${T.civ ? ' · civilians nearby — a wide Noble Phantasm here breaks the secrecy of magecraft' : ''}${ws ? ` · ${ws.id === ME ? 'your' : esc(ws.name) + "'s"} workshop` : ''}</span>`, '', 0); }
     for (const u of st.units) { const foe = u.team !== myTeam(); const d = document.createElement('div'); d.className = 'tok ' + u.type + (foe ? ' foe' : '') + (u.side !== ME && !foe ? ' ally' : ''); d.id = 'tok-' + u.uid.replace(':', '_');
-      d.innerHTML = u.type === 'sv' ? portrait(u.hero, foe ? 'foe' : '') : `<b></b><small>${esc(msName(u.side))}</small>`; $('lane').appendChild(d); }
+      d.innerHTML = u.type === 'sv' ? portrait(u.hero, foe ? 'foe' : '') : `<b></b><small>${esc(msName(u.side))}</small>`; $('lane').appendChild(d);
+      if (u.type === 'sv' && window.CombatSprites) window.CombatSprites.mount(d, u.hero, { scale: 0.5, ground: 150, flip: u.dir < 0 }).then(sp => { if (sp && d.isConnected) { SPR[u.uid] = sp; d.classList.add('has-spr'); } }); }
     $('lane').classList.toggle('mine-right', ME === 'b');
     $('pause').classList.toggle('hidden', !!LIVE); $('spd').classList.toggle('hidden', !!LIVE); $('back').classList.toggle('hidden', !!LIVE);
     if (note) line(`<span class="dim">${esc(note)}</span>`);
@@ -211,7 +245,7 @@
     setHTML($('uA'), unitCard(a, am)); setHTML($('uB'), unitCard(b, bm));
     // lane tokens
     for (const u of st.units) { const d = $('tok-' + u.uid.replace(':', '_')); if (!d) continue;
-      d.style.left = u.x + '%'; d.style.display = (u.type === 'sv' ? (u.alive && !u.gone) : u.alive) ? '' : 'none';
+      d.style.left = u.x + '%'; d.style.display = (u.type === 'sv' ? ((u.alive || SPR[u.uid]) && !u.gone) : u.alive) ? '' : 'none';
       d.classList.toggle('charging', !!(u.act && u.act.k === 'np')); d.classList.toggle('stealth', u.stealth > 0); d.classList.toggle('stun', (u.buffs || []).some(x => x.k === 'stun')); }
     const f = st.field[0]; $('fieldFx').classList.toggle('on', !!f); $('fieldName').textContent = f ? `「${f.n}」 ${Math.max(0, f.until - st.t).toFixed(0)} s` : '';
     // command panel state
@@ -279,6 +313,7 @@
     d.style.left = u.x + '%'; d.style.top = (u.type === 'ms' ? 92 : 18 + Math.random() * 14) + 'px'; $('lane').appendChild(d); setTimeout(() => d.remove(), 1000); }
   function banner(text) { const d = document.createElement('div'); d.className = 'banner'; d.textContent = text; $('lane').appendChild(d); setTimeout(() => d.remove(), 1800); }
   function fx(e) {
+    try { animate(e); } catch (err) { console.warn("sprite fx", err); }   // a sprite problem never stops the battle
     if (e.e === 'hit') floater(e.tgt, e.v, e.crit ? 'crit' : '');
     else if (e.e === 'miss') floater(e.tgt, 'miss', 'miss');
     else if (e.e === 'heal') floater(e.unit, '+' + e.v, 'heal');

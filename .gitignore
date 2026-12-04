@@ -8,3 +8,6 @@ dev/*.uicheck.html
 dev/zh/__pycache__/
 dev/kg/__pycache__/
 dev/ru/__pycache__/
+
+# C8: downloaded FGO sprites (sources for dev/combat/gen_sprites.py)
+dev/combat/fgo_src/

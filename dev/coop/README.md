@@ -288,5 +288,18 @@ mana) · `m4/battle.js` (meeting terrain, raid hideout, final grail).
   deviation 10.5 points; classes between 40% (Caster) and 59% (Avenger).
 - `run_all.js` keeps it that way: the balance gate fails when the spread goes above 14 points.
 
+## C8 — visuals (`coop/c8-visuals`)
+- **Sprites on the battlefield.** The battle window (`public/combat/`, also the live co-op window) draws each servant from its sprite
+  sheet: the 44 hand-made sheets (`assets/sprites/manifest.json`, untouched) and 91 generated sheets for everyone else
+  (`assets/sprites/gen/`, own `manifest.json`). `public/combat/sprites.js` reads both manifests and plays the actions — idle · attack ·
+  hit · dodge · guard · ultimate · down (a fallen servant stays lying on the field). The portrait stays as a fallback.
+- **Generated sheets** (`dev/combat/gen_sprites.py`): each servant's FGO battle sprite (found by `dev/combat/fgo_find.py`) scaled whole to
+  the hand-made sprites' height (natural proportions — an enlarged chibi head looked wrong), 2px blocks, a 26-colour palette, hard
+  alpha, a dark outline, facing right. 7 cells: idle · attack ×3 (wind-up, strike with a slash, follow-through) · hit · guard (with a
+  ward) · down. Two servants not in FGO (Hassan of the Shadow Peak, the Nameless Assassin) are drawn from their portrait on a hooded
+  cloak. Per-servant fixes (head box, a semi-transparent aura) are in `dev/combat/sprite_overrides.json`.
+- **Noble Phantasm cut-in.** When a servant starts its Noble Phantasm a band sweeps across the top of the screen: its portrait, the
+  line it says before the release (25 servants have one), then the true name, rank and class. It shows above the reaction window.
+
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).

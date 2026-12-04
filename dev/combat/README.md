@@ -113,6 +113,7 @@ node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server'
 
   After the battle, write the wounds, the seals spent and the mana back.
 - **Group battles. Done in C4:** teams in the core, raid allies, the final night as one battle of every master (see `dev/coop/README.md` → C4).
+- **Visuals. Done in C8:** sprites for all 135 servants on the battlefield (44 hand-made, 91 generated) and a Noble Phantasm cut-in (see `dev/coop/README.md` → C8).
 - **Balance. Done in C9:** a win-rate table of all 135 servants and tuned power factors (see `dev/combat/BALANCE.md`).
 - **Smarter servants. Done in C5** (see `dev/coop/README.md` → C5):
   - read the enemy's NP charge and reposition;
