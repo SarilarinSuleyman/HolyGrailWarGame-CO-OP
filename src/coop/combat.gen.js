@@ -391,7 +391,12 @@ const G = {};
     meltryllis:  { np: ['curse', 'EX', 'unit', ['drain']], sk: ['tengu', 'charm', 'eyeFalse'], mr: 3 },
     passionlip:  { np: ['bind', 'A', 'unit'], sk: ['monstrous', 'ironWill', 'charm'], mr: 3 },
   };
-  return { SKILLS, PASSIVES, K };
+  // C9 balance: a power factor per servant (health and attack), tuned by dev/combat/tune.js against the win-rate table
+  // (dev/combat/BALANCE.md). The legends keep their order; the spread between the strongest and the weakest is narrowed.
+  // BAL-BEGIN
+  const BAL = { achilles: 0.682, alexander: 1.062, altera: 0.812, amakusa: 0.986, andersen: 1.382, angra: 1.026, arash: 1.800, arjuna: 0.918, artoria: 0.934, asclepius: 1.117, asterios: 0.892, astolfo: 1.165, atalanta: 1.146, avicebron: 1.373, baobhan: 0.823, barghest: 0.837, bb: 0.876, bedivere: 0.813, beowulf: 0.804, boudica: 1.218, brynhild: 0.844, caenis: 0.719, caligula: 0.843, charlemagne: 0.974, chiron: 0.787, circe: 1.013, constantine: 1.109, cuchulainn: 0.931, cursedarm: 1.074, dantes: 0.812, darius: 0.927, davinci: 1.174, diarmuid: 0.846, drake: 1.162, elizabeth: 1.380, emiya: 1.001, emiya_alter: 1.014, enkidu: 0.954, ereshkigal: 0.911, fionn: 0.891, frankenstein: 1.598, gawain: 0.888, georgios: 1.070, gilgamesh: 0.923, gilles: 1.430, habetrot: 1.252, hector: 0.905, heracles: 0.564, hessian: 0.802, hijikata: 1.185, hippolyta: 0.927, holmes: 0.951, hundred: 1.186, huyan: 1.101, ibaraki: 0.920, ishtar: 0.910, ivan: 1.048, jack: 1.064, jalter: 0.828, jeanne: 0.845, jingke: 1.314, kagekiyo: 0.698, kagetora: 1.156, kama: 0.987, karna: 0.782, kinghassan: 0.998, kintoki: 0.846, kojiro: 1.024, kriemhild: 1.003, lancelot: 0.723, lanling: 0.895, leonidas: 1.133, lilith: 0.907, lishuwen: 1.206, lubu: 0.835, medb: 1.151, medea: 1.128, medusa: 1.086, meltryllis: 0.807, melusine: 0.819, merlin: 1.236, mordred: 0.926, morgan: 1.080, mozart: 1.285, muramasa: 1.038, musashi: 0.930, nameless: 1.058, napoleon: 1.000, nero: 0.920, nitocris: 1.174, nobunaga: 1.016, odysseus: 1.094, okita: 0.992, orion: 0.893, ozymandias: 0.974, paracelsus: 1.184, passionlip: 0.940, penthesilea: 0.851, percival: 0.901, prelati: 1.178, ptolemaios: 0.977, qinliangyu: 0.970, qinshihuang: 0.912, quetzalcoatl: 0.899, quixote: 1.087, raikou: 1.062, rama: 0.760, richard: 0.794, robin: 1.012, romulus: 0.819, salieri: 0.795, sanson: 1.336, sanzang: 0.997, scathach: 0.784, semiramis: 1.156, serenity: 1.160, shakespeare: 1.455, sheba: 1.113, shingen: 0.960, shuten: 0.933, siegfried: 0.773, sigurd: 0.839, solomon: 1.179, spartacus: 0.939, superorion: 0.891, suzuka: 0.899, tamamo: 0.969, tamamocat: 0.860, teach: 1.060, tesla: 1.267, tomoe: 1.144, tristan: 0.877, ushiwaka: 0.858, vlad: 1.207, yuyoku: 1.448 };
+  // BAL-END
+  return { SKILLS, PASSIVES, K, BAL };
 });
 
 }).call(G);
@@ -490,7 +495,7 @@ const G = {};
         const u = { uid: sd.id + ':' + k, side: sd.id, team, type: 'sv', hero: h.id, name: h.name, cls: h.cls, P, traits: h.traits, fem: !!h.fem,
           reach: c.reach, ranged: !!c.ranged, magic: !!c.magic, mr: kit.mr != null ? kit.mr : c.mr, pa: [...c.pa, ...(kit.pa || [])], sk: (kit.sk || []).slice(0, 3),
           np: { t: kit.np[0], r: RV(kit.np[1]), rank: kit.np[1], k: kit.np[2], f: kit.np[3] || [], name: h.np }, npCd: 0,
-          hpMax: Math.round(250 + P.end * 50), sm: sv.sm == null ? 80 : clamp(sv.sm, 0, 100), trust: sv.trust == null ? 50 : clamp(sv.trust, 0, 100), compat: sv.compat == null ? 50 : clamp(sv.compat, 0, 100),
+          hpMax: Math.round((250 + P.end * 50) * ((KIT.BAL || {})[h.id] || 1)), bal: (KIT.BAL || {})[h.id] || 1, sm: sv.sm == null ? 80 : clamp(sv.sm, 0, 100), trust: sv.trust == null ? 50 : clamp(sv.trust, 0, 100), compat: sv.compat == null ? 50 : clamp(sv.compat, 0, 100),
           x: home + dir * (k * 4), dir, alive: true, gone: false, order: { k: 'auto', tgt: null }, act: null, cdAtk: 0.5 + k * 0.3, cds: {}, buffs: [], stance: 'normal',
           dmgTaken: 0, guts: 0, refusedAt: -99, obeyUntil: 0, stealth: 0, critNext: 0, kavacha: kit.pa && kit.pa.includes('kavacha') ? 1 : 0, lives: kit.pa && kit.pa.includes('godHand') ? 1 : 0 };
         u.hp = sv.hpPct != null ? clamp(Math.round(u.hpMax * sv.hpPct / 100), 1, u.hpMax) : sv.hp == null ? u.hpMax : clamp(sv.hp, 1, u.hpMax);
@@ -532,7 +537,7 @@ const G = {};
     if (u.stance === 'defend') def += 0.45;
     if (inWorkshop(st, u)) { def += 0.15; atk += 0.1; }   // C7: Territory Creation — a Caster in its own workshop
     let spdE = 0; if (st.env.workshop && u.type === 'sv' && sideOf(st, u.side).team !== sideOf(st, st.env.workshop).team && st.units.some(x => inWorkshop(st, x) && live(x))) spdE = -0.12;   // ... and its bounded field drags at intruders
-    return { atk: atk * low, def: clamp(def, -0.6, 0.85), eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: 0.05 + P.luck * 0.02 + bsum(u, 'crit'), spd: 1 + bsum(u, 'spd') + spdE, acc: bsum(u, 'acc') - bsum(u, 'blind'), low };
+    return { atk: atk * low * (u.bal || 1), def: clamp(def, -0.6, 0.85), eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: 0.05 + P.luck * 0.02 + bsum(u, 'crit'), spd: 1 + bsum(u, 'spd') + spdE, acc: bsum(u, 'acc') - bsum(u, 'blind'), low };
   }
 
   // ---- Commands: queued with the delay of the master's distance (seals, spells and the master's own settings act at once)

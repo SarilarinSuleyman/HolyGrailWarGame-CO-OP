@@ -278,5 +278,15 @@ Tests: `core_test.js` +6 (rivals meet · UBW blunts the Gate · NP clash · Rho 
 Tests: `core_test.js` +7 (default and unknown terrain · workshop · forest vs park · secrecy in the street, none in the forest · grail
 mana) · `m4/battle.js` (meeting terrain, raid hideout, final grail).
 
+## C9 — balance (`coop/c9-balance`)
+- `node dev/combat/balance.js [opponents]` plays every servant against opponents spread over the roster (NPC against NPC, full health,
+  the same master) and prints the win-rate table; `--md` writes [`dev/combat/BALANCE.md`](../combat/BALANCE.md).
+- Untuned, the spread was wide: Heracles 100%, Arash 2%, a standard deviation of 26 points; Casters averaged 24%, Avengers 80%.
+- Each servant now has a power factor (`BAL` in `public/combat/kits.js`, health and attack). `node dev/combat/tune.js [rounds]
+  [opponents]` tunes them: each servant's target is its untuned win rate pulled 65% of the way toward 50%, so the legends keep their
+  order (Heracles still first, Andersen near the bottom) while no one is hopeless. After tuning (100 opponents): 21%–77%, standard
+  deviation 10.5 points; classes between 40% (Caster) and 59% (Avenger).
+- `run_all.js` keeps it that way: the balance gate fails when the spread goes above 14 points.
+
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).

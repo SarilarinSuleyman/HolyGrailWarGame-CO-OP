@@ -91,7 +91,7 @@
         const u = { uid: sd.id + ':' + k, side: sd.id, team, type: 'sv', hero: h.id, name: h.name, cls: h.cls, P, traits: h.traits, fem: !!h.fem,
           reach: c.reach, ranged: !!c.ranged, magic: !!c.magic, mr: kit.mr != null ? kit.mr : c.mr, pa: [...c.pa, ...(kit.pa || [])], sk: (kit.sk || []).slice(0, 3),
           np: { t: kit.np[0], r: RV(kit.np[1]), rank: kit.np[1], k: kit.np[2], f: kit.np[3] || [], name: h.np }, npCd: 0,
-          hpMax: Math.round(250 + P.end * 50), sm: sv.sm == null ? 80 : clamp(sv.sm, 0, 100), trust: sv.trust == null ? 50 : clamp(sv.trust, 0, 100), compat: sv.compat == null ? 50 : clamp(sv.compat, 0, 100),
+          hpMax: Math.round((250 + P.end * 50) * ((KIT.BAL || {})[h.id] || 1)), bal: (KIT.BAL || {})[h.id] || 1, sm: sv.sm == null ? 80 : clamp(sv.sm, 0, 100), trust: sv.trust == null ? 50 : clamp(sv.trust, 0, 100), compat: sv.compat == null ? 50 : clamp(sv.compat, 0, 100),
           x: home + dir * (k * 4), dir, alive: true, gone: false, order: { k: 'auto', tgt: null }, act: null, cdAtk: 0.5 + k * 0.3, cds: {}, buffs: [], stance: 'normal',
           dmgTaken: 0, guts: 0, refusedAt: -99, obeyUntil: 0, stealth: 0, critNext: 0, kavacha: kit.pa && kit.pa.includes('kavacha') ? 1 : 0, lives: kit.pa && kit.pa.includes('godHand') ? 1 : 0 };
         u.hp = sv.hpPct != null ? clamp(Math.round(u.hpMax * sv.hpPct / 100), 1, u.hpMax) : sv.hp == null ? u.hpMax : clamp(sv.hp, 1, u.hpMax);
@@ -133,7 +133,7 @@
     if (u.stance === 'defend') def += 0.45;
     if (inWorkshop(st, u)) { def += 0.15; atk += 0.1; }   // C7: Territory Creation — a Caster in its own workshop
     let spdE = 0; if (st.env.workshop && u.type === 'sv' && sideOf(st, u.side).team !== sideOf(st, st.env.workshop).team && st.units.some(x => inWorkshop(st, x) && live(x))) spdE = -0.12;   // ... and its bounded field drags at intruders
-    return { atk: atk * low, def: clamp(def, -0.6, 0.85), eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: 0.05 + P.luck * 0.02 + bsum(u, 'crit'), spd: 1 + bsum(u, 'spd') + spdE, acc: bsum(u, 'acc') - bsum(u, 'blind'), low };
+    return { atk: atk * low * (u.bal || 1), def: clamp(def, -0.6, 0.85), eva: bsum(u, 'eva') - bsum(u, 'blind'), crit: 0.05 + P.luck * 0.02 + bsum(u, 'crit'), spd: 1 + bsum(u, 'spd') + spdE, acc: bsum(u, 'acc') - bsum(u, 'blind'), low };
   }
 
   // ---- Commands: queued with the delay of the master's distance (seals, spells and the master's own settings act at once)

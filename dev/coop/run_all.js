@@ -45,6 +45,7 @@ function suite(file, fx) {
     ['co-op M4.2 · C2 live battles (server battles on the night board, final bracket)', () => node('m4/pvp.js', [file, QUICK ? '6' : '8', '4'])],
     ['combat core (dev/combat/core_test.js)', () => node('dev/combat/core_test.js', [])],
     ['combat server bundle up to date (src/coop/combat.gen.js)', () => node('dev/combat/build_server.js', ['--check'])],
+    ['combat balance (C9: win-rate spread of all servants ≤ 14 points)', () => node('dev/combat/balance.js', ['24', '--max-sd', '14'])],
     ['co-op C2 battle server (lockstep · results · restart)', () => node('m4/battle.js', [])],
     ...(QUICK ? [] : [
       ['dev/sim.js smoke (30 lives)', () => simSmoke(file, 30)],
