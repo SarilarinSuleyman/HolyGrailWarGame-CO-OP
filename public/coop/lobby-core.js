@@ -1,6 +1,7 @@
 // co-op M2.1 lobby client — the part without a screen (shared by browser · Node). M3: life-phase requests (start · progress · class claim · READY · kick).
 // M4.1: the shared war — state.war { day, cfg, roster, worlds, reports (host only), done } and its requests.
 // M4.2: state.war.boards { night: { slot: { playerId: value } } } — intents · duel cards · duel moves (warPut).
+// co-op M5: state.epi { year, cfg, meets, ch, over } — the shared post-war life (the year clock, meetings, choices) and its requests.
 // C2: state.war.bts { key: { day, key, a, b, setup, t0, ms, cmds: [[n, cmd]], end, off } } — the real-time battles the server runs;
 // off = the server clock minus this page's clock (from each message's 'now'), so the page steps its own core in time with the server.
 // Talks to the server (src/coop/room.js, protocol src/coop/PROTOCOL.md v1) and builds state. Drawing is in lobby.js.
@@ -53,6 +54,7 @@
       events: [], // { t, playerId, name, seat, reason, at }
       notice: null, // { kind:'error'|'info', code }
       endReason: null, tries: 0, busy: false,
+      epi: null, // co-op M5 { year (open epilogue year), cfg, meets: { year: [[pidA, pidB, kind]] }, ch: { year: { meet: { pid: i } } }, over }
       war: null, // M4.1 { day, cfg:{speed,timer}, roster:{npcs,humans}, worlds:{key:world}, reports:{night:[{pid,report}]} (host), done:[pid], boards:{night:{slot:{pid:val}}} (M4.2) }
     };
     let ws = null, token = null, timer = null, pinger = null, nid = 0, welcomed = false;
@@ -63,6 +65,8 @@
     const emit = () => { for (const f of listeners) try { f(st); } catch (e) {} };
     const note = (kind, code) => { st.notice = code ? { kind, code, at: now() } : null; };
     const nameOf = (room, pid) => { const p = room && room.players.find(x => x.playerId === pid); return p ? p.name : null; };
+    const EP = () => st.epi || (st.epi = { year: 0, cfg: null, meets: {}, ch: {}, over: false }); // co-op M5
+    const cset = (y, k, pid, i) => { const c = EP().ch, Y = c[y] || (c[y] = {}), K = Y[k] || (Y[k] = {}); K[pid] = i; };
     const W = () => st.war || (st.war = { day: 0, cfg: null, roster: null, worlds: {}, reports: {}, done: [], boards: {}, bts: {} });
     const btIn = (b, at) => { const w = W(), o = w.bts[b.key] || {}; w.bts[b.key] = { ...o, ...b, cmds: (b.cmds || o.cmds || []).slice(), off: at - now() }; };
     const bset = (n, slot, pid, val) => { const b = W().boards, B = b[n] || (b[n] = {}), S = B[slot] || (B[slot] = {}); S[pid] = val; };
@@ -96,7 +100,7 @@
     function begin(s) {
       token = s.token;
       st.session = { rid: s.rid, code: s.code, name: s.name };
-      st.you = null; st.room = null; st.seq = 0; st.events = []; st.endReason = null; st.tries = 0; st.war = null;
+      st.you = null; st.room = null; st.seq = 0; st.events = []; st.endReason = null; st.tries = 0; st.war = null; st.epi = null;
       open();
     }
     function open() {
@@ -126,6 +130,7 @@
       if (typeof m.seq === 'number' && m.seq > st.seq) st.seq = m.seq;
       const prev = st.room;
       if (m.room && typeof m.room === 'object' && Array.isArray(m.room.players)) st.room = m.room;
+      if (st.room && st.room.epi && typeof st.room.epi.year === 'number') { const e = EP(); if (st.room.epi.year > e.year) e.year = st.room.epi.year; if (st.room.epi.cfg) e.cfg = st.room.epi.cfg; } // co-op M5
       if (st.room && st.room.war && typeof st.room.war.day === 'number') { const w = W(); if (st.room.war.day > w.day) w.day = st.room.war.day; w.done = (st.room.war.done || []).slice(); if (st.room.war.cfg) w.cfg = st.room.war.cfg; }
       switch (m.t) {
         case 'welcome':
@@ -133,6 +138,7 @@
           st.phase = 'open'; st.tries = 0; welcomed = true; note(null);
           clearI(pinger); pinger = setI(() => { try { ws && ws.send('{"v":1,"t":"ping"}'); } catch (e) {} }, 25000);
           if (st.room && st.room.phase === 'war') send('war_sync'); // M4.1: after a (re)connect, fetch the roster · worlds · reports
+          if (st.room && (st.room.phase === 'epi' || st.room.phase === 'epi_ready' || st.room.phase === 'over')) send('epi_sync'); // co-op M5
           break;
         case 'player_joined': case 'player_connected': case 'player_reconnected': case 'player_disconnected': case 'player_left':
           st.events.push({ t: m.t, playerId: m.playerId, seat: m.seat, name: nameOf(m.room, m.playerId) || nameOf(prev, m.playerId), reason: m.reason, at: now() });
@@ -158,6 +164,13 @@
         case 'bt_start': { const { t, v, seq, room, now: at, ...b } = m; btIn({ ...b, cmds: [], end: null }, at); break; }
         case 'bt_cmd': { const b = W().bts[m.key]; if (b && !b.cmds.some(c => c[0] === m.n && JSON.stringify(c[1]) === JSON.stringify(m.cmd))) { b.cmds.push([m.n, m.cmd]); b.off = m.now - now(); } break; }
         case 'bt_end': { const b = W().bts[m.key]; if (b) b.end = m.res; break; }
+        // ---- co-op M5 shared post-war life
+        case 'epi_started': { const e = EP(); e.year = Math.max(e.year, m.year); e.meets[m.year] = m.meets || []; if (m.cfg) e.cfg = m.cfg; break; }
+        case 'epi_year': { const e = EP(); e.year = Math.max(e.year, m.year); e.meets[m.year] = m.meets || []; for (const y of Object.keys(e.meets)) if (+y < e.year - 3) { delete e.meets[y]; delete e.ch[y]; } break; }
+        case 'epi_choice': cset(m.year, m.meet, m.pid, m.i); break;
+        case 'epi_cfg': EP().cfg = m.cfg; break;
+        case 'epi_over': EP().over = true; break;
+        case 'epi_state': { const e = EP(); e.year = Math.max(e.year, m.year || 0); if (m.cfg) e.cfg = m.cfg; Object.assign(e.meets, m.meets || {}); for (const [y, Y] of Object.entries(m.ch || {})) for (const [k, K] of Object.entries(Y || {})) for (const [pid, i] of Object.entries(K || {})) cset(y, k, pid, i); break; }
         case 'room_closed':
           end('room_closed:' + (m.reason || ''));
           break;
@@ -238,6 +251,13 @@
       warCfg: (speed, timer) => !!send('war_cfg', { speed, timer }),
       btCmd: (key, cmd) => !!send('bt_cmd', { key, cmd }), // C2: a command for my side (the side is set by the server)
       warSync: () => !!send('war_sync'),
+      // ---- co-op M5 shared post-war life
+      async epiReady(entry) { const m = await request('epi_ready', { entry }); return { ok: m.t === 'ack', code: m.code }; },
+      async epiReport(year, report) { const m = await request('epi_report', { year, report }); return { ok: m.t === 'ack', code: m.code }; },
+      // a meeting choice (first write wins: the stored value comes back). as: the other player's slot (-1 = their default, only when allowed)
+      async epiChoice(year, meet, i, as) { const m = await request('epi_choice', { year, meet, i, as: as || '' }); if (m.t === 'ack') cset(year, meet, as || (st.you && st.you.playerId), m.val); return { ok: m.t === 'ack', code: m.code, val: m.val }; },
+      epiCfg: (speed, timer) => !!send('epi_cfg', { speed, timer }),
+      epiSync: () => !!send('epi_sync'),
       me() { const r = st.room, y = st.you; return r && y ? r.players.find(p => p.playerId === y.playerId) || null : null; },
       retry() { if (st.phase === 'lost' || st.phase === 'replaced') { st.tries = 0; open(); } },
       // Forget the session in this tab (the seat on the server stays — a reserved seat frees after 120 seconds, a connected seat remains until the room is closed or deleted)
