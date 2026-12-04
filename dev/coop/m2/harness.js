@@ -11,13 +11,13 @@ let MOD = null, TMP = null;
 async function loadWorker() {
   if (MOD) return MOD;
   TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cupnight-m2-'));
-  for (const f of ['src/worker.js', 'src/known.js', 'src/coop/room.js', 'src/coop/combat.gen.js']) {
+  for (const f of ['src/worker.js', 'src/known.js', 'src/coop/room.js', 'src/coop/epi.js', 'src/coop/combat.gen.js']) {
     fs.mkdirSync(path.join(TMP, path.dirname(f)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
   }
   // run_m2.js --selftest: deliberately plants one bug in the room.js copy
   if (process.env.M2_MUTANT) {
-    const [from, to] = JSON.parse(process.env.M2_MUTANT), f = path.join(TMP, 'src/coop/room.js');
+    const [from, to, file] = JSON.parse(process.env.M2_MUTANT), f = path.join(TMP, file || 'src/coop/room.js'); // co-op M5: a mutant may target src/coop/epi.js
     const src = fs.readFileSync(f, 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10)); // CRLF after a Windows checkout
     if (!src.includes(from)) throw new Error('mutant target not found: ' + from);
     fs.writeFileSync(f, src.replace(from, to));
