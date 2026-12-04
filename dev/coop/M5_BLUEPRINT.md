@@ -140,7 +140,7 @@ Also try it in a browser with two tabs (`serve.js`), including a page refresh in
 
 ## 7. Git workflow (fork → main)
 
-The repository is private: the owner first adds you as a **collaborator** (GitHub → Settings → Collaborators); after accepting you can fork it.
+The repository is public: fork it on GitHub (Fork button) and work in your fork. No collaborator access is needed; changes come back through a pull request.
 
 ```bash
 # once
