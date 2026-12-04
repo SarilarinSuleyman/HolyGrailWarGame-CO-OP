@@ -1242,6 +1242,11 @@ const G = {};
     regen: { n: 'Regeneration', info: 'You heal 4–7 HP at the end of each turn' },
     exorcism: { n: 'Exorcism', info: 'Your servant deals 10% more to an Avenger' },
   };
+  // The bond between a master and its servant (co-op: the relationship of the life — affection or friendship, stages 1–3).
+  // Affection protects the master; friendship fights in step. Stage names as the game shows them
+  const BOND = { love: ['', 'Fondness', 'Longing', 'Lovers'], friend: ['', 'Comrades', 'Best friends', 'Soulmates'] };
+  const bondOf = u => u && u.bond ? u.bond : null;
+  const bondNp = u => { const b = bondOf(u); return !b ? 0 : b.t === 'friend' ? (b.s >= 2 ? 0.12 : 0.05) : 0.05; };   // NP charge
   const BOOSTS = ['atk', 'def', 'eva', 'evaR', 'all', 'shield', 'npUp', 'crit', 'spd', 'regen', 'acc', 'npFast'];
   const AILMENTS = ['weaken', 'weakenAtk', 'poison', 'noheal', 'blind', 'stun', 'confuse', 'pin', 'agiDown', 'expose'];
   // Servant skills that notice an attack on the master
@@ -1298,7 +1303,8 @@ const G = {};
         const u = { uid: sd.id + ':' + k, side: sd.id, team, type: 'sv', hero: h.id, name: h.name, cls: h.cls, P, ranged: !!c.ranged, mr: kit.mr != null ? kit.mr : c.mr,
           fem: !!h.fem, sk: (kit.sk || []).filter(id => KIT.SKILLS[id]).slice(0, 3), np: { t: np[0], rank: np[1], r: RV(np[1]), k: np[2] || 'unit', f: np[3] || [], name: h.np || 'Noble Phantasm' },
           hpMax: Math.round((250 + P.end * 50) * bal), bal, sm: sv.sm == null ? 80 : clamp(sv.sm, 0, 100), gauge: 0, trust: sv.trust == null ? 50 : clamp(sv.trust, 0, 100),
-          buffs: [], cds: {}, alive: true, gone: false, dmgTaken: 0, usedRevive: false, guard: false, ab: 1, orphan: null };
+          buffs: [], cds: {}, alive: true, gone: false, dmgTaken: 0, usedRevive: false, guard: false, ab: 1, orphan: null,
+          bond: sv.bond && BOND[sv.bond.t] && (sv.bond.s | 0) >= 1 ? { t: sv.bond.t, s: clamp(sv.bond.s | 0, 1, 3) } : null, bondUsed: 0 };
         u.hp = sv.hpPct != null ? clamp(Math.round(u.hpMax * sv.hpPct / 100), 1, u.hpMax) : u.hpMax;
         st.units.push(u);
       });
@@ -1356,6 +1362,7 @@ const G = {};
     let p = 0.5 + (agi - agiOf(x)) * 0.1 + (luck - x.P.luck) * 0.05 + bonus - veil;
     if (x.sk.some(k => SENSE.includes(k))) p -= 0.1;
     if (x.cls === 'bow' || x.cls === 'judge') p -= 0.1;
+    const b = bondOf(x); if (b && b.t === 'love' && b.s >= 2) p -= b.s >= 3 ? 0.15 : 0.1;   // Longing · Lovers: it watches over its master
     return Math.round(clamp(p, 0.2, 0.8) * 100) / 100;
   }
   const killAgi = k => KILL[k.k].agi + (k.lv - 1) * 0.5;
@@ -1751,14 +1758,14 @@ const G = {};
     if (tgt.cls === 'caster' && dist === 'close') d *= 1.1;   // a Caster caught up close
     if (tgt.cls === 'avenger') { const mm = masterOf(st, u.side); if (mm && mm.pas.exorcism) d *= 1.1; }   // an exorcist's master
     const mo = bsum(u, 'momentum'); if (mo) { d *= 1 + mo; u.buffs = u.buffs.filter(b => b.k !== 'momentum'); }
-    const crit = rnd(st) < clamp(C.crit + e.crit + u.P.luck * 0.01 + (u.cls === 'shadow' ? 0.1 : 0), 0, 0.6); if (crit) d *= 1.6;   // an Assassin finds the gap
+    const crit = rnd(st) < clamp(C.crit + e.crit + u.P.luck * 0.01 + (u.cls === 'shadow' ? 0.1 : 0) + (bondOf(u) && bondOf(u).t === 'friend' && bondOf(u).s >= 2 ? 0.05 : 0), 0, 0.6); if (crit) d *= 1.6;   // an Assassin finds the gap
     d *= 0.9 + rnd(st) * 0.2;
     const guarded = dP && (dP.cmd === 'guard' || (dP.ab && tgt.cls === 'caster')) && !hasB(tgt, 'stun');   // Caster · Barrier guards while it strikes
     if (guarded) d *= GUARD[card];
     // the hit is told before what it causes (a fall, guts), so a screen playing the events shows them in order
     const ev = { e: 'hit', unit: u.uid, tgt: tgt.uid, card, v: 0, crit: crit ? 1 : 0, guard: guarded ? 1 : 0, ...(o.rps ? { rps: o.rps } : {}) };
     emit(st, ev); ev.v = hurt(st, u, tgt, d, {});
-    u.gauge = clamp(u.gauge + NP_GAIN.hit * (1 + bsum(u, 'npFast')) * (u.cls === 'caster' || u.cls === 'moon' ? 1.25 : 1), 0, 100);   // a Caster's mana charges faster
+    u.gauge = clamp(u.gauge + NP_GAIN.hit * (1 + bsum(u, 'npFast') + bondNp(u)) * (u.cls === 'caster' || u.cls === 'moon' ? 1.25 : 1), 0, 100);   // a Caster's mana charges faster
     if (live(tgt)) tgt.gauge = clamp(tgt.gauge + (guarded ? NP_GAIN.guarded : NP_GAIN.hurt) * (tgt.cls === 'avenger' ? 2 : 1), 0, 100);   // an Avenger feeds on its wounds
     if (ev.v > 0 && live(tgt) && tgt.cls === 'avenger' && abReady(st, tgt)) { const back = Math.max(1, Math.round(ev.v * 0.3)); abUse(st, tgt, { tgt: u.uid, v: back }); hurt(st, tgt, u, back, { raw: 1 }); }   // Revenge
     if (ev.v > 0 && live(u) && u.cls === 'moon' && tgt.gauge > 0 && abReady(st, u)) { const v = Math.min(15, tgt.gauge); tgt.gauge -= v; u.gauge = clamp(u.gauge + v, 0, 100); abUse(st, u, { tgt: tgt.uid, v }); }   // Moon drain
@@ -1786,8 +1793,10 @@ const G = {};
     if (x.type === 'sv') { const sh = x.buffs.find(b => b.k === 'shield'); if (sh) { const a = Math.min(sh.v, d); sh.v -= a; d -= a; if (sh.v <= 0) x.buffs = x.buffs.filter(b => b !== sh); } }
     d = Math.max(0, Math.round(d)); if (!d) return 0;
     x.hp -= d; if (x.type === 'sv') { x.dmgTaken += d; }
+    if (x.type === 'sv' && x.hp > 0 && x.hp < x.hpMax * 0.35 && bondOf(x) && bondOf(x).t === 'friend' && bondOf(x).s >= 3 && !x.bondUsed) { x.bondUsed = 1; buff(st, x, 'all', 0.25, 2, 'bond'); emit(st, { e: 'bond', unit: x.uid, k: 'backToBack', n: 'Back to back' }); }   // Soulmates
     if (x.hp <= 0) {
       if (x.type === 'sv' && hasB(x, 'endure')) { x.hp = 1; x.buffs = x.buffs.filter(b => b.k !== 'endure'); emit(st, { e: 'endure', unit: x.uid }); return d; }
+      if (x.type === 'sv' && bondOf(x) && bondOf(x).t === 'love' && bondOf(x).s >= 3 && !x.bondUsed && live(masterOf(st, x.side))) { x.bondUsed = 1; x.hp = 1; emit(st, { e: 'bond', unit: x.uid, k: 'forYou', n: 'For you' }); return d; }   // Lovers: it will not leave its master
       if (x.type === 'sv' && x.hero === 'heracles' && !x.usedRevive) { x.usedRevive = true; x.hp = Math.round(x.hpMax * 0.5); emit(st, { e: 'revive', unit: x.uid }); return d; }
       x.hp = 0; x.alive = false;
       if (x.type === 'ms') { const sv = servantOf(st, x.side); if (live(sv) && sv.cls === 'bow') sv.orphan = st.t; }   // Independent Action
@@ -2002,7 +2011,7 @@ const G = {};
     }
     return st;
   }
-  return { MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
+  return { BOND, MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
 });
 
 }).call(G);

@@ -305,5 +305,28 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
     ok(used.size >= 4, 'the AI casts its different spells: ' + [...used].join(', ')); }
 }
 
+// 13) The bond of the life: affection protects the master, friendship fights in step
+{
+  const bd = (seed, bond, o = {}) => duel(seed, o.a || 'artoria', o.b || 'cursedarm', { a: { human: 1, sv: { bond }, m: o.am || {} }, b: { human: 1, m: o.bm || {} }, setup: { startDist: 'close' } });
+  ok(T.BOND.love[3] === 'Lovers' && T.BOND.friend[3] === 'Soulmates', 'the stage names');
+  ok(U(bd(1, { t: 'love', s: 9 }), 'a:0').bond.s === 3 && !U(bd(1, { t: 'x', s: 2 }), 'a:0').bond && !U(bd(1, { t: 'love', s: 0 }), 'a:0').bond, 'a bond is checked (stage 1–3, affection or friendship)');
+  // Longing · Lovers: attacks on the master get through less often
+  { const gun = { kill: { k: 'gun', lv: 1 } }, ch = bond => T.options(duel(2, 'cursedarm', 'artoria', { a: { m: gun }, b: { sv: { bond } } }), 'a').kill.chance.b;
+    const c0 = ch(null), c2 = ch({ t: 'love', s: 2 }), c3 = ch({ t: 'love', s: 3 }), f3 = ch({ t: 'friend', s: 3 });
+    ok((c2 < c0 || c2 === 0.2) && (c3 <= c2) && f3 === c0, `Longing and Lovers watch over the master (${c0} → ${c2} → ${c3}; friendship ${f3})`); }
+  // Lovers: survives one fatal blow while its master stands
+  { const st = bd(3, { t: 'love', s: 3 }); const a = U(st, 'a:0'); a.hp = 1; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });
+    const ev = evs(st, 'bond'); ok(ev.length === 1 && ev[0].k === 'forYou' && a.alive || evs(st, 'dodge').length || !evs(st, 'hit').some(e => e.tgt === 'a:0'), 'Lovers: "For you" — it does not fall');
+    if (ev.length) { a.hp = 1; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' }); ok(evs(st, 'bond').length === 1, 'only once a battle'); } }
+  { const st = bd(4, { t: 'love', s: 3 }); U(st, 'a:m').alive = false; U(st, 'a:0').hp = 1; turn(st, null, { cmd: 'buster', tgt: 'a' }); ok(!evs(st, 'bond').length, 'not when its master is down'); }
+  // Soulmates: back to back when badly hurt
+  { const st = bd(5, { t: 'friend', s: 3 }); const a = U(st, 'a:0'); a.hp = Math.round(a.hpMax * 0.4); let g = 0;
+    while (!evs(st, 'bond').length && a.alive && g++ < 6) turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });
+    ok(evs(st, 'bond').some(e => e.k === 'backToBack'), 'Soulmates: "Back to back" when badly hurt'); }
+  // friendship charges the Noble Phantasm faster
+  { const g = bond => { const st = bd(6, bond, { b: 'cuchulainn' }); turn(st, { cmd: 'arts', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); return U(st, 'a:0').gauge; };
+    ok(g({ t: 'friend', s: 2 }) > g(null), 'Best friends: the gauge fills faster'); }
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  turn combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);

@@ -110,6 +110,10 @@ test("02b C3: the master's life on the card → the battle (magecraft levels · 
   assert.deepEqual(me.master.magicLv, { gandr: 3, ward: 1, heal: 2, reinforce: 1 }, 'only known spells, at most 5 entries looked at');
   assert.deepEqual(me.master.magic, ['gandr', 'ward', 'heal', 'reinforce']);
   assert.deepEqual(me.master.pas, { agent: 3, sword: 4 }, 'the arts that work by themselves: known ones, levels clamped');
+  const b2 = await duel(x, '1.2', card({ bond: { t: 'love', s: 7 } }), card({ bond: { t: 'evil', s: 2 } }));
+  const m2 = b2.setup.sides[x.host.playerId === b2.a ? 0 : 1], o2 = b2.setup.sides[x.host.playerId === b2.a ? 1 : 0];
+  assert.deepEqual(m2.servants[0].bond, { t: 'love', s: 3 }, 'the bond of the life goes in (stage clamped)');
+  assert.ok(!o2.servants[0].bond, 'an unknown kind of bond is dropped');
   assert.equal(me.master.body, 4); assert.equal(me.master.hpPct, 40); assert.equal(me.master.circuits, 77); assert.equal(me.servants[0].compat, 80);
   assert.deepEqual(o.master.magic, [], 'no magecraft on the card: none in battle');
   assert.ok(me.master.relic === 1 && !o.master.relic, 'C6: the relic flag (Avalon) passes through only when set');

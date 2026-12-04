@@ -229,7 +229,7 @@
   const D = uid => disp && disp.u[uid];
 
   // ---------------- playing the events ----------------
-  const DELAY = { chosen: 900, hit: 650, rps: 700, ability: 600, kill: 800, qclash: 900, miss: 450, dodge: 500, np_start: 1100, np: 2500, clash: 2600, np_hit: 800, move: 550, skill: 550, spell: 650, seal: 700, decoy: 600, parry: 600, pinned: 500, rune: 500, foresee: 500, confused: 600,
+  const DELAY = { chosen: 900, hit: 650, rps: 700, ability: 600, kill: 800, qclash: 900, miss: 450, dodge: 500, np_start: 1100, np: 2500, clash: 2600, np_hit: 800, move: 550, skill: 550, spell: 650, seal: 700, decoy: 600, parry: 600, bond: 1100, pinned: 500, rune: 500, foresee: 500, confused: 600,
     down: 800, master_down: 800, revive: 800, endure: 600, leak: 700, reveal: 700, escape: 700, escape_fail: 500, react_res: 500, deathblow: 900, cover: 450, poison: 350, bound: 400, resist: 400 };
   async function play(evs, quiet) {
     for (const e of evs) {
@@ -250,7 +250,7 @@
     if (e.e === 'ability' && e.k === 'avenger' && e.v && t) t.hp -= e.v;
     if (e.e === 'ability' && e.k === 'moon' && e.v && t && u) { t.gauge -= e.v; u.gauge += e.v; }
     if ((e.e === 'down' || e.e === 'master_down' || e.e === 'fade') && u) { u.hp = 0; u.alive = false; }
-    if (e.e === 'endure' && u) u.hp = 1;
+    if ((e.e === 'endure' || (e.e === 'bond' && e.k === 'forYou')) && u) u.hp = 1;
     if (e.e === 'revive' && u) u.hp = Math.round(U(e.unit).hpMax * 0.5);
     if (e.e === 'escape' && u) u.gone = true;
     if ((e.e === 'np' || (e.e === 'clash')) && u) u.gauge = 0;
@@ -278,6 +278,7 @@
     else if (e.e === 'revive') sprite(e.unit, 'idle_force');
     else if (e.e === 'spell') { if (e.v && e.spell !== 'alchemy') floater(e.tgt, (e.spell === 'heal' ? '+' : '') + e.v, e.spell === 'heal' ? 'heal' : ''); else floater(e.tgt, e.ok ? e.n : 'resisted', e.ok ? 'heal' : 'miss'); }
     else if (e.e === 'decoy') floater(e.unit, 'a doll', 'miss');
+    else if (e.e === 'bond') { floater(e.unit, e.n, 'heal'); if (mine(e.unit)) banner(e.n); }
     else if (e.e === 'parry') floater(e.unit, 'parried', 'miss');
     else if (e.e === 'pinned') floater(e.unit, 'pinned', 'miss');
     else if (e.e === 'rune' || e.e === 'foresee') floater(e.unit, e.e === 'rune' ? 'Rune Ward' : 'Foresight', 'heal');
@@ -410,8 +411,15 @@
     for (const b of u.buffs) { if (!BUFFN[b.k]) continue; seen[b.k] = Math.max(seen[b.k] || 0, b.turns); }
     for (const [k, t] of Object.entries(seen)) { const [n, c] = BUFFN[k]; out.push(`<span class="tag ${c}" title="${t} turn${t > 1 ? 's' : ''} left">${n} ${t}</span>`); }
     if (u.hero === 'heracles' && !u.usedRevive && know(u.side) >= T.KNOW.name) out.push('<span class="tag up">God Hand</span>');
+    if (u.bond && u.side === ME && !SPEC()) out.push(`<span class="tag bond" title="${esc(bondInfo(u.bond))}">${u.bond.t === 'love' ? '♥' : '★'} ${esc(T.BOND[u.bond.t][u.bond.s])}${u.bondUsed ? ' ✓' : ''}</span>`);   // your bond
     if (u.gone) out.push('<span class="tag">Left the field</span>');
     return out.join('');
+  }
+  // what the bond of the life does in battle (public/combat/turn.js BOND)
+  function bondInfo(b) {
+    if (b.t === 'love') return ['', 'Fondness: Noble Phantasm charges 5% faster', 'Longing: it watches over you — attacks on you get through 10 points less often · NP charge +5%',
+      'Lovers: once a battle it survives a fatal blow while you stand · attacks on you get through 15 points less often · NP charge +5%'][b.s];
+    return ['', 'Comrades: Noble Phantasm charges 5% faster', 'Best friends: NP charge +12% · critical hits +5%', 'Soulmates: NP charge +12% · critical hits +5% · once a battle, badly hurt, it fights back to back with you: all stats +25% for 2 turns'][b.s];
   }
   function card(u, m) {
     const foe = SPEC() || u.team !== myTeam(), k = know(u.side), named = !foe || k >= T.KNOW.name, cls = !foe || k >= T.KNOW.cls;
@@ -509,6 +517,8 @@
       case 'seal': line(e.seal === 'evade' ? `<span class="np">Command Seal — ${esc(n)} is pulled out of the way through space.</span> <span class="dim">Seals left: ${e.left}</span>`
         : `<span class="np">Command Seal 「${esc(e.n)}」 → ${esc(n)}</span> <span class="dim">Seals left: ${e.left}</span>`); break;
       case 'spell': line(`${mine(e.unit) ? 'Your' : esc(cap(foeMs(U(e.unit).side))) + '’s'} ${esc(e.n)}${e.tgt && e.tgt !== e.unit ? ' → ' + esc(N(e.tgt)) : ''}${e.v ? ' (' + (e.spell === 'alchemy' ? 'mana +' : '') + e.v + ')' : ''}${e.gone && e.gone.length ? ' — strips ' + e.gone.map(k => (BUFFN[k] || [k])[0]).join(', ') : ''}${e.ok ? '' : ' — <span class="bad">resisted</span>'}`, 'dim'); break;
+      case 'bond': line(e.k === 'forYou' ? `<span class="np">${esc(n)} will not fall — not while ${mine(e.unit) ? 'you stand' : 'its master stands'}. (For you)</span>`
+        : `<span class="np">${esc(n)} ${mine(e.unit) ? 'and you fight back to back' : 'fights back to back with its master'} — all stats up. (Back to back)</span>`); break;
       case 'decoy': line(`<span class="${mine(e.unit) ? 'good' : 'bad'}">The attack on ${esc(N(e.unit))} strikes a doll — Puppet Decoy.</span>`); break;
       case 'parry': line(`<span class="${mine(e.unit) ? 'good' : 'bad'}">${esc(NC(e.unit))} ${e.unit === ms(ME).uid && !SPEC() ? 'parry' : 'parries'} the blow — Swordsmanship.</span>`); break;
       case 'pinned': line(`${esc(n)} cannot move — its shadow is pinned by Black Keys.`, tone(e.unit) === 'good' ? 'bad' : 'good'); break;

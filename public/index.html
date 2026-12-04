@@ -16406,10 +16406,12 @@ function makeSim(){
     // co-op: a master art that reaches the enemy master in the turn combat (Black Keys · gunfight · exorcism): the strongest one learned
     const kill=[['blackkey','blackkey'],['gunfight','gun'],['exorcism','exorcism']].map(([a,k])=>({k,lv:Math.min(3,(A[a]&&A[a].lv)|0)})).filter(x=>x.lv>0).sort((a,b)=>b.lv-a.lv)[0];
     return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body,...(kill?{kill}:{}),...(Object.keys(pas).length?{pas}:{})}; }
+  // co-op: the bond with my servant goes into the turn battle (affection protects the master · friendship fights in step)
+  function pvpBond(){ const r=typeof relOf==='function'?relOf():null; return r&&r.h===S.hero&&r.stage>=1&&(r.track==='love'||r.track==='friend')?{bond:{t:r.track,s:Math.min(3,r.stage|0)}}:{}; }
   function pvpCard(v){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1,with:v.ps.slice().sort()};
     // C12: what I know about each other master's servant (its class is seen unless it is an extra class; more after a battle)
     const know={}; for(const p of v.ps){ if(p===cwMePid()) continue; const o=cwH(p), oh=o&&H_BY[o.hero]; know[p]=Math.max((w.cw.kn||{})[p]|0,oh&&!(CLS[oh.cls]&&CLS[oh.cls].sp)?45:0); }
-    return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster(),...(S.relic&&S.relic===h.id?{relic:1}:{}),
+    return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster(),...pvpBond(),...(S.relic&&S.relic===h.id?{relic:1}:{}),
       know,with:v.ps.slice().sort(),...(v.team?{team:v.team}:{}),...(v.kind==='raid'?{raid:1}:{})}; }   // co-op: a raid is fought over 15 turns
   // A card on the board: 'auto' = an absent master (their servant fights alone) · anything that is not a live card = no servant to fight with
   const pvpDown=v=>v!=='auto'&&(!v||typeof v!=='object'||!!v.down);
@@ -16477,7 +16479,7 @@ function makeSim(){
     const kMe=Math.round(Math.max(kOf(e,'S'),clsSeen(h)?45:0));
     const setup={seed,env,noEscape:!!ctx.final,...(ctx.attack||ctx.defend||ctx.ambushed?{maxTurns:(typeof CombatTurn!=="undefined"&&CombatTurn.RAID_TURNS)||15}:{}),sides:[   // a raid (mine or theirs): 15 turns
       {id:'a',human:true,know:{b:kFoe},master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(m.pas?{pas:m.pas}:{}),...(m.kill?{kill:m.kill}:{}),...(S.relic&&S.relic===h.id?{relic:1}:{})},
-        servants:[{hero:h.id,hpPct:Math.max(1,Math.round(w.hp)),sm:Math.round(w.sm),trust:Math.round(w.trust),compat:Math.round(w.fit==null?50:w.fit)}]},
+        servants:[{hero:h.id,hpPct:Math.max(1,Math.round(w.hp)),sm:Math.round(w.sm),trust:Math.round(w.trust),compat:Math.round(w.fit==null?50:w.fit),...pvpBond()}]},
       {id:'b',human:false,know:{a:kMe},master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0,...(NPC_KILL[e.aid]?{kill:{k:NPC_KILL[e.aid],lv:2}}:{}),...(npas?{pas:npas}:{})},
         servants:[{hero:e.hero,hpPct:Math.max(1,Math.round(e.hp)),sm:80,trust:60,compat:55}]}]};
     w.npcN=(w.npcN|0)+1; const key=`n${w.day}.${e.i}.${w.npcN}`;
