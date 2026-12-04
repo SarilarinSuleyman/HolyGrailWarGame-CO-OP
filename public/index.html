@@ -16266,7 +16266,7 @@ function makeSim(){
   function cwCheckEnd(){ const w=W(), npcs=contracted(), hs=w.cw.humans.filter(h=>h.alive), n=npcs.length+hs.length+(w.heroAlive?1:0);
     if(n>1&&!(w.final&&!w.heroAlive&&npcs.length+hs.length<=1)) return;
     w.ended=true; w.queue=[];
-    if(w.heroAlive&&n===1) return finale(null);
+    if(w.heroAlive&&n===1){ cwReport(); return finale(null); }   // the last pair: leave the room clock now, not after the wish (the others wait on this report)
     if(npcs.length) return npcWin(npcs[0]);
     if(hs.length){ log(`Notice from the overseer: the Holy Grail War is over. ${hs[0].name}'s ${cwC(H_BY[hs[0].hero])} pair was the last one standing.`,'notice'); cwReport(); return warOver(); }
     log('If no one wins tonight, the Grail sinks back down empty.','war'); cwReport(); warOver(); }
