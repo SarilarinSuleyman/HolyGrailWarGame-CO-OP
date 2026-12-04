@@ -148,5 +148,114 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
   ok(C.eff(st, st.units.find(u => u.uid === 'a:0')).low < 1 || st.log.some(e => e.e === 'fade'), 'a starved servant weakens and fades');
 }
 
+{ // C4 group battles: allies never strike each other; two against one wins most of the time; a free-for-all ends with one side
+  let friendly = 0, two = 0, ffaOk = 0, ffaT = 0;
+  for (let s = 1; s <= 20; s++) {
+    const st = C.create({ seed: s, sides: [{ ...side('a', false, 'cuchulainn'), team: 'x' }, { ...side('c', false, 'medusa'), team: 'x' }, { ...side('b', false, 'artoria'), team: 'y' }] });
+    run(st, { ticks: 4000, each: x => { for (const e of x.ev) if ((e.e === 'hit' || e.e === 'np_hit') && e.unit && e.tgt && e.unit[0] !== 'b' && e.tgt[0] !== 'b') friendly++; } });
+    if (st.over && st.over.team === 'x') two++;
+    const f = C.create({ seed: s, sides: ['a', 'b', 'c', 'd'].map((id, i) => side(id, false, ['heracles', 'emiya', 'medea', 'cuchulainn'][i])) });
+    run(f, { ticks: 6000 }); if (f.over && (f.over.winner || f.over.timeout)) ffaOk++; ffaT += f.t;
+  }
+  ok(!friendly, 'allies never hit each other (' + friendly + ')');
+  ok(two >= 14, 'two servants beat one most of the time (' + two + '/20)');
+  ok(ffaOk === 20, 'a four-side free-for-all always ends (' + ffaOk + '/20, avg ' + Math.round(ffaT / 20) + ' s)');
+  const sm = C.summary(C.create({ seed: 1, sides: [{ ...side('a', false, 'emiya'), team: 'x' }, side('b', false, 'artoria')] }));
+  ok(sm.sides.a.team === 'x' && sm.sides.b.team === 'b', 'summary carries the team of each side');
+}
+
+{ // C5 smarter servants: lore prey first · trust follows the quality of orders · a trusted servant on 'auto' guards itself · trust in the summary
+  let prey = 0;
+  for (let s = 1; s <= 10; s++) {
+    const st = C.create({ seed: s, sides: [side('a', false, 'karna'), side('b', false, 'medusa'), side('c', false, 'arjuna')] });
+    st.units.find(u => u.uid === 'b:0').x = st.units.find(u => u.uid === 'a:0').x + 6;   // the other foe is closer
+    run(st, { ticks: 120 });
+    const h = st.log.filter(e => e.e === 'hit' && e.unit === 'a:0' && e.tgt && e.tgt.endsWith(':0'));
+    if (h.length && h[0].tgt === 'c:0') prey++;
+  }
+  ok(prey >= 8, 'Karna goes for Arjuna first (' + prey + '/10)');
+  // a good call: 'defend' while the enemy Noble Phantasm is charging at the servant
+  let guard = 0, coward = 0;
+  for (let s = 1; s <= 20; s++) {
+    const st = duel(s, 'artoria', 'cuchulainn', { bHuman: true, ma: { range: 'near' } });
+    const b = st.units.find(u => u.uid === 'b:0'); b.sm = 100; b.npCd = 0;
+    C.push(st, { side: 'b', k: 'np', unit: 'b:0', tgt: 'a:0' });
+    for (let i = 0; i < 40 && !(b.act && b.act.k === 'np'); i++) C.step(st);
+    C.push(st, { side: 'a', k: 'react', choice: 'defend' }); run(st, { ticks: 3 });   // the window freezes orders: the reaction is the call
+    if (st.log.some(e => e.e === 'trust' && e.why === 'react' && e.v > 0)) guard++;
+    // a bad call: retreat from a fight that is being won
+    const w = duel(s, 'artoria', 'cuchulainn', { ma: { range: 'near' } }); const f = w.units.find(u => u.uid === 'b:0'); f.hp = f.hpMax * 0.3;
+    const a = w.units.find(u => u.uid === 'a:0'), t0 = a.trust;
+    C.push(w, { side: 'a', k: 'order', unit: 'a:0', order: 'retreat' }); run(w, { ticks: 3 });
+    if (a.trust < t0 && w.log.some(e => e.e === 'trust' && e.why === 'coward')) coward++;
+  }
+  ok(guard >= 18, 'guarding against a coming Noble Phantasm raises trust (' + guard + '/20)');
+  ok(coward === 20, 'fleeing a winning fight lowers trust (' + coward + '/20)');
+  // a flood of orders costs trust
+  { const st = duel(3, 'emiya', 'medusa', { ma: { range: 'near' } }); for (let i = 0; i < 8; i++) { C.push(st, { side: 'a', k: 'order', unit: 'a:0', order: i % 2 ? 'close' : 'keep' }); C.step(st); }
+    run(st, { ticks: 3 }); ok(st.log.some(e => e.e === 'trust' && e.why === 'flood'), 'a flood of orders costs trust'); }
+  // initiative: a trusted servant left on 'auto' guards itself against an enemy Noble Phantasm; a distrustful one does not
+  const init = trust => { let k = 0; for (let s = 1; s <= 30; s++) { const st = duel(s, 'artoria', 'cuchulainn', { sa: { trust } });
+    run(st, { ticks: 1500 }); if (st.log.some(e => e.e === 'initiative')) k++; } return k; };
+  const hi = init(90), lo = init(20);
+  ok(hi > 0 && lo === 0, 'a trusted servant on auto acts on its own initiative (' + hi + ' vs ' + lo + ')');
+  // NPC servants use skills by the situation: under an enemy NP they guard more often than at random
+  ok(typeof C.summary(duel(1, 'emiya', 'medusa')).sides.a.trust === 'number', 'the summary carries the servant\'s trust');
+  const A = JSON.stringify(run(duel(77, 'karna', 'arjuna', { human: false })).log), B = JSON.stringify(run(duel(77, 'karna', 'arjuna', { human: false })).log);
+  ok(A === B, 'the smarter servants stay deterministic');
+}
+
+{ // C6 lore matchups: rivals meet and hit harder · UBW blunts the Gate · rival Noble Phantasms collide · Rho Aias · Avalon
+  const st = run(duel(5, 'karna', 'arjuna', { human: false }), { ticks: 5 });
+  ok(st.log.some(e => e.e === 'lore' && e.what === 'rivals'), 'Karna and Arjuna recognise each other');
+  const dmg = (a, b, seeds = 12) => { let v = 0; for (let s = 1; s <= seeds; s++) { const x = run(duel(s, a, b, { human: false }), { ticks: 400 }); v += x.log.filter(e => e.e === 'hit' && e.unit === 'a:0').reduce((q, e) => q + e.v, 0); } return v; };
+  // the Gate against a servant inside UBW
+  let gateIn = 0, gateOut = 0;
+  for (let s = 1; s <= 10; s++) for (const ubw of [1, 0]) {
+    const x = duel(s, 'gilgamesh', 'emiya', { human: false }); const e = x.units.find(u => u.uid === 'b:0'); e.order = { k: 'keep', tgt: null };
+    if (ubw) e.buffs.push({ k: 'ubw', v: 1, until: 999, src: 'test' });
+    run(x, { ticks: 300 }); const v = x.log.filter(q => q.e === 'hit' && q.tag === 'gate').reduce((q, z) => q + z.v, 0); if (ubw) gateIn += v; else gateOut += v;
+  }
+  ok(gateIn < gateOut * 0.6, 'inside Unlimited Blade Works the Gate of Babylon loses its edge (' + gateIn + ' vs ' + gateOut + ')');
+  // rival NP clash: both charge at each other
+  let clash = 0;
+  for (let s = 1; s <= 10; s++) {
+    const x = duel(s, 'karna', 'arjuna', { human: false }); const [a, b] = ['a:0', 'b:0'].map(id => x.units.find(u => u.uid === id));
+    for (const u of [a, b]) { u.sm = 100; u.npCd = 0; }
+    C.push(x, { side: 'b', k: 'np', unit: 'b:0', tgt: 'a:0' }); C.push(x, { side: 'a', k: 'np', unit: 'a:0', tgt: 'b:0' });
+    run(x, { ticks: 80 }); if (x.log.some(e => e.e === 'lore' && e.what === 'npclash')) clash++;
+  }
+  ok(clash >= 5, 'rival Noble Phantasms collide (' + clash + '/10)');
+  // Rho Aias and Avalon on a 'defend' reaction
+  const react = (hero, relic) => { const x = C.create({ seed: 3, sides: [{ ...side('a', true, hero), master: { name: 'A', relic } }, side('b', true, 'karna')] });
+    const k = x.units.find(u => u.uid === 'b:0'); k.sm = 100; k.npCd = 0; C.push(x, { side: 'b', k: 'np', unit: 'b:0', tgt: 'a:0' });
+    run(x, { ticks: 400, each: q => { if (q.win && q.win.sides.includes('a') && !q.win.choice.a) C.push(q, { side: 'a', k: 'react', choice: 'defend' }); } });
+    return x.log; };
+  ok(react('emiya').some(e => e.e === 'lore' && e.what === 'rhoaias'), 'Emiya raises Rho Aias against a Noble Phantasm');
+  const av = react('artoria', 1), noav = react('artoria', 0);
+  ok(av.some(e => e.e === 'lore' && e.what === 'avalon') && !av.some(e => e.e === 'np_hit' && e.tgt === 'a:0'), 'Artoria with her sheath blocks the Noble Phantasm (Avalon)');
+  ok(!noav.some(e => e.e === 'lore' && e.what === 'avalon'), 'no Avalon without the relic');
+}
+
+{ // C7 environment: terrain from the setup · a Caster in its workshop · forest cover · secrecy in the street · the Greater Grail's mana
+  ok(C.create({ seed: 1, sides: [side('a', false, 'emiya'), side('b', false, 'medea')] }).env.terrain === 'street', 'default terrain: a city street');
+  ok(C.create({ seed: 1, env: { terrain: 'nowhere' }, sides: [side('a', false, 'emiya'), side('b', false, 'medea')] }).env.terrain === 'street', 'unknown terrain falls back');
+  const wins = ws => { let w = 0; for (let s = 1; s <= 30; s++) { const x = run(C.create({ seed: s, env: ws ? { terrain: 'hideout', workshop: 'b' } : { terrain: 'hideout' }, sides: [side('a', false, 'diarmuid'), side('b', false, 'medea')] })); if (x.over && x.over.winner === 'b') w++; } return w; };
+  const inWs = wins(1), outWs = wins(0);
+  ok(inWs > outWs, 'a Caster wins more inside its own workshop (' + inWs + ' vs ' + outWs + ' of 30)');
+  const acc = terrain => { let h = 0, m = 0; for (let s = 1; s <= 15; s++) { const x = run(C.create({ seed: s, env: { terrain }, sides: [side('a', false, 'atalanta'), side('b', false, 'leonidas')] }), { ticks: 600 });
+    for (const e of x.log) if (e.unit === 'a:0' && e.tgt === 'b:0') { if (e.e === 'hit') h++; if (e.e === 'miss') m++; } } return h / Math.max(1, h + m); };
+  const fo = acc('forest'), pa = acc('park');
+  ok(fo < pa, 'ranged shots miss more in the forest (' + fo.toFixed(2) + ') than in the park (' + pa.toFixed(2) + ')');
+  const np = terrain => { const x = C.create({ seed: 2, env: { terrain }, sides: [side('a', true, 'arjuna'), side('b', false, 'medusa')] }); const u = x.units.find(q => q.uid === 'a:0'); u.sm = 100; u.npCd = 0;
+    C.push(x, { side: 'a', k: 'np', unit: 'a:0', tgt: 'b:0' }); run(x, { ticks: 120 }); return x; };
+  const street = np('street'), forest = np('forest');
+  ok(street.log.some(e => e.e === 'secrecy' && e.side === 'a') && C.summary(street).sides.a.breach >= 1, 'a wide Noble Phantasm in a city street breaks the secrecy');
+  ok(!forest.log.some(e => e.e === 'secrecy') && C.summary(forest).sides.a.breach === 0, 'no witnesses in the forest');
+  const g = C.create({ seed: 4, env: { terrain: 'grail' }, sides: [side('a', true, 'emiya'), side('b', true, 'medea')] }); const gu = g.units.find(q => q.uid === 'a:0'); gu.sm = 10;
+  for (const u of g.units) if (u.type === 'sv') u.order = { k: 'keep', tgt: null };
+  run(g, { ticks: 30 }); ok(gu.sm > 10, 'the Greater Grail\'s ground feeds the servants mana');
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);

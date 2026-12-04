@@ -2,8 +2,11 @@
 
 Status: **C1 — foundation built** (branch `coop/c1-combat-core`): a standalone test arena with the deterministic combat core,
 lore kits for all 135 servants, the command panel, master distance and the reaction window. See
-[`dev/combat/README.md`](../combat/README.md) for how to run it, how a battle unfolds and the next stages. It is not yet the
-battle of the co-op war (the M4.2 duel still is) — wiring it in is C2. The user decided: infrastructure first (M4.2), then combat.
+[`dev/combat/README.md`](../combat/README.md) for how to run it, how a battle unfolds and the next stages.
+**C2 — in the co-op war** (branch `coop/c2-live-combat`): the room server runs every battle between players with this core and both
+pages show it live; the M4.2 round duel is gone. The user decided: infrastructure first (M4.2), then combat.
+**C3** life → battle and back · **C4** group battles (raid allies, the final night all together) · **C5** smarter servants (NP reading,
+skills at the right moment, lore prey, trust that follows the orders) — see [`dev/coop/README.md`](README.md).
 
 ## 1. The user's design
 

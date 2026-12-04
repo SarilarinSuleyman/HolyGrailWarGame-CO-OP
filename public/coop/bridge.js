@@ -9,6 +9,8 @@
 // - war decisions have a time limit set by the host (auto-pick when it runs out); the host's time speed applies to everyone
 // M4.2 — live battles between players: the night board (coopMe · coopBoard · coopPut). Values go through the outbox like reports;
 // when this page waits on a board slot that an absent player never fills, it asks the room to fill it with 'auto' after the time limit
+// C2 — real-time battles: while the engine waits on a battle the room server runs, the battle window (combat/index.html?live=1) is shown in
+// a frame over the page. It replays the server's setup and stamped commands in time with the server; this page sends my orders (bt_cmd)
 (function () {
   'use strict';
   const COOP = window.COOP_ROOM;
@@ -24,7 +26,7 @@
       youReady: 'You are READY. Time has stopped — waiting for the other masters.',
       summoning: 'The circle glows… agreeing classes with the other masters', claimFail: 'Could not reach the room server, so the summon was put off. Please choose again.',
       clash: 'Warning: your class clashes with another master (summoned while offline).', ended: 'Disconnected from the room', conn: 'Connecting to the room…', npc: n => 'NPC pairs: ' + n,
-      waitIntents: 'The other masters are choosing tonight\'s action…', waitDuel: 'The other master is choosing a move…', waitBracket: 'Final night — waiting for the other duels to end…',
+      waitIntents: 'The other masters are choosing tonight\'s action…', waitDuel: 'The other master is choosing a move…', waitBracket: 'Final night — waiting for the other duels to end…', waitBattle: 'A battle is under way…', openBattle: 'Battle window',
       day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
       timer: s => `⏱ auto-pick in ${s}s`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
@@ -164,7 +166,7 @@
     if (st.phase === 'ended') m = T.ended;
     else if (!room) m = T.conn;
     else if (!room.phase) m = T.notStarted;
-    else if (wv && wv.wait) m = wv.wait.k === 'day' ? T.waitDay(wv.wait.n) : wv.wait.k === 'final' ? T.waitFinal : wv.wait.k === 'intents' ? T.waitIntents : wv.wait.k === 'pvp' ? T.waitDuel : wv.wait.k === 'pvpb' ? T.waitBracket : T.waitWorld;
+    else if (wv && wv.wait) m = wv.wait.k === 'day' ? T.waitDay(wv.wait.n) : wv.wait.k === 'final' ? T.waitFinal : wv.wait.k === 'intents' ? T.waitIntents : wv.wait.k === 'pvp' ? T.waitDuel : wv.wait.k === 'combat' ? T.waitBattle : wv.wait.k === 'pvpb' ? T.waitBracket : T.waitWorld;
     else if (room.phase === 'war_ready') m = T.allReady;
     else if (room.phase === 'life') { const n = room.players.filter(p => p.life && p.life.ready).length; if (v && v.ready) m = T.waitAll(n, room.players.length); }
     if (outbox.length > 1) m = (m ? m + ' · ' : '') + T.pending(outbox.length);
@@ -214,7 +216,7 @@
   const seenAt = {}, askedAt = {};
   function absentFill() {
     const v = Sim.coop ? Sim.coop() : null, q = v && v.war && v.war.wait, w = W(), me = myPid();
-    if (!q || !q.slot || !w || !me || client.state.phase !== 'open') return;
+    if (!q || !q.slot || q.k === 'combat' || !w || !me || client.state.phase !== 'open') return;
     const B = (w.boards[q.n] || {})[q.slot] || {}, key = q.n + '|' + q.slot, now = Date.now(), r = client.state.room;
     for (const p of q.pids || []) {   // a master already out of the war (or out of the room) shows a 'down' card at once
       if (p === me || B[p] !== undefined || !(w.done.includes(p) || (r && !r.players.some(x => x.playerId === p))) || now - (askedAt[key + p] || 0) < 4000) continue;
@@ -251,6 +253,37 @@
     }
   }
 
+  // ---- C2: the battle window
+  let btBox = null, btFrame = null, btKey = null, btReady = false;
+  const btShut = {};
+  function battleView() {
+    const v = Sim.coop ? Sim.coop() : null, q = v && v.war && v.war.wait, w = W();
+    const key = q && q.k === 'combat' && w && w.bts && w.bts[q.key] && !btShut[q.key] ? q.key : null;
+    if (key && key !== btKey) { // a new battle: (re)load the arena in the frame
+      btKey = key; btReady = false;
+      // side ids follow the sorted player ids of the meeting (C4: up to 7); every side gets its master's name
+      const rec = w.bts[key], ps = rec.ps || [rec.a, rec.b], side = 'abcdefg'[ps.indexOf(myPid())], names = {};
+      ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name) || 'A master'; });
+      if (!btBox) {
+        btBox = document.createElement('div'); btBox.id = 'coopBattle';
+        btBox.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(8,6,12,.92);display:flex';
+        btFrame = document.createElement('iframe'); btFrame.title = T.openBattle; btFrame.style.cssText = 'flex:1;border:0;width:100%;height:100%';
+        btBox.appendChild(btFrame); document.body.appendChild(btBox);
+      }
+      btBox.hidden = false; btBox.style.display = 'flex';
+      btFrame.onload = () => {
+        try {
+          btFrame.contentWindow.CombatArena.live(w.bts[key], { side, names,
+            send: cmd => client.btCmd(key, cmd), close: () => { btShut[key] = 1; btBox.style.display = 'none'; btKey = null; } });
+          btReady = true;
+        } catch (e) {}
+      };
+      btFrame.src = 'combat/index.html?live=1&k=' + encodeURIComponent(key);
+      return;
+    }
+    if (btKey && btReady && w && w.bts[btKey]) { try { btFrame.contentWindow.CombatArena.feed(w.bts[btKey]); } catch (e) {} }
+  }
+
   client.subscribe(st => {
     const room = st.room, me = client.me();
     if (room && me) {
@@ -259,9 +292,10 @@
     }
     if (st.phase === 'open') flush();
     warStep();
+    battleView();
     draw();
   });
-  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); flush(); draw(); }, 1000);
+  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); battleView(); flush(); draw(); }, 1000);
   setInterval(warClock, 250);
   if (!client.resume()) draw();
 })();

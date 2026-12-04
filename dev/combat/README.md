@@ -1,13 +1,14 @@
 # Combat C1 — the foundation of the new battle system
 
-The user's design is in [`dev/coop/COMBAT_DESIGN.md`](../coop/COMBAT_DESIGN.md). C1 lays its foundation as a **standalone test
-arena**. The original game and the co-op war do not use it yet: the M4.2 duel stays the battle of the war until the combat is
-wired in (C2+).
+The user's design is in [`dev/coop/COMBAT_DESIGN.md`](../coop/COMBAT_DESIGN.md). C1 laid its foundation as a **standalone test
+arena**. Since C2 the co-op war uses it: the room server runs every battle between players with this core, and the arena page is the
+battle window (`index.html?live=1`, see `dev/coop/README.md` → C2). The single-player game does not use it.
 
 ```powershell
 node dev/combat/serve.js        # http://127.0.0.1:8795/combat/  (static server, no wrangler)
 node dev/combat/core_test.js    # 25 checks: determinism, all 135 kits, orders, reaction window, distance, seals, obedience, mana
 node dev/combat/build_heroes.js # regenerate public/combat/heroes.js after the game's HEROES table changes
+node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server's copy) after any change in public/combat/*.js
 ```
 
 | File | What it is |
@@ -103,24 +104,22 @@ node dev/combat/build_heroes.js # regenerate public/combat/heroes.js after the g
 
 ## Ideas for the next stages
 
-- **C2 — into the co-op war.** Replace the M4.2 placeholder duel with this core.
-  - The room server runs `step` as the authority (one battle instance per meeting, 10 Hz frames).
-  - Clients only `push` commands, so a reaction window freezes only that battle.
-  - The night board and bracket of M4.2 stay as the meeting system.
-- **Life → battle.** Take the master's numbers from the life phase:
+- **C2 — into the co-op war. Done:** the room server runs the battle (lockstep, 10 steps a second); pages send commands only.
+- **Life → battle. Done in C3** (see `dev/coop/README.md` → C3). Take the master's numbers from the life phase:
   - magic circuits and magecraft branches (`ARTS`);
   - trust and compatibility (`w.trust`);
   - remaining Command Seals (`w.seals`);
   - servant HP and mana from the war.
 
   After the battle, write the wounds, the seals spent and the mana back.
-- **Group battles** (raid allies, the final night all together): multi-servant sides and a target list.
-- **Smarter servants:**
+- **Group battles. Done in C4:** teams in the core, raid allies, the final night as one battle of every master (see `dev/coop/README.md` → C4).
+- **Balance. Done in C9:** a win-rate table of all 135 servants and tuned power factors (see `dev/combat/BALANCE.md`).
+- **Smarter servants. Done in C5** (see `dev/coop/README.md` → C5):
   - read the enemy's NP charge and reposition;
   - use skills at good moments (Instinct before an NP, Battle Continuation at low HP);
   - choose personal targets by personality (Gilgamesh "punishes" fakers, Lancelot hunts Artoria);
   - remember their master's earlier orders (trust rises or falls with good or bad orders).
-- **Lore duels:** special interactions between pairs.
+- **Lore duels. Done in C6** (see `dev/coop/README.md` → C6): special interactions between pairs.
   - Emiya vs Gilgamesh: Unlimited Blade Works counters the Gate of Babylon.
   - Karna vs Arjuna, Achilles vs Hector, Artoria vs Mordred.
 

@@ -176,7 +176,117 @@ Tests:
 | `node dev/coop/m21/run_real.js` | R17 now plays raids, duels and the final bracket with 7 engines on wrangler dev |
 | `node dev/coop/run_all.js --selftest` | + 4 duel mutants (engine RNG in the duel · loser keeps the servant · bracket skipped · two duels a night) |
 
-Known limits: a duel resumes from the night's start after a page reload (the board keeps every move already made, so the replay reaches the same point); if both masters of another final-bracket duel are disconnected (not out of the war), the bracket waits for them.
+Known limits (M4.2): a duel resumes from the night's start after a page reload (the board keeps every move already made, so the replay reaches the same point); if both masters of another final-bracket duel are disconnected (not out of the war), the bracket waits for them.
+
+## C2 — the real-time battle in the co-op war (`coop/c2-live-combat`)
+The M4.2 round duel is gone: when both duel cards are on the board, the **room server runs the battle** with the combat core
+(`public/combat/core.js`, bundled into `src/coop/combat.gen.js` by `node dev/combat/build_server.js`). Both pages show it in the battle
+window (the arena page in a frame, `combat/index.html?live=1`) in lockstep with the server, and orders go to the server as `bt_cmd`.
+Protocol: `src/coop/PROTOCOL.md` → "Real-time battles (C2)".
+
+- **Engine**: `pvpCard` · `pvpStep` waits `{k:'combat'}` until `r:<key>` is on the board · `pvpEnd` applies the result (HP · mana · seals; a fallen servant → the usual servant-loss path). The round duel code (`pvpSim` · `pvpAsk` · moves) is removed.
+- **Server**: `btStart` (from `warPut`) · `btCmd` (stamping) · `btTick` (alarm, every second while battles run) · `btResult` · battles in `war_state`.
+- **Lobby client**: `state.war.bts`, `btCmd(key, cmd)`. **Bridge**: opens and feeds the battle window. **Arena**: `CombatArena.live(rec, opts)` · `feed(rec)`.
+
+Tests:
+
+| command | what |
+|---|---|
+| `node dev/coop/m4/battle.js` (`--selftest`) | 5 tests (7 mutants): start rules (roster heroes · down cards · auto sides · final night) · command stamping and who may command · lockstep (a page replay = the server result) · restart mid-battle |
+| `node dev/coop/m4/pvp.js` | the fake room now runs each battle with the core |
+| `node dev/coop/m21/run_real.js` | R17 on wrangler dev with `COOP_BT_FAST=50`: 7 engines, server battles with random orders, every stored battle replays to the server's result |
+| `node dev/combat/build_server.js --check` | the server bundle is up to date (also in `run_all.js`) |
+
+## C3 — the master's life in the battle (`coop/c3-life-in-battle`)
+The duel card now carries the master's life (`pvpMaster` in the engine):
+- **magic circuits** = grade × 15 + mana × 0.4 (5–100) → the master's mana pool and spell power;
+- **magecraft branches** (`S.arts`) → the battle's spells with the branch level (1–4): enhance → Reinforcement · heal / baptism → Healing ·
+  element / jewel / rune / curse / black keys → Gandr · mind / puppet / necro / charm → Binding Spell · barrier / alchemy / astrology →
+  Bounded Field. Each level above 1: +5% success, +15% power. A master without magecraft has no spells in battle (Command Seals only);
+- **martial arts** (the `martial` branch) → the master's strength · agility · endurance and +10 HP per level;
+- **health** (`S.st.health`) → the master's HP at the start; **trust** and **compatibility** (`w.fit`) → the servant's obedience.
+
+After the battle: the servant's HP and mana, the Command Seals spent, and the master's wounds (health) are written back. A master who
+falls in the battle dies (`die`, the usual death path, which also leaves the shared clock).
+Tests: `m4/battle.js` 02b (card → setup, clamping) · `m4/pvp.js` counts mage / martial cards and checks that a fallen master is dead.
+
+## C4 — group battles (`coop/c4-group-battles`)
+- **Raid allies.** A master whose raid target is already being raided that night joins that raid (at most two allies): the raiders are
+  team `'1'`, the raided master team `'2'`. `world.pvp` entries get `al: [player ids]`. One battle per master per night still holds.
+- **The final night is one battle** of every master of the roster, each on their own (the M4.2 bracket is gone). Masters without a servant
+  show a `down` card and stay off the field. There is no retreat; a time-out goes to the side with the most servant HP still standing, and
+  every master outside the winning side loses their servant.
+- **Core**: sides may share a `team` (allies never strike each other, army buffs and field NPs reach allies); the battle ends when one team
+  is left; `summary` carries each side's team and the winning team. Allies stand together on the field.
+- **Server**: the cards' `with` list says who is in the meeting; the battle starts once all of them have a card; side ids `a`–`g` follow
+  the sorted player ids; fewer than two servants able to fight → no battle, the one still standing wins (`res.none`). Results carry
+  `winners` and `team`.
+- **Battle window**: with several enemies, a row of buttons picks the targeted enemy master; allies are listed under TARGET.
+
+Tests: `core_test.js` +4 (allies never hit each other · 2-vs-1 · a 4-side free-for-all ends · team in the summary) · `m4/battle.js` 02c
+(raid with an ally) and 02d (final battle, down card, no-fight win), 10 mutants · `m4/pvp.js` counts group battles and raids with allies.
+
+## C5 — smarter servants (`coop/c5-smart-servants`)
+- **Reading the enemy NP.** A servant sees an enemy Noble Phantasm charging at it (or a wide one) and answers with a defensive skill
+  (evasion, defence, Battle Continuation, a shield, disengage). An NPC servant on `auto` steps away from its allies when an army NP is
+  coming, so one blast does not take them all.
+- **Skills at the right moment** (NPC sides): defence under a coming NP · recovery when hurt · mana when dry · buffs right before the
+  own NP · debuffs on a close target · a dash to close a long gap. The own NP goes off more often on a bound or exposed target or with
+  buffs up, less against an evasive or hidden one.
+- **Targets by personality and lore** (when the master has not named a live target): a lore rival first (Karna ↔ Arjuna, Gilgamesh →
+  Emiya / Enkidu / Artoria, Lancelot and Mordred → Artoria, Achilles ↔ Hector, …) · ambition → the weakest foe · honour → the strongest
+  · loyalty → whoever is closest to the master.
+- **Initiative.** A player's servant left on `auto` with trust ≥ 60 guards itself on its own (defensive and recovery skills only); the
+  battle window shows it.
+- **Trust follows the orders.** Good calls raise it: the right reaction in a window (defend, or dodge with high agility), retreat when
+  badly hurt, the NP on a bound or exposed foe, a guard against a coming NP. Bad calls lower it: a flood of orders, fleeing a fight
+  that is being won (twice as much for an honourable servant), an order to strike the enemy master given to an honourable or merciful
+  servant. Trust feeds obedience; the battle result carries it and the war keeps it (`w.trust`).
+
+Tests: `core_test.js` +7 (lore prey · reaction raises trust · cowardly retreat lowers it · order flood · initiative only with trust
+· trust in the summary · determinism) · `m4/battle.js` 04 (the result carries trust) · `m4/pvp.js` checks the engine keeps the
+battle's trust. Quick mode runs 6 pvp rooms (smarter servants end more raids, so 4 rooms often had no final night).
+
+## C6 — lore matchups (`coop/c6-lore-matchups`)
+- **Rivals** (Karna ↔ Arjuna, Achilles ↔ Hector, Artoria ↔ Mordred / Lancelot / Kojirou, Emiya ↔ Gilgamesh, Cú Chulainn ↔ Emiya / Scáthach,
+  Siegfried ↔ Mordred, Gilles / Jeanne Alter ↔ Jeanne, Ushiwakamaru ↔ Tamamo): they recognise each other when the battle opens and hit each
+  other 15% harder. When one releases its Noble Phantasm while the other is charging its own at it, the two **collide**: both go off and
+  each loses half its force.
+- **Unlimited Blade Works vs the Gate of Babylon**: inside the Reality Marble the Gate's shots lose 65% of their force (the blades meet
+  them in the air) and the Reality Marble's rain of swords hits Gilgamesh 30% harder. Ea (a world-class NP that dispels) tears the
+  Reality Marble apart.
+- **Rho Aias**: Emiya (or EMIYA Alter) answering a beam, piercing, multi-hit or charging NP with *defend* raises the seven-petalled
+  shield once per battle (the hit is cut to a fifth instead of a half).
+- **Avalon**: Artoria summoned with her own relic (the sheath fragment) blocks one Noble Phantasm completely when her master answers
+  with *defend*. The card carries `relic: 1` when the summon used the servant's own relic; the server passes it to the battle.
+
+Tests: `core_test.js` +6 (rivals meet · UBW blunts the Gate · NP clash · Rho Aias · Avalon with / without the relic) · `m4/battle.js` 02b
+(the relic flag).
+
+## C7 — environment (`coop/c7-environment`)
+- **Terrain** (`setup.env.terrain`, chosen by the server): a chance meeting happens in a `street`, `park`, `forest` or by the `river`
+  (from the battle seed); a raid at the raided master's `hideout`; the final night on the Greater Grail's ground (`grail`).
+  - park: ranged shots +4% to hit · forest: −8% · river: riders run 15% faster · grail: every servant regains mana.
+- **Caster workshop**: a Caster defending its own hideout fights inside its workshop (`env.workshop` = its side) — +15% defence, +10%
+  attack, fast mana regeneration, and the intruders slow down while it stands.
+- **Day and night**: battles between players happen at night; `setup.day` (sun-blessed servants stronger, secrecy breaks twice as hard)
+  is ready for daytime fights.
+- **Secrecy of magecraft**: a wide Noble Phantasm (army / fort / world class) released in a city street has witnesses. The battle
+  result carries `breach` per side; the engine raises what the other masters know about that servant (`kAdd('S', …)`) and logs it.
+- The battle window names the battlefield (terrain, time, civilians, whose workshop).
+
+Tests: `core_test.js` +7 (default and unknown terrain · workshop · forest vs park · secrecy in the street, none in the forest · grail
+mana) · `m4/battle.js` (meeting terrain, raid hideout, final grail).
+
+## C9 — balance (`coop/c9-balance`)
+- `node dev/combat/balance.js [opponents]` plays every servant against opponents spread over the roster (NPC against NPC, full health,
+  the same master) and prints the win-rate table; `--md` writes [`dev/combat/BALANCE.md`](../combat/BALANCE.md).
+- Untuned, the spread was wide: Heracles 100%, Arash 2%, a standard deviation of 26 points; Casters averaged 24%, Avengers 80%.
+- Each servant now has a power factor (`BAL` in `public/combat/kits.js`, health and attack). `node dev/combat/tune.js [rounds]
+  [opponents]` tunes them: each servant's target is its untuned win rate pulled 65% of the way toward 50%, so the legends keep their
+  order (Heracles still first, Andersen near the bottom) while no one is hopeless. After tuning (100 opponents): 21%–77%, standard
+  deviation 10.5 points; classes between 40% (Caster) and 59% (Avenger).
+- `run_all.js` keeps it that way: the balance gate fails when the spread goes above 14 points.
 
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).
