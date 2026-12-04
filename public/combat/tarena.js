@@ -418,7 +418,7 @@
   // what the bond of the life does in battle (public/combat/turn.js BOND)
   function bondInfo(b) {
     if (b.t === 'love') return ['', 'Fondness: Noble Phantasm charges 5% faster', 'Longing: it watches over you — attacks on you get through 10 points less often · NP charge +5%',
-      'Lovers: once a battle it survives a fatal blow while you stand · attacks on you get through 15 points less often · NP charge +5%'][b.s];
+      'Lovers: once a battle, while you stand, it survives a fatal blow that comes while it is still above 30% HP · attacks on you get through 15 points less often · NP charge +5%'][b.s];
     return ['', 'Comrades: Noble Phantasm charges 5% faster', 'Best friends: NP charge +12% · critical hits +5%', 'Soulmates: NP charge +12% · critical hits +5% · once a battle, badly hurt, it fights back to back with you: all stats +25% for 2 turns'][b.s];
   }
   function card(u, m) {

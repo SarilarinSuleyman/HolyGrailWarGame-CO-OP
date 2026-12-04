@@ -315,10 +315,13 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
     const c0 = ch(null), c2 = ch({ t: 'love', s: 2 }), c3 = ch({ t: 'love', s: 3 }), f3 = ch({ t: 'friend', s: 3 });
     ok((c2 < c0 || c2 === 0.2) && (c3 <= c2) && f3 === c0, `Longing and Lovers watch over the master (${c0} → ${c2} → ${c3}; friendship ${f3})`); }
   // Lovers: survives one fatal blow while its master stands
-  { const st = bd(3, { t: 'love', s: 3 }); const a = U(st, 'a:0'); a.hp = 1; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });
-    const ev = evs(st, 'bond'); ok(ev.length === 1 && ev[0].k === 'forYou' && a.alive || evs(st, 'dodge').length || !evs(st, 'hit').some(e => e.tgt === 'a:0'), 'Lovers: "For you" — it does not fall');
-    if (ev.length) { a.hp = 1; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' }); ok(evs(st, 'bond').length === 1, 'only once a battle'); } }
-  { const st = bd(4, { t: 'love', s: 3 }); U(st, 'a:m').alive = false; U(st, 'a:0').hp = 1; turn(st, null, { cmd: 'buster', tgt: 'a' }); ok(!evs(st, 'bond').length, 'not when its master is down'); }
+  const huge = (st, k) => U(st, 'b:0').buffs.push({ k: 'atk', v: 60, turns: 9, src: 'test' });
+  { const st = bd(3, { t: 'love', s: 3 }); const a = U(st, 'a:0'); huge(st); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });
+    const ev = evs(st, 'bond'); ok(ev.length === 1 && ev[0].k === 'forYou' && a.alive && a.hp === 1 || evs(st, 'dodge').length || !evs(st, 'hit').some(e => e.tgt === 'a:0'), 'Lovers: "For you" — a healthy servant does not fall to one blow');
+    if (ev.length) { a.hp = Math.round(a.hpMax * 0.5); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' }); ok(evs(st, 'bond').length === 1, 'only once a battle'); } }
+  { const st = bd(6, { t: 'love', s: 3 }); const a = U(st, 'a:0'); a.hp = Math.round(a.hpMax * 0.2); huge(st); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });
+    ok(!evs(st, 'bond').length && (!a.alive || evs(st, 'dodge').length || !evs(st, 'hit').some(e => e.tgt === 'a:0')), 'not on a servant already worn down (below 30%)'); }
+  { const st = bd(4, { t: 'love', s: 3 }); U(st, 'a:m').alive = false; huge(st); turn(st, null, { cmd: 'buster', tgt: 'a' }); ok(!evs(st, 'bond').length, 'not when its master is down'); }
   // Soulmates: back to back when badly hurt
   { const st = bd(5, { t: 'friend', s: 3 }); const a = U(st, 'a:0'); a.hp = Math.round(a.hpMax * 0.4); let g = 0;
     while (!evs(st, 'bond').length && a.alive && g++ < 6) turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });

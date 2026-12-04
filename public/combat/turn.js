@@ -639,7 +639,7 @@
     if (x.type === 'sv' && x.hp > 0 && x.hp < x.hpMax * 0.35 && bondOf(x) && bondOf(x).t === 'friend' && bondOf(x).s >= 3 && !x.bondUsed) { x.bondUsed = 1; buff(st, x, 'all', 0.25, 2, 'bond'); emit(st, { e: 'bond', unit: x.uid, k: 'backToBack', n: 'Back to back' }); }   // Soulmates
     if (x.hp <= 0) {
       if (x.type === 'sv' && hasB(x, 'endure')) { x.hp = 1; x.buffs = x.buffs.filter(b => b.k !== 'endure'); emit(st, { e: 'endure', unit: x.uid }); return d; }
-      if (x.type === 'sv' && bondOf(x) && bondOf(x).t === 'love' && bondOf(x).s >= 3 && !x.bondUsed && live(masterOf(st, x.side))) { x.bondUsed = 1; x.hp = 1; emit(st, { e: 'bond', unit: x.uid, k: 'forYou', n: 'For you' }); return d; }   // Lovers: it will not leave its master
+      if (x.type === 'sv' && bondOf(x) && bondOf(x).t === 'love' && bondOf(x).s >= 3 && !x.bondUsed && x.hp + d >= x.hpMax * 0.3 && live(masterOf(st, x.side))) { x.bondUsed = 1; x.hp = 1; emit(st, { e: 'bond', unit: x.uid, k: 'forYou', n: 'For you' }); return d; }   // Lovers: it will not leave its master (a blow out of strength, not a finishing one on a worn servant)
       if (x.type === 'sv' && x.hero === 'heracles' && !x.usedRevive) { x.usedRevive = true; x.hp = Math.round(x.hpMax * 0.5); emit(st, { e: 'revive', unit: x.uid }); return d; }
       x.hp = 0; x.alive = false;
       if (x.type === 'ms') { const sv = servantOf(st, x.side); if (live(sv) && sv.cls === 'bow') sv.orphan = st.t; }   // Independent Action
