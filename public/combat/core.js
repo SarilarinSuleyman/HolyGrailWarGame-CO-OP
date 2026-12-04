@@ -6,7 +6,7 @@
 //   const C = CombatCore;  const st = C.create(setup);  C.push(st, cmd);  C.step(st)  // one tick = 0.1 s of battle
 //   setup: { seed, day?, windowSec?, timeLimit?, noEscape?, sides: [{ id, human, master:{ name, circuits, magic, magicLv?, body?, seals, range, hpPct? }, servants:[{ hero, trust, compat, hp? | hpPct?, sm? }] }] }
 //   cmd:   { side, k: 'order'|'skill'|'np'|'seal'|'spell'|'range'|'transfer'|'pump'|'react', unit?, order?, tgt?, skill?, seal?, spell?, range?, mode?, choice? }
-//   Every event of a tick is in st.ev (and appended to st.log): hit · miss · down · np_start · np · window · react · reply · skill · spell · seal · escape · end …
+//   Every event of a tick is in st.ev (and appended to st.log): hit · miss · down · np_start · np · window · react · clash · reply · skill · spell · seal · escape · end …
 (function (root, f) { const x = f(root); if (typeof module === 'object' && module.exports) module.exports = x; else root.CombatCore = x; })(this, function (root) {
   'use strict';
   const HER = (typeof module === 'object' && module.exports) ? require('./heroes.js') : root.CombatHeroes;
@@ -140,7 +140,7 @@
   function push(st, cmd) {
     if (!cmd || st.over) return false;
     const side = sideOf(st, cmd.side), m = side && masterOf(st, side.id); if (!side || side.out) return false;
-    if (cmd.k === 'react') { if (!st.win || !st.win.sides.includes(side.id)) return false; if (!['defend', 'dodge', 'counter', 'seal'].includes(cmd.choice)) return false; st.win.choice[side.id] = cmd.choice;
+    if (cmd.k === 'react') { if (!st.win || !st.win.sides.includes(side.id)) return false; if (!['defend', 'dodge', 'np', 'counter', 'seal'].includes(cmd.choice)) return false; st.win.choice[side.id] = cmd.choice;
       { const u = servantsOf(st, side.id).find(x => live(x) && st.win.targets.includes(x.uid)); if (u && (cmd.choice === 'defend' || (cmd.choice === 'dodge' && u.P.agi >= 4))) { u.trust = clamp(u.trust + 1, 0, 100); emit(st, { e: 'trust', unit: u.uid, v: 1, why: 'react' }); } } emit(st, { e: 'react', side: side.id, choice: cmd.choice }); return true; }
     if (cmd.k === 'ai') { side.human = !cmd.on; emit(st, { e: 'ai', side: side.id, on: !!cmd.on }); return true; }   // the servant fights on its own judgement (the master left)
     if (st.win) return false;   // the battle is frozen while a reaction window is open
@@ -305,7 +305,8 @@
     // The reaction window: every player whose servants stand in its path sees the same window, for the same time
     const hit = npTargets(st, u, target);
     const sides = [...new Set(hit.map(x => x.side))].filter(id => sideOf(st, id).human);
-    if (sides.length) { st.win = { id: ++st.seq, by: u.uid, n: u.np.name, type: u.np.t, kind: u.np.k, left: st.windowSec, total: st.windowSec, sides, choice: {}, targets: hit.map(x => x.uid) }; emit(st, { e: 'window', ...st.win, choice: undefined }); }
+    if (sides.length) { st.win = { id: ++st.seq, by: u.uid, n: u.np.name, type: u.np.t, kind: u.np.k, left: st.windowSec, total: st.windowSec, sides, choice: {}, targets: hit.map(x => x.uid),
+      npOk: Object.fromEntries(sides.map(sid => { const x = hit.find(y => y.side === sid); return [sid, x ? npClashOk(st, x, u) : 'down']; })) }; emit(st, { e: 'window', ...st.win, choice: undefined }); }
     else for (const x of hit) u.act.react[x.uid] = aiReact(st, x, u);
     return true;
   }
@@ -317,7 +318,8 @@
     return foeServants(st, u);
   }
   // What a servant does on its own when it sees a Noble Phantasm coming (no answer from its master)
-  function aiReact(st, x, by) {
+  function aiReact(st, x, by, noNp) {
+    if (!noNp && npClashOk(st, x, by) === 'ok') { const lore = loreClash(by, x); if (clashPow(st, x, by, lore) >= clashPow(st, by, x, lore) * 1.05) return 'np'; }   // C10: answer with its own NP when it should win
     if (x.cls === 'berserk') return 'counter';
     if (x.P.agi >= 5 && !by.np.f.includes('sure')) return 'dodge';
     if (dist(x, by) <= x.reach + 2 && x.P.agi >= by.P.agi) return 'counter';
@@ -347,11 +349,62 @@
       }
     }
   }
+  // ---- C10: Noble Phantasm clash. A servant in the path answers with its own Noble Phantasm; the two collide.
+  // The larger scale weighs more (Anti-World > Anti-Fortress > Anti-Army > Anti-Unit); lore pairs meet as equals. The servant's current
+  // strength (attack with buffs, wounds, mana, rank) decides the rest. Close → both cancel out; otherwise the winner breaks through, weakened.
+  const SCALE = { unit: 1, army: 1.15, fort: 1.3, world: 1.5 };
+  const LORE_NP = [['artoria', 'gilgamesh']];   // on top of the C6 rivals (Excalibur against Enuma Elish)
+  const loreClash = (a, b) => rivals(a, b) || LORE_NP.some(([x, y]) => (a.hero === x && b.hero === y) || (a.hero === y && b.hero === x));
+  // Can x answer by's Noble Phantasm with its own? 'ok' or why not (down · stun · type · cd · mana)
+  function npClashOk(st, x, by) {
+    if (!live(x) || x.type !== 'sv') return 'down';
+    if (stunned(st, x)) return 'stun';
+    if (['guard', 'heal', 'buff'].includes(x.np.t) || (x.np.t === 'field' && !(loreClash(by, x) && x.np.f.includes('ubw')))) return 'type';
+    if (x.act && x.act.k === 'np') return 'ok';   // already charging one: it simply lets it go
+    if (x.npCd > st.t) return 'cd';
+    if (x.sm < npCost(x)) return 'mana';
+    return 'ok';
+  }
+  function clashPow(st, u, o, lore, seal) {
+    const e = eff(st, u);   // attack with its buffs, without the low-mana penalty (both have just spent their mana on the NP)
+    let p = (2 + u.np.r) * (lore ? 1 : SCALE[u.np.k]) * (e.atk / e.low) * (0.55 + 0.45 * u.hp / u.hpMax) * (0.9 + 0.04 * u.P.mana) * (1 + bsum(u, 'npUp')) * (seal ? 1.3 : 1);
+    if (u.np.f.includes('ubw') && o.hero === 'gilgamesh') p *= 1.3;   // the blades of the Reality Marble against the Gate
+    if (u.np.f.includes('dispel') && u.np.k === 'world' && o.np.f.includes('ubw')) p *= 1.4;   // Ea tears it
+    return p;
+  }
+  // Called as u's NP is released. true: u's NP never lands (cancelled or broken by the answer)
+  function resolveClash(st, u, a) {
+    if (a.clashed) return false;
+    const cands = Object.keys(a.react).filter(k => a.react[k] === 'np').map(k => U(st, k)).filter(Boolean);
+    if (!cands.length) return false;
+    let best = null;
+    for (const x of cands) {
+      const ok = npClashOk(st, x, u);
+      if (ok !== 'ok') { a.react[x.uid] = 'defend'; if (live(x)) emit(st, { e: 'clash_fail', unit: x.uid, by: u.uid, why: ok }); continue; }
+      const lore = loreClash(u, x), p = clashPow(st, x, u, lore); if (!best || p > best.p) best = { x, p, lore };
+    }
+    for (const x of cands) if (a.react[x.uid] === 'np' && (!best || x !== best.x)) a.react[x.uid] = 'defend';   // one answer per Noble Phantasm
+    if (!best) return false;
+    const x = best.x, lore = best.lore;
+    if (!(x.act && x.act.k === 'np')) x.sm -= npCost(x);
+    x.act = null; x.npCd = st.t + 18; x.stealth = 0;
+    const pa = clashPow(st, u, x, lore, a.seal) * (0.9 + rnd(st) * 0.2), pb = best.p * (0.9 + rnd(st) * 0.2), m = (pa - pb) / Math.max(pa, pb);
+    const res = Math.abs(m) < 0.06 ? 'even' : m > 0 ? 'by' : 'answer';
+    emit(st, { e: 'clash', unit: x.uid, by: u.uid, n: x.np.name, rank: x.np.rank, kind: x.np.k, bn: u.np.name, bkind: u.np.k, lore: lore ? 1 : 0, pa: Math.round(pa * 10), pb: Math.round(pb * 10), res });
+    if (res === 'even') { for (const y of [u, x]) y.hp = Math.max(1, y.hp - y.hpMax * 0.08); return true; }
+    if (res === 'by') { a.react[x.uid] = 'none'; a.mul = 0.3 + 0.7 * m; return false; }
+    const react = {};
+    for (const y of npTargets(st, x, u)) react[y.uid] = y === u ? 'none' : aiReact(st, y, x, true);
+    x.act = { k: 'np', t: 0, tgt: u.uid, seal: 0, react, mul: 0.3 + 0.7 * -m, clashed: 1 };
+    releaseNP(st, x);
+    return true;
+  }
   function releaseNP(st, u) {
     const a = u.act; u.act = null; u.npCd = st.t + 18;
+    if (resolveClash(st, u, a)) return;
     const rv = a.tgt && U(st, a.tgt); if (rv && rivals(u, rv) && rv.act && rv.act.k === 'np' && rv.act.tgt === u.uid && !a.clash) st.inbox.push({ k: '_later', at: st.t, n: ++st.seq, f: () => { if (live(rv) && rv.act && rv.act.k === 'np') { rv.act.clash = 1; releaseNP(st, rv); } } });
     const np = u.np, r = np.r, K = NP_KIND[np.k], e = eff(st, u), f = np.f;
-    const pw = (1 + bsum(u, 'npUp') + (a.seal ? 0.3 : 0)) * (has(u, 'sunBlessing') && st.day && f.includes('sun') ? 1.5 : 1) * e.atk;
+    const pw = (1 + bsum(u, 'npUp') + (a.seal ? 0.3 : 0)) * (has(u, 'sunBlessing') && st.day && f.includes('sun') ? 1.5 : 1) * e.atk * (a.mul || 1);
     const tgt = a.tgt && U(st, a.tgt);
     emit(st, { e: 'np', unit: u.uid, n: np.name, type: np.t, kind: np.k, tgt: tgt && tgt.uid });
     if (terr(st).civ && ['army', 'fort', 'world'].includes(np.k) && !['heal', 'buff', 'guard'].includes(np.t)) { const sd = sideOf(st, u.side); sd.breach = (sd.breach || 0) + (st.day ? 2 : 1); emit(st, { e: 'secrecy', side: sd.id, unit: u.uid, v: st.day ? 2 : 1 }); }   // C7
@@ -396,7 +449,7 @@
       case 'kill': for (const x of hitList) { const re = a.react[x.uid];
         let p = 0.12 + r * 0.05 - x.P.luck * 0.03 - x.mr * 0.02 + (f.includes('female') && x.fem ? 0.15 : 0) + (f.includes('female') && !st.day ? 0.1 : 0);
         if (re === 'defend' || re === 'counter') p *= 0.6; if (re === 'seal') p = 0; if (re === 'dodge' && !f.includes('sure')) p *= 0.4;
-        if (rnd(st) < clamp(p, 0, 0.55) && !hasB(x, 'endure')) { emit(st, { e: 'deathblow', unit: x.uid, by: u.uid }); damage(st, u, x, x.hp + 999, { np: 1, sure: 1, raw: 1 }); }
+        if (rnd(st) < clamp(p * (a.mul || 1), 0, 0.55) && !hasB(x, 'endure')) { emit(st, { e: 'deathblow', unit: x.uid, by: u.uid }); damage(st, u, x, x.hp + 999, { np: 1, sure: 1, raw: 1 }); }
         else dmgTo(x, 26 + r * 9); } break;
       case 'revenge': for (const x of hitList) dmgTo(x, 20 + Math.min(220, u.dmgTaken * 0.75)); u.dmgTaken = 0; break;
       case 'field': {
@@ -688,5 +741,5 @@
     while (st.n < n && !st.over) { for (const c of cmds) if (c[0] === st.n) push(st, c[1]); step(st); }
     return st;
   }
-  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, TERRAIN, create, push, step, view, npCost, eff, summary, advance, Lines, HER, KIT };
+  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, TERRAIN, SCALE, create, push, step, view, npCost, eff, summary, advance, Lines, HER, KIT };
 });

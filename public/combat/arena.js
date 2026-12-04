@@ -56,9 +56,11 @@
   const REACT = [
     ['defend', 'Block it', 'Greatly reduces the damage. Works against sure-hit Noble Phantasms too'],
     ['dodge', 'Dodge it', 'High agility can avoid it completely. Weak against wide or sure-hit ones'],
-    ['counter', 'Cut it off', 'If close, interrupts the release and strikes back. If it fails, takes the full blow'],
+    ['np', 'Noble Phantasm', 'Answer with your own. The two collide: the larger scale (Anti-World > Fortress > Army > Unit) and its current strength decide which breaks through. Lore rivals meet as equals'],
     ['seal', 'Command Seal: evade', 'One Command Seal moves the servant out of the way through space (anti-world: only partly)'],
   ];
+  const REACTN = { ...Object.fromEntries(REACT.map(r => [r[0], r[1]])), counter: 'Cut it off' };   // the AI may still try to cut a release short
+  const CLASHNO = { cd: 'Its Noble Phantasm is not ready yet', mana: 'Not enough mana for its Noble Phantasm', type: 'Its Noble Phantasm cannot strike back', stun: 'It cannot move', down: 'It cannot fight' };
   const BUFFN = { atk: ['ATK↑', 'up'], def: ['DEF↑', 'up'], eva: ['Evasion↑', 'up'], evaR: ['Arrow guard', 'up'], crit: ['Crit↑', 'up'], spd: ['Speed↑', 'up'], acc: ['Accuracy↑', 'up'], all: ['All stats↑', 'up'],
     npUp: ['NP↑', 'up'], npFast: ['NP charge↑', 'up'], regen: ['Regen', 'up'], shield: ['Shield', 'up'], endure: ['Guts', 'up'], taunt: ['Taunt', 'up'], ubw: ['Unlimited Blade Works', 'up'],
     weaken: ['DEF↓', 'dn'], weakenAtk: ['ATK↓', 'dn'], blind: ['Sight↓', 'dn'], expose: ['Exposed', 'dn'], poison: ['Poison', 'dn'], stun: ['Stunned', 'dn'], noheal: ['No healing', 'dn'] };
@@ -93,6 +95,8 @@
   // Puts the battle in st on the screen (lane tokens · command panel · log)
   // C8: a sprite per servant token (by unit id) and the line each servant says before its Noble Phantasm (only some have one)
   const SPR = {};
+  // A battlefield position (0–100) on the lane, with room at both edges so a servant pushed to the edge stays fully on screen
+  const LANE_PAD = 64, laneX = x => `calc(${LANE_PAD}px + (100% - ${2 * LANE_PAD}px) * ${Math.max(0, Math.min(100, x)) / 100})`;
   const CHANT = {
     artoria: 'Light of every star that ever fell — gather in this blade.', mordred: 'Father, look at me. This is MY blade!', gilgamesh: 'Wake, Ea. Let them see the world before it had a shape.',
     emiya: 'Steel is my body, and fire is my blood.', emiya_alter: 'No hope, no regret — only steel left to shoot.', karna: 'Take my armour, god of thunder — take it, and burn with me.',
@@ -108,7 +112,7 @@
     L.querySelectorAll('.cutin').forEach(x => x.remove());
     const d = document.createElement('div'); d.className = 'cutin' + (foe ? ' foe' : ''); d.setAttribute('aria-hidden', 'true');
     const say = CHANT[u.hero];
-    d.innerHTML = portrait(u.hero) + (say ? `<div class="say">“${esc(say)}”</div>` : '') + `<div class="np">「${esc(e.n)}」</div><div class="rk">${esc(e.rank || '')} · ${esc(npKindName(e.kind))} · ${esc(u.name)}</div>`;
+    d.innerHTML = portrait(u.hero) + (say ? `<div class="say">“${esc(say)}”</div>` : '') + `<div class="np">「${esc(e.n)}」</div><div class="rk">${e.e === 'clash' ? 'The answer · ' : ''}${esc(e.rank || '')} · ${esc(npKindName(e.kind))} · ${esc(u.name)}</div>`;
     L.appendChild(d); setTimeout(() => d.remove(), 2500);
   }
   // play the matching sprite action for an event
@@ -117,6 +121,7 @@
     if (e.e === 'hit') { p(e.unit, 'attack'); const t = U(e.tgt); if (t && t.type === 'sv' && e.v) p(e.tgt, t.stance === 'defend' ? 'guard' : 'hit'); }
     else if (e.e === 'np_start') { p(e.unit, 'ultimate'); cutIn(e); }
     else if (e.e === 'np') p(e.unit, 'ultimate');
+    else if (e.e === 'clash') { p(e.unit, 'ultimate'); cutIn(e); }   // C10: the answer gets its own cut-in
     else if (e.e === 'np_hit') { const t = U(e.tgt); if (t && t.type === 'sv') p(e.tgt, e.re === 'defend' ? 'guard' : 'hit'); }
     else if (e.e === 'dodge') p(e.unit, 'dodge');
     else if (e.e === 'react_res' && e.choice === 'defend') p(e.unit, 'guard');
@@ -245,7 +250,7 @@
     setHTML($('uA'), unitCard(a, am)); setHTML($('uB'), unitCard(b, bm));
     // lane tokens
     for (const u of st.units) { const d = $('tok-' + u.uid.replace(':', '_')); if (!d) continue;
-      d.style.left = u.x + '%'; d.style.display = (u.type === 'sv' ? ((u.alive || SPR[u.uid]) && !u.gone) : u.alive) ? '' : 'none';
+      d.style.left = laneX(u.x); d.style.display = (u.type === 'sv' ? ((u.alive || SPR[u.uid]) && !u.gone) : u.alive) ? '' : 'none';
       d.classList.toggle('charging', !!(u.act && u.act.k === 'np')); d.classList.toggle('stealth', u.stealth > 0); d.classList.toggle('stun', (u.buffs || []).some(x => x.k === 'stun')); }
     const f = st.field[0]; $('fieldFx').classList.toggle('on', !!f); $('fieldName').textContent = f ? `「${f.n}」 ${Math.max(0, f.until - st.t).toFixed(0)} s` : '';
     // command panel state
@@ -285,8 +290,9 @@
       const first = $('winCh').querySelector('button'); if (first) first.focus();
     }
     $('winCnt').textContent = sec(w.left); $('winBar').style.width = (w.left / w.total * 100) + '%';
-    $('winCh').querySelectorAll('[data-r]').forEach(x => { x.disabled = !!mine || (x.dataset.r === 'seal' && (!m.alive || m.seals <= 0)); x.setAttribute('aria-pressed', mine === x.dataset.r); });
-    if (mine) $('winNote').textContent = `「${REACT.find(r => r[0] === mine)[1]}」 — carried out when the window closes.`;
+    $('winCh').querySelectorAll('[data-r]').forEach(x => { x.disabled = !!mine || (x.dataset.r === 'seal' && (!m.alive || m.seals <= 0)) || (x.dataset.r === 'np' && !!w.npOk && w.npOk[ME] !== 'ok');
+      if (x.dataset.r === 'np' && w.npOk && w.npOk[ME] !== 'ok') x.querySelector('small').textContent = CLASHNO[w.npOk[ME]] || 'Not possible now'; x.setAttribute('aria-pressed', mine === x.dataset.r); });
+    if (mine) $('winNote').textContent = `「${REACTN[mine]}」 — carried out when the window closes.`;
   }
   function drawEnd() {
     if (!st.over || endShown) return; endShown = true;
@@ -310,7 +316,7 @@
 
   // ---------------- events → floaters and the log ----------------
   function floater(uid, text, cls) { const u = U(uid); if (!u) return; const d = document.createElement('div'); d.className = 'fx ' + (cls || ''); d.textContent = text;
-    d.style.left = u.x + '%'; d.style.top = (u.type === 'ms' ? 92 : 18 + Math.random() * 14) + 'px'; $('lane').appendChild(d); setTimeout(() => d.remove(), 1000); }
+    d.style.left = laneX(u.x); d.style.top = (u.type === 'ms' ? 92 : 18 + Math.random() * 14) + 'px'; $('lane').appendChild(d); setTimeout(() => d.remove(), 1000); }
   function banner(text) { const d = document.createElement('div'); d.className = 'banner'; d.textContent = text; $('lane').appendChild(d); setTimeout(() => d.remove(), 1800); }
   function fx(e) {
     try { animate(e); } catch (err) { console.warn("sprite fx", err); }   // a sprite problem never stops the battle
@@ -336,8 +342,14 @@
       case 'seal': line(`<span class="np">Command Seal 「${esc(e.n)}」</span> → ${N}${e.power != null && e.power < 100 ? ` <span class="dim">(pushed back by Magic Resistance: ${e.power}%)</span>` : ''} · seals left ${e.left}${e.line ? ` <q>${esc(e.line)}</q>` : ''}`, 'say', t); break;
       case 'np_start': line(`<span class="np">${N} prepares to release its true name — 「${esc(e.n)}」 ${esc(e.rank || '')} · ${npKindName(e.kind)}</span>`, '', t); break;
       case 'window': if (e.sides && e.sides.includes(ME)) line('<span class="bad">— Reaction window: time stops —</span>', '', t); break;
-      case 'react_res': line(`${N}: ${(REACT.find(r => r[0] === e.choice) || ['', e.choice])[1]}${e.auto ? ' <span class="dim">(its own call)</span>' : ''}`, 'dim', t); break;
+      case 'react_res': line(`${N}: ${REACTN[e.choice] || e.choice}${e.auto ? ' <span class="dim">(its own call)</span>' : ''}`, 'dim', t); break;
       case 'interrupt': line(`<span class="good">${N} cuts in just before the release and stops ${NB}!</span>`, '', t); break;
+      // C10: Noble Phantasm clash
+      case 'clash': line(`<span class="np">${e.lore ? 'Legends collide' : 'Clash'} — 「${esc(e.n)}」 ${npKindName(e.kind)} meets 「${esc(e.bn)}」 ${npKindName(e.bkind)}!</span>`, '', t);
+        line(e.res === 'even' ? `<span class="np">Neither gives way. Both Noble Phantasms burn out — ${N} and ${NB} are scorched by the backlash.</span>`
+          : e.res === 'answer' ? `<span class="${e.unit === MY0 ? 'good' : 'bad'}">${N}'s Noble Phantasm breaks through and swallows ${NB}'s!</span>`
+          : `<span class="${e.by === MY0 ? 'good' : 'bad'}">${NB}'s Noble Phantasm overpowers ${N}'s — it still lands, weakened.</span>`, '', t); break;
+      case 'clash_fail': line(`<span class="bad">${N} cannot answer — ${esc((CLASHNO[e.why] || '').toLowerCase())}. It braces instead.</span>`, '', t); break;
       case 'counter_fail': line(`<span class="bad">${N} could not cut it off.</span>`, '', t); break;
       case 'np': line(`<span class="np">「${esc(e.n)}」 — released!</span>`, '', t); break;
       case 'np_hit': line(`${NT} ${e.tgt === MYM ? 'are' : 'is'} hit by the Noble Phantasm — <b>${e.v}</b>${e.re === 'defend' ? ' <span class="dim">(blocked)</span>' : ''}`, e.tgt === MY0 || e.tgt === MYM ? 'bad' : 'good', t); break;

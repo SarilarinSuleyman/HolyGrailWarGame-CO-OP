@@ -301,5 +301,21 @@ mana) · `m4/battle.js` (meeting terrain, raid hideout, final grail).
 - **Noble Phantasm cut-in.** When a servant starts its Noble Phantasm a band sweeps across the top of the screen: its portrait, the
   line it says before the release (25 servants have one), then the true name, rank and class. It shows above the reaction window.
 
+## C10 — Noble Phantasm clash (`coop/c10-np-clash`)
+- **The answer.** In the reaction window, "Cut it off" is replaced by **Noble Phantasm**: the servant answers the enemy Noble Phantasm
+  with its own. The button is greyed out, with the reason, when it cannot (not ready · not enough mana · its Noble Phantasm cannot strike
+  back, e.g. a shield or a heal · stunned). If the answer turns impossible by the time of the release, the servant braces instead.
+- **Who wins.** At the release the two collide. Power = rank × scale × attack (with buffs) × wounds × mana stat × NP buffs (× 1.3 under
+  a Command Seal), ±10% luck. Scale: Anti-World 1.5 · Anti-Fortress 1.3 · Anti-Army 1.15 · Anti-Unit 1.
+  - **Lore pairs** (the C6 rivals, and Excalibur against Enuma Elish) ignore scale and meet as equals. Unlimited Blade Works may answer
+    the Gate (×1.3 against Gilgamesh); Ea tears a Reality Marble (×1.4).
+  - Within 6% → **even**: both burn out, both servants take 8% of their HP as backlash.
+  - Otherwise the winner's Noble Phantasm lands at 30–100% of its force (the closer the clash, the weaker); the loser's never lands.
+- **The AI** answers on its own (an AI servant, or a player who does not choose) when its Noble Phantasm is clearly the stronger one.
+- **Screen.** The answer gets its own cut-in ("The answer · rank · scale"); the log says which one broke through.
+- **Balance** re-tuned for the answers (`dev/combat/tune.js 8 80`): win-rate spread sd 12.9 → about 10 points (`dev/combat/BALANCE.md`, 100 opponents: 10.5).
+- **Lane edges.** A servant pushed to the edge of the battlefield used to be drawn half outside the lane; positions now map inside a margin, so every servant stays fully on screen.
+- Tests: `dev/combat/core_test.js` (+9: lore clash, UBW against the Gate, not ready, scale, wounds, the three outcomes, the AI's answer).
+
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).

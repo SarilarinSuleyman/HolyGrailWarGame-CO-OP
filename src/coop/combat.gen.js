@@ -394,7 +394,7 @@ const G = {};
   // C9 balance: a power factor per servant (health and attack), tuned by dev/combat/tune.js against the win-rate table
   // (dev/combat/BALANCE.md). The legends keep their order; the spread between the strongest and the weakest is narrowed.
   // BAL-BEGIN
-  const BAL = { achilles: 0.682, alexander: 1.062, altera: 0.812, amakusa: 0.986, andersen: 1.382, angra: 1.026, arash: 1.800, arjuna: 0.918, artoria: 0.934, asclepius: 1.117, asterios: 0.892, astolfo: 1.165, atalanta: 1.146, avicebron: 1.373, baobhan: 0.823, barghest: 0.837, bb: 0.876, bedivere: 0.813, beowulf: 0.804, boudica: 1.218, brynhild: 0.844, caenis: 0.719, caligula: 0.843, charlemagne: 0.974, chiron: 0.787, circe: 1.013, constantine: 1.109, cuchulainn: 0.931, cursedarm: 1.074, dantes: 0.812, darius: 0.927, davinci: 1.174, diarmuid: 0.846, drake: 1.162, elizabeth: 1.380, emiya: 1.001, emiya_alter: 1.014, enkidu: 0.954, ereshkigal: 0.911, fionn: 0.891, frankenstein: 1.598, gawain: 0.888, georgios: 1.070, gilgamesh: 0.923, gilles: 1.430, habetrot: 1.252, hector: 0.905, heracles: 0.564, hessian: 0.802, hijikata: 1.185, hippolyta: 0.927, holmes: 0.951, hundred: 1.186, huyan: 1.101, ibaraki: 0.920, ishtar: 0.910, ivan: 1.048, jack: 1.064, jalter: 0.828, jeanne: 0.845, jingke: 1.314, kagekiyo: 0.698, kagetora: 1.156, kama: 0.987, karna: 0.782, kinghassan: 0.998, kintoki: 0.846, kojiro: 1.024, kriemhild: 1.003, lancelot: 0.723, lanling: 0.895, leonidas: 1.133, lilith: 0.907, lishuwen: 1.206, lubu: 0.835, medb: 1.151, medea: 1.128, medusa: 1.086, meltryllis: 0.807, melusine: 0.819, merlin: 1.236, mordred: 0.926, morgan: 1.080, mozart: 1.285, muramasa: 1.038, musashi: 0.930, nameless: 1.058, napoleon: 1.000, nero: 0.920, nitocris: 1.174, nobunaga: 1.016, odysseus: 1.094, okita: 0.992, orion: 0.893, ozymandias: 0.974, paracelsus: 1.184, passionlip: 0.940, penthesilea: 0.851, percival: 0.901, prelati: 1.178, ptolemaios: 0.977, qinliangyu: 0.970, qinshihuang: 0.912, quetzalcoatl: 0.899, quixote: 1.087, raikou: 1.062, rama: 0.760, richard: 0.794, robin: 1.012, romulus: 0.819, salieri: 0.795, sanson: 1.336, sanzang: 0.997, scathach: 0.784, semiramis: 1.156, serenity: 1.160, shakespeare: 1.455, sheba: 1.113, shingen: 0.960, shuten: 0.933, siegfried: 0.773, sigurd: 0.839, solomon: 1.179, spartacus: 0.939, superorion: 0.891, suzuka: 0.899, tamamo: 0.969, tamamocat: 0.860, teach: 1.060, tesla: 1.267, tomoe: 1.144, tristan: 0.877, ushiwaka: 0.858, vlad: 1.207, yuyoku: 1.448 };
+  const BAL = { achilles: 0.706, alexander: 1.063, altera: 0.803, amakusa: 0.979, andersen: 1.376, angra: 1.056, arash: 1.789, arjuna: 0.915, artoria: 0.910, asclepius: 1.121, asterios: 0.911, astolfo: 1.167, atalanta: 1.165, avicebron: 1.382, baobhan: 0.863, barghest: 0.851, bb: 0.869, bedivere: 0.822, beowulf: 0.847, boudica: 1.224, brynhild: 0.861, caenis: 0.720, caligula: 0.834, charlemagne: 0.943, chiron: 0.786, circe: 1.026, constantine: 1.103, cuchulainn: 0.965, cursedarm: 1.074, dantes: 0.873, darius: 0.902, davinci: 1.112, diarmuid: 0.896, drake: 1.152, elizabeth: 1.400, emiya: 1.005, emiya_alter: 1.035, enkidu: 0.950, ereshkigal: 0.936, fionn: 0.895, frankenstein: 1.510, gawain: 0.870, georgios: 1.065, gilgamesh: 0.916, gilles: 1.449, habetrot: 1.257, hector: 0.905, heracles: 0.580, hessian: 0.787, hijikata: 1.181, hippolyta: 0.928, holmes: 0.937, hundred: 1.201, huyan: 1.086, ibaraki: 0.915, ishtar: 0.908, ivan: 1.043, jack: 1.060, jalter: 0.848, jeanne: 0.850, jingke: 1.299, kagekiyo: 0.705, kagetora: 1.188, kama: 0.983, karna: 0.772, kinghassan: 1.019, kintoki: 0.852, kojiro: 1.045, kriemhild: 0.984, lancelot: 0.707, lanling: 0.907, leonidas: 1.143, lilith: 0.863, lishuwen: 1.163, lubu: 0.806, medb: 1.148, medea: 1.159, medusa: 1.047, meltryllis: 0.823, melusine: 0.825, merlin: 1.242, mordred: 0.921, morgan: 1.065, mozart: 1.250, muramasa: 1.051, musashi: 0.948, nameless: 1.055, napoleon: 1.004, nero: 0.944, nitocris: 1.166, nobunaga: 1.001, odysseus: 1.117, okita: 1.032, orion: 0.924, ozymandias: 0.989, paracelsus: 1.182, passionlip: 0.935, penthesilea: 0.862, percival: 0.890, prelati: 1.167, ptolemaios: 0.976, qinliangyu: 0.981, qinshihuang: 0.919, quetzalcoatl: 0.876, quixote: 1.085, raikou: 1.032, rama: 0.772, richard: 0.819, robin: 1.009, romulus: 0.792, salieri: 0.822, sanson: 1.324, sanzang: 0.985, scathach: 0.819, semiramis: 1.159, serenity: 1.163, shakespeare: 1.382, sheba: 1.117, shingen: 0.953, shuten: 0.952, siegfried: 0.771, sigurd: 0.842, solomon: 1.245, spartacus: 0.931, superorion: 0.857, suzuka: 0.905, tamamo: 1.022, tamamocat: 0.912, teach: 1.067, tesla: 1.274, tomoe: 1.131, tristan: 0.894, ushiwaka: 0.878, vlad: 1.187, yuyoku: 1.463 };
   // BAL-END
   return { SKILLS, PASSIVES, K, BAL };
 });
@@ -410,7 +410,7 @@ const G = {};
 //   const C = CombatCore;  const st = C.create(setup);  C.push(st, cmd);  C.step(st)  // one tick = 0.1 s of battle
 //   setup: { seed, day?, windowSec?, timeLimit?, noEscape?, sides: [{ id, human, master:{ name, circuits, magic, magicLv?, body?, seals, range, hpPct? }, servants:[{ hero, trust, compat, hp? | hpPct?, sm? }] }] }
 //   cmd:   { side, k: 'order'|'skill'|'np'|'seal'|'spell'|'range'|'transfer'|'pump'|'react', unit?, order?, tgt?, skill?, seal?, spell?, range?, mode?, choice? }
-//   Every event of a tick is in st.ev (and appended to st.log): hit · miss · down · np_start · np · window · react · reply · skill · spell · seal · escape · end …
+//   Every event of a tick is in st.ev (and appended to st.log): hit · miss · down · np_start · np · window · react · clash · reply · skill · spell · seal · escape · end …
 (function (root, f) { const x = f(root); if (typeof module === 'object' && module.exports) module.exports = x; else root.CombatCore = x; })(this, function (root) {
   'use strict';
   const HER = (typeof module === 'object' && module.exports) ? require('./heroes.js') : root.CombatHeroes;
@@ -544,7 +544,7 @@ const G = {};
   function push(st, cmd) {
     if (!cmd || st.over) return false;
     const side = sideOf(st, cmd.side), m = side && masterOf(st, side.id); if (!side || side.out) return false;
-    if (cmd.k === 'react') { if (!st.win || !st.win.sides.includes(side.id)) return false; if (!['defend', 'dodge', 'counter', 'seal'].includes(cmd.choice)) return false; st.win.choice[side.id] = cmd.choice;
+    if (cmd.k === 'react') { if (!st.win || !st.win.sides.includes(side.id)) return false; if (!['defend', 'dodge', 'np', 'counter', 'seal'].includes(cmd.choice)) return false; st.win.choice[side.id] = cmd.choice;
       { const u = servantsOf(st, side.id).find(x => live(x) && st.win.targets.includes(x.uid)); if (u && (cmd.choice === 'defend' || (cmd.choice === 'dodge' && u.P.agi >= 4))) { u.trust = clamp(u.trust + 1, 0, 100); emit(st, { e: 'trust', unit: u.uid, v: 1, why: 'react' }); } } emit(st, { e: 'react', side: side.id, choice: cmd.choice }); return true; }
     if (cmd.k === 'ai') { side.human = !cmd.on; emit(st, { e: 'ai', side: side.id, on: !!cmd.on }); return true; }   // the servant fights on its own judgement (the master left)
     if (st.win) return false;   // the battle is frozen while a reaction window is open
@@ -709,7 +709,8 @@ const G = {};
     // The reaction window: every player whose servants stand in its path sees the same window, for the same time
     const hit = npTargets(st, u, target);
     const sides = [...new Set(hit.map(x => x.side))].filter(id => sideOf(st, id).human);
-    if (sides.length) { st.win = { id: ++st.seq, by: u.uid, n: u.np.name, type: u.np.t, kind: u.np.k, left: st.windowSec, total: st.windowSec, sides, choice: {}, targets: hit.map(x => x.uid) }; emit(st, { e: 'window', ...st.win, choice: undefined }); }
+    if (sides.length) { st.win = { id: ++st.seq, by: u.uid, n: u.np.name, type: u.np.t, kind: u.np.k, left: st.windowSec, total: st.windowSec, sides, choice: {}, targets: hit.map(x => x.uid),
+      npOk: Object.fromEntries(sides.map(sid => { const x = hit.find(y => y.side === sid); return [sid, x ? npClashOk(st, x, u) : 'down']; })) }; emit(st, { e: 'window', ...st.win, choice: undefined }); }
     else for (const x of hit) u.act.react[x.uid] = aiReact(st, x, u);
     return true;
   }
@@ -721,7 +722,8 @@ const G = {};
     return foeServants(st, u);
   }
   // What a servant does on its own when it sees a Noble Phantasm coming (no answer from its master)
-  function aiReact(st, x, by) {
+  function aiReact(st, x, by, noNp) {
+    if (!noNp && npClashOk(st, x, by) === 'ok') { const lore = loreClash(by, x); if (clashPow(st, x, by, lore) >= clashPow(st, by, x, lore) * 1.05) return 'np'; }   // C10: answer with its own NP when it should win
     if (x.cls === 'berserk') return 'counter';
     if (x.P.agi >= 5 && !by.np.f.includes('sure')) return 'dodge';
     if (dist(x, by) <= x.reach + 2 && x.P.agi >= by.P.agi) return 'counter';
@@ -751,11 +753,62 @@ const G = {};
       }
     }
   }
+  // ---- C10: Noble Phantasm clash. A servant in the path answers with its own Noble Phantasm; the two collide.
+  // The larger scale weighs more (Anti-World > Anti-Fortress > Anti-Army > Anti-Unit); lore pairs meet as equals. The servant's current
+  // strength (attack with buffs, wounds, mana, rank) decides the rest. Close → both cancel out; otherwise the winner breaks through, weakened.
+  const SCALE = { unit: 1, army: 1.15, fort: 1.3, world: 1.5 };
+  const LORE_NP = [['artoria', 'gilgamesh']];   // on top of the C6 rivals (Excalibur against Enuma Elish)
+  const loreClash = (a, b) => rivals(a, b) || LORE_NP.some(([x, y]) => (a.hero === x && b.hero === y) || (a.hero === y && b.hero === x));
+  // Can x answer by's Noble Phantasm with its own? 'ok' or why not (down · stun · type · cd · mana)
+  function npClashOk(st, x, by) {
+    if (!live(x) || x.type !== 'sv') return 'down';
+    if (stunned(st, x)) return 'stun';
+    if (['guard', 'heal', 'buff'].includes(x.np.t) || (x.np.t === 'field' && !(loreClash(by, x) && x.np.f.includes('ubw')))) return 'type';
+    if (x.act && x.act.k === 'np') return 'ok';   // already charging one: it simply lets it go
+    if (x.npCd > st.t) return 'cd';
+    if (x.sm < npCost(x)) return 'mana';
+    return 'ok';
+  }
+  function clashPow(st, u, o, lore, seal) {
+    const e = eff(st, u);   // attack with its buffs, without the low-mana penalty (both have just spent their mana on the NP)
+    let p = (2 + u.np.r) * (lore ? 1 : SCALE[u.np.k]) * (e.atk / e.low) * (0.55 + 0.45 * u.hp / u.hpMax) * (0.9 + 0.04 * u.P.mana) * (1 + bsum(u, 'npUp')) * (seal ? 1.3 : 1);
+    if (u.np.f.includes('ubw') && o.hero === 'gilgamesh') p *= 1.3;   // the blades of the Reality Marble against the Gate
+    if (u.np.f.includes('dispel') && u.np.k === 'world' && o.np.f.includes('ubw')) p *= 1.4;   // Ea tears it
+    return p;
+  }
+  // Called as u's NP is released. true: u's NP never lands (cancelled or broken by the answer)
+  function resolveClash(st, u, a) {
+    if (a.clashed) return false;
+    const cands = Object.keys(a.react).filter(k => a.react[k] === 'np').map(k => U(st, k)).filter(Boolean);
+    if (!cands.length) return false;
+    let best = null;
+    for (const x of cands) {
+      const ok = npClashOk(st, x, u);
+      if (ok !== 'ok') { a.react[x.uid] = 'defend'; if (live(x)) emit(st, { e: 'clash_fail', unit: x.uid, by: u.uid, why: ok }); continue; }
+      const lore = loreClash(u, x), p = clashPow(st, x, u, lore); if (!best || p > best.p) best = { x, p, lore };
+    }
+    for (const x of cands) if (a.react[x.uid] === 'np' && (!best || x !== best.x)) a.react[x.uid] = 'defend';   // one answer per Noble Phantasm
+    if (!best) return false;
+    const x = best.x, lore = best.lore;
+    if (!(x.act && x.act.k === 'np')) x.sm -= npCost(x);
+    x.act = null; x.npCd = st.t + 18; x.stealth = 0;
+    const pa = clashPow(st, u, x, lore, a.seal) * (0.9 + rnd(st) * 0.2), pb = best.p * (0.9 + rnd(st) * 0.2), m = (pa - pb) / Math.max(pa, pb);
+    const res = Math.abs(m) < 0.06 ? 'even' : m > 0 ? 'by' : 'answer';
+    emit(st, { e: 'clash', unit: x.uid, by: u.uid, n: x.np.name, rank: x.np.rank, kind: x.np.k, bn: u.np.name, bkind: u.np.k, lore: lore ? 1 : 0, pa: Math.round(pa * 10), pb: Math.round(pb * 10), res });
+    if (res === 'even') { for (const y of [u, x]) y.hp = Math.max(1, y.hp - y.hpMax * 0.08); return true; }
+    if (res === 'by') { a.react[x.uid] = 'none'; a.mul = 0.3 + 0.7 * m; return false; }
+    const react = {};
+    for (const y of npTargets(st, x, u)) react[y.uid] = y === u ? 'none' : aiReact(st, y, x, true);
+    x.act = { k: 'np', t: 0, tgt: u.uid, seal: 0, react, mul: 0.3 + 0.7 * -m, clashed: 1 };
+    releaseNP(st, x);
+    return true;
+  }
   function releaseNP(st, u) {
     const a = u.act; u.act = null; u.npCd = st.t + 18;
+    if (resolveClash(st, u, a)) return;
     const rv = a.tgt && U(st, a.tgt); if (rv && rivals(u, rv) && rv.act && rv.act.k === 'np' && rv.act.tgt === u.uid && !a.clash) st.inbox.push({ k: '_later', at: st.t, n: ++st.seq, f: () => { if (live(rv) && rv.act && rv.act.k === 'np') { rv.act.clash = 1; releaseNP(st, rv); } } });
     const np = u.np, r = np.r, K = NP_KIND[np.k], e = eff(st, u), f = np.f;
-    const pw = (1 + bsum(u, 'npUp') + (a.seal ? 0.3 : 0)) * (has(u, 'sunBlessing') && st.day && f.includes('sun') ? 1.5 : 1) * e.atk;
+    const pw = (1 + bsum(u, 'npUp') + (a.seal ? 0.3 : 0)) * (has(u, 'sunBlessing') && st.day && f.includes('sun') ? 1.5 : 1) * e.atk * (a.mul || 1);
     const tgt = a.tgt && U(st, a.tgt);
     emit(st, { e: 'np', unit: u.uid, n: np.name, type: np.t, kind: np.k, tgt: tgt && tgt.uid });
     if (terr(st).civ && ['army', 'fort', 'world'].includes(np.k) && !['heal', 'buff', 'guard'].includes(np.t)) { const sd = sideOf(st, u.side); sd.breach = (sd.breach || 0) + (st.day ? 2 : 1); emit(st, { e: 'secrecy', side: sd.id, unit: u.uid, v: st.day ? 2 : 1 }); }   // C7
@@ -800,7 +853,7 @@ const G = {};
       case 'kill': for (const x of hitList) { const re = a.react[x.uid];
         let p = 0.12 + r * 0.05 - x.P.luck * 0.03 - x.mr * 0.02 + (f.includes('female') && x.fem ? 0.15 : 0) + (f.includes('female') && !st.day ? 0.1 : 0);
         if (re === 'defend' || re === 'counter') p *= 0.6; if (re === 'seal') p = 0; if (re === 'dodge' && !f.includes('sure')) p *= 0.4;
-        if (rnd(st) < clamp(p, 0, 0.55) && !hasB(x, 'endure')) { emit(st, { e: 'deathblow', unit: x.uid, by: u.uid }); damage(st, u, x, x.hp + 999, { np: 1, sure: 1, raw: 1 }); }
+        if (rnd(st) < clamp(p * (a.mul || 1), 0, 0.55) && !hasB(x, 'endure')) { emit(st, { e: 'deathblow', unit: x.uid, by: u.uid }); damage(st, u, x, x.hp + 999, { np: 1, sure: 1, raw: 1 }); }
         else dmgTo(x, 26 + r * 9); } break;
       case 'revenge': for (const x of hitList) dmgTo(x, 20 + Math.min(220, u.dmgTaken * 0.75)); u.dmgTaken = 0; break;
       case 'field': {
@@ -1092,7 +1145,7 @@ const G = {};
     while (st.n < n && !st.over) { for (const c of cmds) if (c[0] === st.n) push(st, c[1]); step(st); }
     return st;
   }
-  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, TERRAIN, create, push, step, view, npCost, eff, summary, advance, Lines, HER, KIT };
+  return { TICK, RV, CLS, RANGE, MAGIC, SEALS, NP_KIND, TERRAIN, SCALE, create, push, step, view, npCost, eff, summary, advance, Lines, HER, KIT };
 });
 
 }).call(G);

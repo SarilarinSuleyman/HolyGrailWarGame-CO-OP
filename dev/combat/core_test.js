@@ -44,7 +44,7 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
       run(st, { ticks: 15 });
       C.push(st, { side: 'a', k: 'seal', unit: 'a:0', seal: 'np' });
       run(st, { ticks: 120 });
-      if (!st.log.some(e => e.e === 'np' && e.unit === 'a:0') && !(st.over && st.over.t < 3) && !st.log.some(e => e.e === 'interrupt' && e.by === 'a:0') && C.KIT.K[id].np[0] !== 'x') bad.push(id + ': NP never released');
+      if (!st.log.some(e => e.e === 'np' && e.unit === 'a:0') && !(st.over && st.over.t < 3) && !st.log.some(e => (e.e === 'interrupt' || e.e === 'clash') && e.by === 'a:0') && C.KIT.K[id].np[0] !== 'x') bad.push(id + ': NP never released');
       if (!finite(st)) bad.push(id + ': NaN after NP');
       const s2 = duel(9 + k, id, IDS[(k + 5) % IDS.length], { human: true, sa: { trust: 100, compat: 100 } });
       run(s2, { ticks: 10 });
@@ -247,7 +247,7 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
     for (const e of x.log) if (e.unit === 'a:0' && e.tgt === 'b:0') { if (e.e === 'hit') h++; if (e.e === 'miss') m++; } } return h / Math.max(1, h + m); };
   const fo = acc('forest'), pa = acc('park');
   ok(fo < pa, 'ranged shots miss more in the forest (' + fo.toFixed(2) + ') than in the park (' + pa.toFixed(2) + ')');
-  const np = terrain => { const x = C.create({ seed: 2, env: { terrain }, sides: [side('a', true, 'arjuna'), side('b', false, 'medusa')] }); const u = x.units.find(q => q.uid === 'a:0'); u.sm = 100; u.npCd = 0;
+  const np = terrain => { const x = C.create({ seed: 2, env: { terrain }, sides: [side('a', true, 'arjuna'), side('b', false, 'medusa')] }); const u = x.units.find(q => q.uid === 'a:0'); u.sm = 100; u.npCd = 0; x.units.find(q => q.uid === 'b:0').sm = 0;   // medusa cannot answer with her own NP (C10)
     C.push(x, { side: 'a', k: 'np', unit: 'a:0', tgt: 'b:0' }); run(x, { ticks: 120 }); return x; };
   const street = np('street'), forest = np('forest');
   ok(street.log.some(e => e.e === 'secrecy' && e.side === 'a') && C.summary(street).sides.a.breach >= 1, 'a wide Noble Phantasm in a city street breaks the secrecy');
@@ -255,6 +255,49 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
   const g = C.create({ seed: 4, env: { terrain: 'grail' }, sides: [side('a', true, 'emiya'), side('b', true, 'medea')] }); const gu = g.units.find(q => q.uid === 'a:0'); gu.sm = 10;
   for (const u of g.units) if (u.type === 'sv') u.order = { k: 'keep', tgt: null };
   run(g, { ticks: 30 }); ok(gu.sm > 10, 'the Greater Grail\'s ground feeds the servants mana');
+}
+
+// 9) C10: Noble Phantasm clash. b releases its NP at a; a answers with its own from the reaction window
+{
+  // b's NP at a; a (human) picks `choice` in the window. prep(st, a, b) can change the units first
+  const clash = (seed, ha, hb, prep, choice = 'np') => {
+    const x = C.create({ seed, sides: [side('a', true, ha), side('b', true, hb)] });
+    const A = x.units.find(q => q.uid === 'a:0'), B = x.units.find(q => q.uid === 'b:0');
+    for (const u of [A, B]) { u.sm = 100; u.npCd = 0; u.order = { k: 'keep', tgt: null }; }
+    if (prep) prep(x, A, B);
+    C.push(x, { side: 'b', k: 'np', unit: 'b:0', tgt: 'a:0' }); x.win0 = { npOk: {} };
+    run(x, { ticks: 120, each: s => { if (s.win && !x.win0.id) x.win0 = { ...s.win }; if (s.win && s.win.sides.includes('a') && !s.win.choice.a) C.push(s, { side: 'a', k: 'react', choice }); } });
+    x.cl = x.log.find(e => e.e === 'clash'); return x; };
+  const lore = clash(1, 'artoria', 'gilgamesh');
+  ok(lore.win0 && lore.win0.npOk && lore.win0.npOk.a === 'ok', 'the reaction window says the servant can answer with its Noble Phantasm');
+  ok(lore.cl && lore.cl.lore === 1 && lore.cl.unit === 'a:0' && lore.cl.by === 'b:0', 'Excalibur answers Enuma Elish: a lore clash');
+  ok(clash(1, 'emiya', 'gilgamesh').cl, 'Unlimited Blade Works may answer the Gate (lore)');
+  ok(clash(1, 'emiya', 'medusa').win0.npOk.a === 'type', 'a Reality Marble cannot answer an ordinary Noble Phantasm');
+  const cd = clash(1, 'artoria', 'medusa', (x, A) => { A.npCd = 999; });
+  ok(cd.win0.npOk.a === 'cd' && !cd.cl && cd.log.some(e => e.e === 'clash_fail' && e.why === 'cd') && cd.log.some(e => e.e === 'np' && e.unit === 'b:0'), 'not ready: the answer fails, the servant braces and takes the blow');
+  // Scale: the same servant, the same strength — Anti-World against Anti-Unit
+  let big = 0, small = 0;
+  for (let s = 1; s <= 20; s++) {
+    const w = clash(s, 'siegfried', 'siegfried', (x, A, B) => { A.np = { ...A.np, k: 'world' }; B.np = { ...B.np, k: 'unit' }; });
+    if (w.cl && w.cl.res === 'answer') big++;
+    const u = clash(s, 'siegfried', 'siegfried', (x, A, B) => { A.np = { ...A.np, k: 'unit' }; B.np = { ...B.np, k: 'world' }; });
+    if (u.cl && u.cl.res === 'answer') small++;
+  }
+  ok(big >= 16 && small <= 4, 'the larger scale wins the clash (Anti-World answering Anti-Unit ' + big + '/20, the other way ' + small + '/20)');
+  // Stats: the same scale, a badly wounded servant loses
+  let hurt = 0; for (let s = 1; s <= 20; s++) { const w = clash(s, 'siegfried', 'siegfried', (x, A) => { A.hp = A.hpMax * 0.15; }); if (w.cl && w.cl.res === 'by') hurt++; }
+  ok(hurt >= 14, 'a badly wounded servant loses the clash (' + hurt + '/20)');
+  // The outcomes: the answer breaks through → only its NP lands; the attacker wins → its NP lands weakened; even → neither lands
+  const out = { answer: 0, by: 0, even: 0 }; let okAns = 1, okBy = 1, okEven = 1;
+  for (let s = 1; s <= 40; s++) { const w = s % 2 ? clash(s, 'artoria', 'mordred') : clash(s, 'mordred', 'artoria'); const c = w.cl; if (!c) continue; out[c.res]++;
+    const iA = w.log.indexOf(c), npA = w.log.slice(iA).some(e => e.e === 'np' && e.unit === 'a:0'), npB = w.log.slice(iA).filter(e => e.e === 'np' && e.unit === 'b:0').length;
+    if (c.res === 'answer' && !(npA && !npB)) okAns = 0; if (c.res === 'by' && !(npB && !npA)) okBy = 0; if (c.res === 'even' && (npA || npB)) okEven = 0; }
+  ok(okAns && okBy && okEven && out.answer && out.by && out.even, 'each clash outcome lands the right Noble Phantasm (' + JSON.stringify(out) + ')');
+  // The AI answers by itself when its own Noble Phantasm is the stronger one
+  let ai = 0; for (let s = 1; s <= 10; s++) { const x = C.create({ seed: s, sides: [side('a', false, 'gilgamesh'), side('b', true, 'cuchulainn')] });
+    for (const u of x.units) if (u.type === 'sv') { u.sm = 100; u.npCd = 0; }
+    C.push(x, { side: 'b', k: 'np', unit: 'b:0', tgt: 'a:0' }); run(x, { ticks: 60 }); if (x.log.some(e => e.e === 'clash' && e.unit === 'a:0')) ai++; }
+  ok(ai >= 8, 'an AI servant answers a weaker Noble Phantasm with its own (' + ai + '/10)');
 }
 
 console.log((fails ? 'FAIL' : 'PASS') + '  combat core: ' + (n - fails) + '/' + n + ' checks');
