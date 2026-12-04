@@ -69,6 +69,7 @@
   $('close').onclick = () => { if (confirm(S.confirmClose)) client.close(); };
   $('retry').onclick = () => client.retry();
   $('startLife').onclick = () => { if (confirm(S.confirmStart)) client.startLife(); };
+  let waitedInLobby = false, leaving = false;
   $('goLife').onclick = () => { location.href = './?coop=1'; }; // same tab: the session in sessionStorage goes along
   $('forget').onclick = () => client.forget();
   $('again').onclick = () => client.forget();
@@ -149,6 +150,10 @@
     $('leave').disabled = $('close').disabled = !live;
     // M3 life phase
     const ph = room && room.phase;
+    // the host started the lives while this page was waiting in the lobby: everyone goes to their life at once (no "Go to my life" click).
+    // A page that opens the lobby after the start only shows the button, so going back to the lobby later does not bounce you.
+    if (room && !ph && live) waitedInLobby = true;
+    if (ph && waitedInLobby && !leaving) { leaving = true; setTimeout(() => { location.href = './?coop=1'; }, 600); }
     $('startBox').hidden = !(isHost && room && !ph);
     $('startLife').disabled = !live;
     $('lifeBox').hidden = !ph;
