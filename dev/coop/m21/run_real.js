@@ -445,7 +445,9 @@ test('R17 M4.1 + M4.2 + C2 shared war: the same 7 engines play one war on the ro
   const Core = require('../../../public/combat/core.js'), bts = Object.values(host.state.war.bts || {});
   for (const b of bts) {
     assert.ok(b.end, 'battle ' + b.key + ' has a result');
-    const st = Core.create(b.setup); Core.advance(st, b.cmds, 1e6); const sm = Core.summary(st), ps = b.ps || [b.a, b.b];
+    let sm; if (b.mode === 'turn') { const TC = require('../../../public/combat/turn.js'); sm = TC.summary(TC.replay(b.setup, b.inputs || [])); }   // C12: a turn battle replays from its inputs
+    else { const st = Core.create(b.setup); Core.advance(st, b.cmds, 1e6); sm = Core.summary(st); }
+    const ps = b.ps || [b.a, b.b];
     for (const [id, x] of Object.entries(sm.sides)) assert.deepEqual(b.end.sides[ps['abcdefg'.indexOf(id)]], x, 'replay = server (' + b.key + ')');
   }
   const ncmd = P.reduce((a, p) => a + (p.cmds || 0), 0);
