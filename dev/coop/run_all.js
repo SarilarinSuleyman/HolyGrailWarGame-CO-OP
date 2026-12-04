@@ -47,6 +47,9 @@ function suite(file, fx) {
     ['combat server bundle up to date (src/coop/combat.gen.js)', () => node('dev/combat/build_server.js', ['--check'])],
     ['combat balance (C9: win-rate spread of all servants ≤ 14 points)', () => node('dev/combat/balance.js', ['24', '--max-sd', '14'])],
     ['co-op C2 battle server (lockstep · results · restart)', () => node('m4/battle.js', [])],
+    // new checks go here, after the gated ones (GATE indexes the list above)
+    ['co-op pre-war catalyst varies per player', () => node('m3/relic_variety.js', [file, QUICK ? '24' : '40'])],
+    ['co-op C11 NPC battles through the combat core (as the battle window runs them)', () => node('m4/war.js', [file, QUICK ? '3' : '4', '3', '--npc-rt'])],
     ...(QUICK ? [] : [
       ['dev/sim.js smoke (30 lives)', () => simSmoke(file, 30)],
       ['dev/sim.js smoke beast (15)', () => simSmoke(file, 15, { crisis: 'beast3R' })],

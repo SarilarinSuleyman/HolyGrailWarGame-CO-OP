@@ -6479,7 +6479,8 @@ function makeSim(){
   ];
   function relicRoom(){ return (S.relics||[]).length<3; }
   function addRelic(id){ S.relics=S.relics||[]; if(id&&!S.relics.includes(id)) S.relics.push(id); S.relSeen=S.relSeen||[]; if(id&&!S.relSeen.includes(id)) S.relSeen.push(id); }
-  function offerRelic(pool){ const own=S.relics||[]; const c=HEROES.filter(x=>!CLS[x.cls].sp&&!own.includes(x.id)&&(!pool||pool(x))); S._rel=wpick(c.length?c:HEROES.filter(x=>!CLS[x.cls].sp),sumW).id; return S._rel; }
+  function offerRelic(pool){ const own=S.relics||[]; const ctk=S.coop&&H.coopTaken?(H.coopTaken()||[]):null;   // co-op: no catalyst for a class another player already holds
+    const c=HEROES.filter(x=>!CLS[x.cls].sp&&!own.includes(x.id)&&(!pool||pool(x))&&!(ctk&&ctk.includes(x.cls))); S._rel=wpick(c.length?c:HEROES.filter(x=>!CLS[x.cls].sp),sumW).id; return S._rel; }
   const RL=()=>H_BY[S._rel].relic;
   const RO=w=>josa(w,'을','를').slice(w.length), RI=w=>josa(w,'이','가').slice(w.length);
   // Origin with unknown parents: sentences featuring parents are rewritten in an orphanage context
@@ -6732,7 +6733,9 @@ function makeSim(){
     const forced=elig.filter(e=>e.force);
     const rate = S.age<6? .25 : S.age<=S.warAge? .5 : .38;
     if(!elig.length || (!forced.length && !ch(rate))) return;
-    const e=forced.length? forced[0] : wpick(elig,evW); if(!e) return;
+    let e=forced.length? forced[0] : wpick(elig,evW); if(!e) return;
+    // co-op: the catalyst before the war comes in a different scene for each player (the auction is one of them), drawn with the player's own seed
+    if(S.coop&&e.id==='relic'){ const alt=elig.filter(x=>/^relic_/.test(x.id)); if(alt.length) e=wpick([e,...alt],evW)||e; }
     S.once[e.id]=1; (S.onceAt=S.onceAt||{})[e.id]=S.age; mark('event');
     showEv(e);
   }
@@ -10203,6 +10206,7 @@ function makeSim(){
     lanceMeet(e,ctx); const _pm=pairMeet(e);
     if(!e.revealed&&!e.clsKnown&&CLS[e.cls].sp) clsReveal(e,'맞붙자마자 알 수 있었다. ');
     if(_bfx&&_bfx.line) cxSayLine(e,_bfx.line); else if(!_pm) enemySpeak(e,true); if(_bfx&&_bfx.reply) log(`“${_bfx.reply}”`,'voice');
+    if(npcRT(e,ctx)) return;   // co-op C11: an ordinary NPC pair is fought in the real-time battle window
     soon(()=>battleRound(),.5);
   }
   function soon(fn,frac){ const w=W(); w.queue.unshift(fn); w.qt=gap()*(1-(frac||.5)); }
@@ -16229,6 +16233,7 @@ function makeSim(){
   function cwMe(){ const w=W(); return {alive:!!(w.heroAlive&&!S.dead), hp:Math.round(w.hp||0), dead:!!S.dead, out:!!w.out, done:!!(w.ended||S.dead), hero:S.hero, seals:w.seals}; }
   function cwWait(k,n){ W().cw.wait={k,n}; }
   function cwPoll(){ const w=W(), q=w.cw.wait;
+    if(q.k==='npcbt'){ const r=w.npcRes; if(r&&r.key===q.key){ w.cw.wait=null; npcRTEnd(r); H.change(); } else if(!w.npcBt||w.npcBt.key!==q.key){ w.cw.wait=null; if(w.battle) soon(()=>battleRound(),.5); H.change(); } return; }   // C11: the battle window decides
     if(q.k==='pvp'||q.k==='pvpb'||q.k==='combat'){ w.cw.wait=null; if(q.k==='pvpb') pvpFinal(); else pvpStep(); const nq=w.cw.wait; if(!nq||nq.k!==q.k||nq.slot!==q.slot||nq.r!==q.r) H.change(); return; }   // M4.2 · C2: the board decides
     if(!H.coopGate||!H.coopGate(q.k,q.n)) return;
     w.cw.wait=null;
@@ -16386,6 +16391,45 @@ function makeSim(){
     else if(M&&M.gone) log('Your servant got away from the battlefield.','war');
     else log(r.timeout?'Neither side could finish it. Both sides withdrew into the dark.':'The battle ended without a winner.','war');
     next(); }
+  /* ---------- co-op C11: battles against NPC pairs in the real-time combat ----------
+     In co-op an ordinary NPC pair (no special scenario running, a master still behind it) is fought in the battle window: the page runs the
+     combat core by itself (H.coopNpcBattle) with the NPC side on its own AI. The engine waits (cw.wait 'npcbt'); the result comes back through
+     Sim.coopNpcResult and goes into the original battle end (defeatNpc · myHeroDown · endBattle), so every rule after a battle stays the same.
+     If the window cannot run it ({error}), the original battle is fought instead. Single-player never comes here. */
+  const NPC_MG=[['gandr','reinforce','heal'],['gandr','ward','heal'],['bindM','gandr','reinforce'],['reinforce','heal','ward']];
+  function npcRT(e,ctx){ const w=W(), h=hero();
+    if(!S.coop||!H.coopNpcBattle||!w.cw||CXW()||!h||!w.heroAlive||e.cx||e.bx||e.bxNun||!e.master||e.ally||ctx.remote||ctx.hostage||!H_BY[e.hero]) return false;
+    const m=pvpMaster(), seed=(R()*2147483647)|0, lv=Math.max(1,Math.min(4,Math.round((e.pw||50)/20)));
+    const env=ctx.defend||ctx.ambushed?{terrain:'hideout',...(h.cls==='caster'?{workshop:'a'}:{})}:ctx.attack&&e.cls==='caster'?{terrain:'hideout',workshop:'b'}:{terrain:['street','park','forest','river'][(seed>>>0)%4]};
+    const mg=NPC_MG[(e.i|0)%NPC_MG.length];
+    const setup={seed,env,noEscape:!!ctx.final,sides:[
+      {id:'a',human:true,master:{name:'You',seals:w.seals|0,circuits:m.circ,hpPct:m.mhp,magic:Object.keys(m.magic),magicLv:m.magic,body:m.body,...(S.relic&&S.relic===h.id?{relic:1}:{})},
+        servants:[{hero:h.id,hpPct:Math.max(1,Math.round(w.hp)),sm:Math.round(w.sm),trust:Math.round(w.trust),compat:Math.round(w.fit==null?50:w.fit)}]},
+      {id:'b',human:false,master:{name:cwT(e.mname),seals:Math.max(0,Math.min(3,e.seals|0)),circuits:Math.max(20,Math.min(90,e.pw||50)),hpPct:100,magic:mg,magicLv:Object.fromEntries(mg.map(k=>[k,lv])),body:e.tac==='proud'?1:0},
+        servants:[{hero:e.hero,hpPct:Math.max(1,Math.round(e.hp)),sm:80,trust:60,compat:55}]}]};
+    w.npcN=(w.npcN|0)+1; const key=`n${w.day}.${e.i}.${w.npcN}`;
+    w.npcBt={key,setup,names:{a:'You',b:cwT(e.mname)}}; w.npcRes=null; w.cw.wait={k:'npcbt',key};
+    log('The battle begins. Give your orders in the battle window — your servant fights on its own judgement until you do.','war');
+    return true; }
+  function npcRTEnd(r){ const w=W(), b=w.battle; w.npcBt=null; w.npcRes=null; if(!b||!b.e) return;
+    const e=b.e, s=r.sum||{};
+    if(s.error){ soon(()=>battleRound(),.5); return; }   // the window could not run it: the original battle
+    const M=(s.sides||{}).a, O=(s.sides||{}).b, sec=Math.round(s.t||0), eh=H_BY[e.hero], foe=`${cwT(e.mname)}'s ${cwC(eh)}`;
+    e.revealed=true; e.clsKnown=true;
+    if(O){ e.hp=clamp(O.hp); e.seals=Math.max(0,Math.min(e.seals|0,O.seals|0)); }
+    if(M){ w.hp=clamp(M.hp); w.sm=clamp(M.sm); w.seals=Math.max(0,Math.min(w.seals|0,M.seals|0)); if(M.malive) S.st.health=Math.max(1,Math.min(S.st.health,M.mhp)); if(M.trust!=null) w.trust=clamp(M.trust);
+      if(M.breach>0&&typeof kAdd==='function'){ w.breach=(w.breach|0)+M.breach; kAdd('S',Math.min(30,M.breach*12),'all','pub'); log('Your Noble Phantasm lit up the city. There were witnesses — the other masters now know more about your servant.','war'); } }
+    if(M&&!M.malive){ log(`${foe} broke through to you. Your Command Seals went dark.`,'loss'); S.st.health=0; S.flags.war='dead'; w.battle=null; die(`Fell in battle against ${foe}`); return; }
+    const foeDown=!!(O&&(!O.alive||!O.malive)), meDown=!!(M&&!M.alive);
+    if(foeDown){ e.usedRevive=true;   // God Hand and the like were already spent inside the battle
+      if(O.alive&&!O.malive) log(`${cwT(e.mname)} fell. Without a master's mana, ${cwN(eh)} faded away.`,'war'); defeatNpc(e,'우리'); }
+    if(meDown){ w.usedRevive=true; log(`You were overwhelmed by ${foe}. (${sec} s)`,'loss'); myHeroDown(e); }
+    if(foeDown&&meDown) b.res='mutual';
+    else if(foeDown) log(`You won the battle. (${sec} s)`,'war');
+    else if(!meDown){ if(O&&O.gone){ b.res='fled'; log(`${foe} withdrew from the battlefield. (${sec} s)`,'war'); }
+      else if(M&&M.gone){ b.res='retreat'; log('Your servant got away from the battlefield.','war'); }
+      else { b.res='draw'; log(s.timeout?'Neither side could finish it. Both sides withdrew into the dark.':'The battle ended without a winner.','war'); } }
+    endBattle(); }
   // C4: the final night is one battle of every master of the roster, each on their own
   const pvpFK=()=>`F${W().day}.all`;
   function pvpFinal(){ const w=W(), br=w.cw.br; if(w.ended||S.dead) return; if(!br||!w.heroAlive){ cwFinalTail(); return; }
@@ -16471,7 +16515,8 @@ function makeSim(){
     duelStart:c=>duelStart(c||{}), duelView:()=>S?duelView():null,
     coop:()=>S&&S.coop?coopView():null, hooks:()=>Object.assign({},H),   // co-op M3
     coopRoster:c=>S&&S.coop?coopRoster(c):null, coopWarStart:o=>S&&S.coop?coopWarStart(o):false,   // co-op M4.1
-    coopPvpOutcome:v=>S&&S.war&&S.war.cw?pvpOutcome(v):null,   // co-op M4.2 (tests: a duel's result from the board)
+    coopPvpOutcome:v=>S&&S.war&&S.war.cw?pvpOutcome(v):null,
+    coopNpcResult:(key,sum)=>{ const w=S&&S.war; if(!w||!w.npcBt||w.npcBt.key!==key||w.npcRes) return false; w.npcRes={key,sum:sum&&typeof sum==='object'?sum:{error:1}}; H.change(); return true; },   // co-op C11   // co-op M4.2 (tests: a duel's result from the board)
     _: {advanceYear, die} };
 }
 const Sim = makeSim();

@@ -142,7 +142,7 @@
       d.innerHTML = u.type === 'sv' ? portrait(u.hero, foe ? 'foe' : '') : `<b></b><small>${esc(msName(u.side))}</small>`; $('lane').appendChild(d);
       if (u.type === 'sv' && window.CombatSprites) window.CombatSprites.mount(d, u.hero, { scale: 0.5, ground: 150, flip: u.dir < 0 }).then(sp => { if (sp && d.isConnected) { SPR[u.uid] = sp; d.classList.add('has-spr'); } }); }
     $('lane').classList.toggle('mine-right', ME === 'b');
-    $('pause').classList.toggle('hidden', !!LIVE); $('spd').classList.toggle('hidden', !!LIVE); $('back').classList.toggle('hidden', !!LIVE);
+    $('pause').classList.toggle('hidden', !!LIVE); $('spd').classList.toggle('hidden', !!LIVE); $('back').classList.toggle('hidden', !!LIVE); $('liveBack').classList.add('hidden');
     if (note) line(`<span class="dim">${esc(note)}</span>`);
     line(`<span class="np">${esc(U(MY0).name)} and ${esc(U(FO0).name)} — the fight for the Grail begins.</span>`);
     buildCmd(); draw();
@@ -157,9 +157,27 @@
     last = performance.now(); raf = requestAnimationFrame(loop);
     liveIv = setInterval(() => { if (LIVE && st && !st.over) { const n = liveN(); if (n > st.n) { playTo(n, n - st.n > 30); draw(); } } }, 100); // also when the tab gets no frames
   }
+  // C11: a battle this page runs by itself (co-op: against an NPC pair, whose side the AI plays). Real time like a live battle (no pause);
+  // opts: { side, names, done(summary) — once, when it ends · close() — the player leaves the window }
+  function solo(setup, opts) {
+    stop(); LIVE = { solo: 1, ...opts }; setSide(opts.side || 'a');
+    try { st = C.create(setup); } catch (err) { LIVE = null; try { opts.done && opts.done({ error: String((err && err.message) || err) }); } catch (e2) {} return false; }
+    open1(setup.noEscape ? 'The final battle — there is no retreat.' : 'Another pair of this war stands in your way.');
+    const t0 = performance.now();
+    LIVE.n = () => Math.floor((performance.now() - t0) / (C.TICK * 1000));
+    last = performance.now(); raf = requestAnimationFrame(loop);
+    liveIv = setInterval(() => { soloStep(); }, 100);   // also when the tab gets no frames
+    return true;
+  }
+  function soloStep() {
+    if (!LIVE || !LIVE.solo || !st) return;
+    const n = LIVE.n();
+    for (let g = 0; !st.over && st.n < n && g < 60; g++) { C.step(st); for (const e of st.ev) fx(e); }
+    if (st.over && !LIVE.sent) { LIVE.sent = 1; try { LIVE.done && LIVE.done(C.summary(st)); } catch (e) {} }
+  }
   // New commands (or the result) from the server. A command stamped for a step this page already ran: replay from the start
   function feed(rec) {
-    if (!LIVE) return; LIVE.rec = rec;
+    if (!LIVE || LIVE.solo) return; LIVE.rec = rec;
     if (rec.cmds.some(c => c[0] < st.n && !(st.pushed || {})[c[0] + JSON.stringify(c[1])])) {
       const n = st.n; st = C.create(rec.setup); playTo(n, true); $('log').innerHTML = ''; seenLog = 0;
     }
@@ -176,7 +194,8 @@
   function stop() { cancelAnimationFrame(raf); raf = 0; clearInterval(liveIv); liveIv = 0; }
   function loop(now) {
     const dt = Math.min(0.25, (now - last) / 1000); last = now;
-    if (LIVE && st && !st.over) { const n = liveN(); playTo(n, n - st.n > 30); }
+    if (LIVE && LIVE.solo) soloStep();
+    else if (LIVE && st && !st.over) { const n = liveN(); playTo(n, n - st.n > 30); }
     else if (!paused && st && !st.over) { acc += dt * speed; while (acc >= C.TICK) { acc -= C.TICK; C.step(st); for (const e of st.ev) fx(e); if (st.over) break; } }
     draw();
     raf = requestAnimationFrame(loop);
@@ -184,7 +203,7 @@
   $('pause').onclick = () => { paused = !paused; $('pause').setAttribute('aria-pressed', paused); $('pause').textContent = paused ? 'Resume' : 'Pause'; };
   $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('spd').textContent = '×' + speed; $('spd').setAttribute('aria-pressed', speed !== 1); };
   const send = cmd => { if (!st || st.over) return;
-    if (LIVE) { if (st.win && cmd.k !== 'react') { toast('No orders while a reaction window is open'); return; } LIVE.send(cmd); return; }
+    if (LIVE && !LIVE.solo) { if (st.win && cmd.k !== 'react') { toast('No orders while a reaction window is open'); return; } LIVE.send(cmd); return; }
     const ok = C.push(st, { side: ME, ...cmd }); if (!ok && st.win) toast('No orders while a reaction window is open'); draw(); };
 
   // command panel (built once per battle; draw() updates labels and disabled state)
@@ -245,7 +264,7 @@
     if ($('tgtSide')) $('tgtSide').querySelectorAll('[data-fs]').forEach(x => { const s = st.sides.find(y => y.id === x.dataset.fs); x.setAttribute('aria-pressed', x.dataset.fs === FOE); x.disabled = !s || s.out; });
     const a = U(MY0), b = U(FO0), am = U(MYM), bm = U(FOM);
     $('clock').textContent = sec(st.t);
-    const wait = LIVE && !st.over && st.n === 0 ? liveN() : 0;
+    const wait = LIVE && !LIVE.solo && !st.over && st.n === 0 ? liveN() : 0;
     $('state').textContent = wait < 0 ? `— starting in ${Math.ceil(-wait * LIVE.rec.ms / 1000)} s` : st.win ? '— time has stopped' : paused ? '— paused' : st.over ? '— battle over' : '';
     setHTML($('uA'), unitCard(a, am)); setHTML($('uB'), unitCard(b, bm));
     // lane tokens
@@ -302,8 +321,10 @@
       box.innerHTML = `<div class="box"><h2>${draw0 ? 'No winner' : won ? 'Victory' : 'Defeat'}</h2>
         <p class="sub">${st.over.timeout ? 'Time ran out. ' : ''}${sec(st.t)}</p>
         <div class="row" style="justify-content:center"><button class="btn" id="liveClose">Back to the night</button><button class="btn" id="stay">View the field</button></div></div>`;
-      $('liveClose').onclick = () => { stop(); LIVE.close && LIVE.close(); };
-      $('stay').onclick = () => box.classList.add('hidden');
+      const back = () => { $('liveBack').classList.add('hidden'); stop(); LIVE.close && LIVE.close(); };
+      $('liveClose').onclick = back;
+      // after "View the field" the way back stays in the top bar (in a live battle the other top buttons are hidden)
+      $('stay').onclick = () => { box.classList.add('hidden'); $('liveBack').classList.remove('hidden'); $('liveBack').onclick = back; $('liveBack').focus(); };
       return;
     }
     box.innerHTML = `<div class="box"><h2>${draw0 ? 'No winner' : won ? 'Victory' : 'Defeat'}</h2>
@@ -385,6 +406,6 @@
   }
   if (/[?&]live=1/.test(location.search)) { $('setup').classList.add('hidden'); document.body.classList.add('live'); } else drawSetup();
   // for tests and the console: read the state, run ticks without waiting for frames
-  window.CombatArena = { live, feed, state: () => st, run(n) { for (let i = 0; i < n && st && !st.over; i++) { C.step(st); for (const e of st.ev) fx(e); } draw(); return st && st.t; } };
+  window.CombatArena = { live, solo, feed, state: () => st, run(n) { for (let i = 0; i < n && st && !st.over; i++) { C.step(st); for (const e of st.ev) fx(e); } draw(); return st && st.t; } };
   document.addEventListener('keydown', e => { if (e.key === ' ' && st && !$('battle').classList.contains('hidden') && e.target === document.body) { e.preventDefault(); $('pause').onclick(); } });
 })();

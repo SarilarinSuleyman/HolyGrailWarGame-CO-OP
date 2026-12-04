@@ -9,6 +9,7 @@
 // - war decisions have a time limit set by the host (auto-pick when it runs out); the host's time speed applies to everyone
 // M4.2 — live battles between players: the night board (coopMe · coopBoard · coopPut). Values go through the outbox like reports;
 // when this page waits on a board slot that an absent player never fills, it asks the room to fill it with 'auto' after the time limit
+// C11 — battles against NPC pairs: the same window, run by the page itself (CombatArena.solo); the result goes to Sim.coopNpcResult.
 // C2 — real-time battles: while the engine waits on a battle the room server runs, the battle window (combat/index.html?live=1) is shown in
 // a frame over the page. It replays the server's setup and stamped commands in time with the server; this page sends my orders (bt_cmd)
 (function () {
@@ -82,6 +83,7 @@
     coopMe: () => myPid() || null,
     coopBoard: (n, slot) => { const w = W(), B = w && w.boards[n] && w.boards[n][slot]; return B ? JSON.parse(JSON.stringify(B)) : null; },
     coopPut: (n, slot, val) => { if (!W() || !myPid()) return; outbox.push({ t: 'put', n, x: { slot, val } }); saveQ(); flush(); },
+    coopNpcBattle: false,   // C11: NPC pairs could be fought in the battle window (npcView) — off until the turn-based combat (the real-time one was too deadly)
   };
   // Players still on the shared clock: in the roster, still in the room, not out of the war
   function livePids() { const w = W(), r = client.state.room; if (!w || !w.roster || !r) return []; return w.roster.humans.map(h => h.pid).filter(p => r.players.some(x => x.playerId === p) && !w.done.includes(p)); }
@@ -256,21 +258,43 @@
   // ---- C2: the battle window
   let btBox = null, btFrame = null, btKey = null, btReady = false;
   const btShut = {};
+  function btOpen() {
+    if (!btBox) {
+      btBox = document.createElement('div'); btBox.id = 'coopBattle';
+      btBox.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(8,6,12,.92);display:flex';
+      btFrame = document.createElement('iframe'); btFrame.title = T.openBattle; btFrame.style.cssText = 'flex:1;border:0;width:100%;height:100%';
+      btBox.appendChild(btFrame); document.body.appendChild(btBox);
+    }
+    btBox.hidden = false; btBox.style.display = 'flex';
+  }
+  // C11: a battle against an NPC pair — the engine holds its setup (S.war.npcBt); the arena runs it by itself and hands the result back
+  function npcView(q) {
+    const nb = q && q.k === 'npcbt' && Sim.S && Sim.S.war && Sim.S.war.npcBt;
+    if (!nb || nb.key !== q.key || btShut[nb.key] || nb.key === btKey) return false;
+    btKey = nb.key; btReady = false; btOpen();
+    const fail = () => { try { Sim.coopNpcResult(nb.key, { error: 1 }); } catch (e) {} btShut[nb.key] = 1; btBox.style.display = 'none'; btKey = null; };
+    btFrame.onload = () => {
+      try {
+        const ok = btFrame.contentWindow.CombatArena.solo(nb.setup, { side: 'a', names: nb.names,
+          done: sum => { try { Sim.coopNpcResult(nb.key, sum); } catch (e) {} },
+          close: () => { btShut[nb.key] = 1; btBox.style.display = 'none'; btKey = null; } });
+        if (ok === false) fail(); else btReady = true;
+      } catch (e) { fail(); }
+    };
+    btFrame.onerror = fail;
+    btFrame.src = 'combat/index.html?solo=1&k=' + encodeURIComponent(nb.key);
+    return true;
+  }
   function battleView() {
     const v = Sim.coop ? Sim.coop() : null, q = v && v.war && v.war.wait, w = W();
+    if (npcView(q)) return;
     const key = q && q.k === 'combat' && w && w.bts && w.bts[q.key] && !btShut[q.key] ? q.key : null;
     if (key && key !== btKey) { // a new battle: (re)load the arena in the frame
       btKey = key; btReady = false;
       // side ids follow the sorted player ids of the meeting (C4: up to 7); every side gets its master's name
       const rec = w.bts[key], ps = rec.ps || [rec.a, rec.b], side = 'abcdefg'[ps.indexOf(myPid())], names = {};
       ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name) || 'A master'; });
-      if (!btBox) {
-        btBox = document.createElement('div'); btBox.id = 'coopBattle';
-        btBox.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(8,6,12,.92);display:flex';
-        btFrame = document.createElement('iframe'); btFrame.title = T.openBattle; btFrame.style.cssText = 'flex:1;border:0;width:100%;height:100%';
-        btBox.appendChild(btFrame); document.body.appendChild(btBox);
-      }
-      btBox.hidden = false; btBox.style.display = 'flex';
+      btOpen();
       btFrame.onload = () => {
         try {
           btFrame.contentWindow.CombatArena.live(w.bts[key], { side, names,

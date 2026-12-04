@@ -315,7 +315,16 @@ mana) · `m4/battle.js` (meeting terrain, raid hideout, final grail).
 - **Screen.** The answer gets its own cut-in ("The answer · rank · scale"); the log says which one broke through.
 - **Balance** re-tuned for the answers (`dev/combat/tune.js 8 80`): win-rate spread sd 12.9 → about 10 points (`dev/combat/BALANCE.md`, 100 opponents: 10.5).
 - **Lane edges.** A servant pushed to the edge of the battlefield used to be drawn half outside the lane; positions now map inside a margin, so every servant stays fully on screen.
+- **Back to the night.** In a live battle the top bar has no buttons, so after "View the field" a player could not leave the finished battle. A "Back to the night" button now stays in the top bar once the result box is closed.
+- **Pre-war catalyst per player.** The original game forces an antique-auction catalyst event one year before the war (masters and the wealthy), so in co-op every player saw the same scene. In co-op that year now draws, with the player's own seed, from the auction and the other catalyst scenes the player qualifies for (flea market, museum storage, excavation, a parcel, an inheritance …), and no catalyst is offered for a class another player already holds. Single-player is unchanged. Check: `node dev/coop/m3/relic_variety.js` (old engine: 20 of 20 the same auction, 5 catalysts for taken classes; now 7 scenes, none for a taken class).
 - Tests: `dev/combat/core_test.js` (+9: lore clash, UBW against the Gate, not ready, scale, wounds, the three outcomes, the AI's answer).
+
+## C11 — NPC battles in the battle window (built, switched off)
+- In co-op an ordinary NPC pair (no special scenario, a master still behind it) can be fought in the battle window: the engine holds the setup
+  (`S.war.npcBt`, cw.wait `npcbt`), the page runs the combat core by itself (`CombatArena.solo`), the result comes back through `Sim.coopNpcResult`
+  and goes into the original battle end (defeatNpc · myHeroDown · endBattle). If the window cannot run it, the original battle is fought.
+- **Off** (`coopNpcBattle: false` in `public/coop/bridge.js`): with the real-time combat the players were overrun (4 rooms × 3 players: dead 1 → 4,
+  survivors 4 → 0). It goes on with the turn-based combat that replaces the real-time one. Check: `node dev/coop/m4/war.js public/index.html 4 3 --npc-rt`.
 
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).
