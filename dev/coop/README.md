@@ -247,5 +247,21 @@ Tests: `core_test.js` +7 (lore prey · reaction raises trust · cowardly retreat
 · trust in the summary · determinism) · `m4/battle.js` 04 (the result carries trust) · `m4/pvp.js` checks the engine keeps the
 battle's trust. Quick mode runs 6 pvp rooms (smarter servants end more raids, so 4 rooms often had no final night).
 
+## C6 — lore matchups (`coop/c6-lore-matchups`)
+- **Rivals** (Karna ↔ Arjuna, Achilles ↔ Hector, Artoria ↔ Mordred / Lancelot / Kojirou, Emiya ↔ Gilgamesh, Cú Chulainn ↔ Emiya / Scáthach,
+  Siegfried ↔ Mordred, Gilles / Jeanne Alter ↔ Jeanne, Ushiwakamaru ↔ Tamamo): they recognise each other when the battle opens and hit each
+  other 15% harder. When one releases its Noble Phantasm while the other is charging its own at it, the two **collide**: both go off and
+  each loses half its force.
+- **Unlimited Blade Works vs the Gate of Babylon**: inside the Reality Marble the Gate's shots lose 65% of their force (the blades meet
+  them in the air) and the Reality Marble's rain of swords hits Gilgamesh 30% harder. Ea (a world-class NP that dispels) tears the
+  Reality Marble apart.
+- **Rho Aias**: Emiya (or EMIYA Alter) answering a beam, piercing, multi-hit or charging NP with *defend* raises the seven-petalled
+  shield once per battle (the hit is cut to a fifth instead of a half).
+- **Avalon**: Artoria summoned with her own relic (the sheath fragment) blocks one Noble Phantasm completely when her master answers
+  with *defend*. The card carries `relic: 1` when the summon used the servant's own relic; the server passes it to the battle.
+
+Tests: `core_test.js` +6 (rivals meet · UBW blunts the Gate · NP clash · Rho Aias · Avalon with / without the relic) · `m4/battle.js` 02b
+(the relic flag).
+
 ## M5 — shared post-war life (planned)
 Work order for building M5 in a fork: [`dev/coop/M5_BLUEPRINT.md`](M5_BLUEPRINT.md).

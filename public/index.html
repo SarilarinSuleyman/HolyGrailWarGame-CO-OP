@@ -16337,7 +16337,7 @@ function makeSim(){
     const magic=Object.fromEntries(Object.entries(mg).sort((a,b)=>b[1]-a[1]).slice(0,3));
     return {circ:Math.max(5,Math.min(100,Math.round((S.circuit|0)*15+(S.st.mana||0)*.4))),mhp:Math.max(1,Math.min(100,Math.round(S.st.health))),magic,body}; }
   function pvpCard(v){ const w=W(), h=hero(); if(!h||!w.heroAlive||S.dead||w.out) return {down:1,with:v.ps.slice().sort()};
-    return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster(),
+    return {hero:h.id,hp:Math.round(w.hp),sm:Math.round(w.sm),seals:w.seals|0,trust:Math.round(w.trust),fit:Math.round(w.fit==null?50:w.fit),...pvpMaster(),...(S.relic&&S.relic===h.id?{relic:1}:{}),
       with:v.ps.slice().sort(),...(v.team?{team:v.team}:{})}; }
   // A card on the board: 'auto' = an absent master (their servant fights alone) · anything that is not a live card = no servant to fight with
   const pvpDown=v=>v!=='auto'&&(!v||typeof v!=='object'||!!v.down);

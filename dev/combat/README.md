@@ -118,7 +118,7 @@ node dev/combat/build_server.js # regenerate src/coop/combat.gen.js (the server'
   - use skills at good moments (Instinct before an NP, Battle Continuation at low HP);
   - choose personal targets by personality (Gilgamesh "punishes" fakers, Lancelot hunts Artoria);
   - remember their master's earlier orders (trust rises or falls with good or bad orders).
-- **Lore duels:** special interactions between pairs.
+- **Lore duels. Done in C6** (see `dev/coop/README.md` → C6): special interactions between pairs.
   - Emiya vs Gilgamesh: Unlimited Blade Works counters the Gate of Babylon.
   - Karna vs Arjuna, Achilles vs Hector, Artoria vs Mordred.
 

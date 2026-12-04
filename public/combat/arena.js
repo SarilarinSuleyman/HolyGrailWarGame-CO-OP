@@ -322,6 +322,12 @@
       case 'range': line(`You move to the ${esc(C.RANGE[e.range].n.toLowerCase())} position.`, 'dim', t); break;
       case 'transfer': line(`Mana supply: ${{ low: 'save', normal: 'normal', high: 'full' }[e.mode]}`, 'dim', t); break;
       case 'pump': line('You pour your mana in at once.', 'dim', t); break;
+      // C6: lore matchups
+      case 'lore': line({ rivals: `<span class="np">${N} and ${NT} recognise each other — old rivals.</span>`, clash: `${N}'s blades meet the treasures of the Gate in mid-air.`,
+        npclash: `<span class="np">Two Noble Phantasms collide — ${N} and ${NT} cancel half of each other's force.</span>`, tear: `<span class="np">Ea tears the Reality Marble of ${NT} apart.</span>`,
+        avalon: `<span class="good">Avalon — ${N} stands inside the Everdistant Utopia. Nothing reaches her.</span>`, rhoaias: `<span class="good">Rho Aias — seven petals bloom in front of ${N}.</span>` }[e.what] || '', '', t); break;
+      // C7: the secrecy of magecraft
+      case 'secrecy': line(`<span class="bad">${N}'s Noble Phantasm lit up the city — someone saw it. (secrecy ${e.side === ME ? 'broken by you' : 'broken'})</span>`, '', t); break;
       // C5: the servant judges its master's orders (own servant only) and acts on its own initiative
       case 'trust': if (e.unit === MY0) line(`${N} ${e.v > 0 ? 'trusts you more' : 'trusts you less'} — ${{ flood: 'too many orders at once', guard: 'a timely guard', saved: 'you pulled it out in time', coward: 'it was told to flee a fight it was winning', opening: 'the Noble Phantasm found an opening', dishonour: 'a dishonourable order', react: 'the right call' }[e.why] || e.why}.`, e.v > 0 ? 'good' : 'bad', t); break;
       case 'initiative': if (e.unit === MY0) line(`${N} acts on its own initiative.`, 'dim', t); break;

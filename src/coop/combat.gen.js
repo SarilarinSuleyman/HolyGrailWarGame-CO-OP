@@ -475,7 +475,7 @@ const G = {};
       const team = sd.team == null ? sd.id : String(sd.team), ti = teams.indexOf(team), k = (inTeam[team] = (inTeam[team] || 0) + 1) - 1;
       const spot = n === 1 ? 50 : 15 + (70 * ti) / (n - 1), dir = spot < 50 ? 1 : -1, home = clamp(spot - dir * k * 7, 3, 97);
       const m = sd.master || {}, circ = clamp(m.circuits == null ? 50 : m.circuits, 0, 100);
-      const side = { id: sd.id, team, human: !!sd.human, home, dir, transfer: 'normal', out: false, name: m.name || sd.id };
+      const side = { id: sd.id, team, human: !!sd.human, home, dir, transfer: 'normal', out: false, name: m.name || sd.id, relic: !!m.relic };
       st.sides.push(side);
       const mu = { uid: sd.id + ':m', side: sd.id, team, type: 'ms', name: m.name || 'Master', circuits: circ, hpMax: 60 + circ * 0.4, mpMax: 60 + circ * 0.8, mpReg: 0.9 + circ / 70,
         range: RANGE[m.range] ? m.range : 'mid', seals: m.seals == null ? 3 : clamp(m.seals, 0, 3), magic: (m.magic || ['reinforce', 'heal', 'gandr']).filter(k => MAGIC[k]),
@@ -745,16 +745,25 @@ const G = {};
   }
   function releaseNP(st, u) {
     const a = u.act; u.act = null; u.npCd = st.t + 18;
+    const rv = a.tgt && U(st, a.tgt); if (rv && rivals(u, rv) && rv.act && rv.act.k === 'np' && rv.act.tgt === u.uid && !a.clash) st.inbox.push({ k: '_later', at: st.t, n: ++st.seq, f: () => { if (live(rv) && rv.act && rv.act.k === 'np') { rv.act.clash = 1; releaseNP(st, rv); } } });
     const np = u.np, r = np.r, K = NP_KIND[np.k], e = eff(st, u), f = np.f;
     const pw = (1 + bsum(u, 'npUp') + (a.seal ? 0.3 : 0)) * (has(u, 'sunBlessing') && st.day && f.includes('sun') ? 1.5 : 1) * e.atk;
     const tgt = a.tgt && U(st, a.tgt);
     emit(st, { e: 'np', unit: u.uid, n: np.name, type: np.t, kind: np.k, tgt: tgt && tgt.uid });
     if (f.includes('armorOff') && u.kavacha) { u.kavacha = 0; emit(st, { e: 'note', unit: u.uid, what: 'kavacha' }); }
     const hitList = npTargets(st, u, tgt);
+    // C6: a rival charging its own Noble Phantasm at u — the two collide and each loses half its force
+    const clash = !a.clash && tgt && rivals(u, tgt) && tgt.act && tgt.act.k === 'np' && tgt.act.tgt === u.uid;
+    if (clash) emit(st, { e: 'lore', what: 'npclash', unit: u.uid, tgt: tgt.uid });
+    if (f.includes('dispel') && np.k === 'world') for (const x of hitList) if (hasB(x, 'ubw')) { x.buffs = x.buffs.filter(b => b.k !== 'ubw'); emit(st, { e: 'lore', what: 'tear', unit: u.uid, tgt: x.uid }); }
     const dmgTo = (x, base, o = {}) => {
       if (!live(x)) return;
       const re = a.react[x.uid] || 'none';
       let d = base * pw * K.m;
+      if (clash || a.clash) d *= 0.5;
+      if (rivals(u, x)) d *= 1.15;
+      if (re === 'defend' && avalon(st, x)) { x.avalonUsed = 1; emit(st, { e: 'lore', what: 'avalon', unit: x.uid }); return; }   // C6: Avalon
+      if (re === 'defend' && (x.hero === 'emiya' || x.hero === 'emiya_alter') && !x.rhoUsed && ['beam', 'pierce', 'multi', 'charge'].includes(np.t)) { x.rhoUsed = 1; d *= 0.4; emit(st, { e: 'lore', what: 'rhoaias', unit: x.uid }); }   // C6: Rho Aias (×0.5 more on top of the guard)
       if (f.includes('dragon') && x.pa.includes('fafnir')) d *= 1.3;
       if (f.includes('divine') && has(x, 'divinity')) d *= 1.4;
       if (f.includes('female') && x.fem) d *= 1.35;
@@ -862,6 +871,9 @@ const G = {};
     let crit = a.critNext || rnd(st) < ea.crit + (CLS[a.cls] && CLS[a.cls].hunter ? 0.12 : 0); a.critNext = 0;
     if (crit) v *= 1.6;
     if (d.type === 'ms') v *= 0.8;
+    if (rivals(a, d)) v *= 1.15;   // C6
+    if (o.tag === 'gate' && hasB(d, 'ubw')) { v *= 0.35; if (rnd(st) < 0.3) emit(st, { e: 'lore', what: 'clash', unit: d.uid, tgt: a.uid }); }   // C6: blades of the Reality Marble meet the Gate's treasures
+    if (o.tag === 'ubw' && d.hero === 'gilgamesh') v *= 1.3;   // ... and the faker's blades outpace the king's
     const ev = { e: 'hit', unit: a.uid, tgt: d.uid, v: 0, crit: crit ? 1 : 0, tag: o.tag }; emit(st, ev);   // before a 'down' it may cause
     ev.v = Math.round(damage(st, a, d, v, { magic: a.magic }));
   }
@@ -885,6 +897,12 @@ const G = {};
   }
   function moveTo(st, u, x, spd) { const dx = x - u.x; if (Math.abs(dx) < 0.3) return; u.x = clamp(u.x + Math.sign(dx) * Math.min(Math.abs(dx), spd * TICK), 0, 100); }
   function speedOf(u) { return (6 + u.P.agi * 2.2) * (has(u, 'riding') ? 1.2 : 1) * (CLS[u.cls] && CLS[u.cls].fast ? 1.1 : 1); }
+  // ---- C6: lore matchups. Rivals hit each other harder and their Noble Phantasms clash; a few legends answer each other
+  const RIVALS = [['karna', 'arjuna'], ['achilles', 'hector'], ['artoria', 'mordred'], ['emiya', 'gilgamesh'], ['emiya_alter', 'gilgamesh'], ['cuchulainn', 'emiya'],
+    ['lancelot', 'artoria'], ['scathach', 'cuchulainn'], ['siegfried', 'mordred'], ['gilles', 'jeanne'], ['jalter', 'jeanne'], ['kojiro', 'artoria'], ['ushiwaka', 'tamamo']];
+  const rivals = (a, b) => !!a && !!b && a.team !== b.team && RIVALS.some(([x, y]) => (a.hero === x && b.hero === y) || (a.hero === y && b.hero === x));
+  // Avalon: Artoria summoned with her own sheath (the master's relic) blocks one Noble Phantasm completely
+  const avalon = (st, u) => u.hero === 'artoria' && !u.avalonUsed && !!(sideOf(st, u.side).relic);
   // ---- C5: smarter servants
   // Lore rivals and prey: a servant that sees one of these on the field goes for it first (unless its master named a target)
   const PREY = { gilgamesh: ['emiya', 'emiya_alter', 'enkidu', 'artoria'], lancelot: ['artoria'], mordred: ['artoria'], karna: ['arjuna'], arjuna: ['karna'],
@@ -971,6 +989,7 @@ const G = {};
     if (st.over) return st.ev;
     if (st.win) { st.win.left = Math.round((st.win.left - TICK) * 10) / 10; if (st.win.left <= 0) closeWindow(st); return st.ev; }
     st.t = Math.round((st.t + TICK) * 10) / 10; st.tick++;
+    if (st.tick === 1) { const sv = st.units.filter(u => u.type === 'sv'); for (let i = 0; i < sv.length; i++) for (let j = i + 1; j < sv.length; j++) if (rivals(sv[i], sv[j])) emit(st, { e: 'lore', what: 'rivals', unit: sv[i].uid, tgt: sv[j].uid }); }
     const later = st.inbox.filter(c => c.k === '_later' && c.at <= st.t + 1e-9); st.inbox = st.inbox.filter(c => !later.includes(c)); for (const c of later) c.f();
     deliver(st);
     for (const side of st.sides) {

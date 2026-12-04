@@ -582,7 +582,7 @@ export class CoopRoom {
     const ml = {}; if (TYPE_OK.o(c.magic)) for (const [k, v] of Object.entries(c.magic).slice(0, 3)) if (CombatCore.MAGIC[k]) ml[k] = n(v, 1, 4, 1);
     const magic = auto ? undefined : Object.keys(ml);
     return { human: !auto, master: { name: STR(h.name, 24) || 'Master', seals: n(c.seals, 0, 3, auto ? 1 : 3), circuits: n(c.circ, 0, 100, 50), hpPct: n(c.mhp, 1, 100, 100),
-      ...(magic ? { magic, magicLv: ml } : {}), body: n(c.body, 0, 4, 0) },
+      ...(magic ? { magic, magicLv: ml } : {}), body: n(c.body, 0, 4, 0), ...(c.relic === 1 ? { relic: 1 } : {}) },   // C6: summoned with the servant's own relic (Avalon)
       servants: [{ hero: h.hero, hpPct: n(c.hp, 1, 100, auto ? 60 : 100), sm: n(c.sm, 0, 100, auto ? 50 : 80), trust: n(c.trust, 0, 100, 50), compat: n(c.fit, 0, 100, 50) }] };
   }
   // Who is in a meeting: the 'with' list on the cards (C4: up to 7 masters; every engine's card names the same list — a 'down' card too).

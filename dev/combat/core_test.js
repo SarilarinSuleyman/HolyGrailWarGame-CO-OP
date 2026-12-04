@@ -205,5 +205,37 @@ const finite = st => st.units.every(u => Number.isFinite(u.hp) && Number.isFinit
   ok(A === B, 'the smarter servants stay deterministic');
 }
 
+{ // C6 lore matchups: rivals meet and hit harder · UBW blunts the Gate · rival Noble Phantasms collide · Rho Aias · Avalon
+  const st = run(duel(5, 'karna', 'arjuna', { human: false }), { ticks: 5 });
+  ok(st.log.some(e => e.e === 'lore' && e.what === 'rivals'), 'Karna and Arjuna recognise each other');
+  const dmg = (a, b, seeds = 12) => { let v = 0; for (let s = 1; s <= seeds; s++) { const x = run(duel(s, a, b, { human: false }), { ticks: 400 }); v += x.log.filter(e => e.e === 'hit' && e.unit === 'a:0').reduce((q, e) => q + e.v, 0); } return v; };
+  // the Gate against a servant inside UBW
+  let gateIn = 0, gateOut = 0;
+  for (let s = 1; s <= 10; s++) for (const ubw of [1, 0]) {
+    const x = duel(s, 'gilgamesh', 'emiya', { human: false }); const e = x.units.find(u => u.uid === 'b:0'); e.order = { k: 'keep', tgt: null };
+    if (ubw) e.buffs.push({ k: 'ubw', v: 1, until: 999, src: 'test' });
+    run(x, { ticks: 300 }); const v = x.log.filter(q => q.e === 'hit' && q.tag === 'gate').reduce((q, z) => q + z.v, 0); if (ubw) gateIn += v; else gateOut += v;
+  }
+  ok(gateIn < gateOut * 0.6, 'inside Unlimited Blade Works the Gate of Babylon loses its edge (' + gateIn + ' vs ' + gateOut + ')');
+  // rival NP clash: both charge at each other
+  let clash = 0;
+  for (let s = 1; s <= 10; s++) {
+    const x = duel(s, 'karna', 'arjuna', { human: false }); const [a, b] = ['a:0', 'b:0'].map(id => x.units.find(u => u.uid === id));
+    for (const u of [a, b]) { u.sm = 100; u.npCd = 0; }
+    C.push(x, { side: 'b', k: 'np', unit: 'b:0', tgt: 'a:0' }); C.push(x, { side: 'a', k: 'np', unit: 'a:0', tgt: 'b:0' });
+    run(x, { ticks: 80 }); if (x.log.some(e => e.e === 'lore' && e.what === 'npclash')) clash++;
+  }
+  ok(clash >= 5, 'rival Noble Phantasms collide (' + clash + '/10)');
+  // Rho Aias and Avalon on a 'defend' reaction
+  const react = (hero, relic) => { const x = C.create({ seed: 3, sides: [{ ...side('a', true, hero), master: { name: 'A', relic } }, side('b', true, 'karna')] });
+    const k = x.units.find(u => u.uid === 'b:0'); k.sm = 100; k.npCd = 0; C.push(x, { side: 'b', k: 'np', unit: 'b:0', tgt: 'a:0' });
+    run(x, { ticks: 400, each: q => { if (q.win && q.win.sides.includes('a') && !q.win.choice.a) C.push(q, { side: 'a', k: 'react', choice: 'defend' }); } });
+    return x.log; };
+  ok(react('emiya').some(e => e.e === 'lore' && e.what === 'rhoaias'), 'Emiya raises Rho Aias against a Noble Phantasm');
+  const av = react('artoria', 1), noav = react('artoria', 0);
+  ok(av.some(e => e.e === 'lore' && e.what === 'avalon') && !av.some(e => e.e === 'np_hit' && e.tgt === 'a:0'), 'Artoria with her sheath blocks the Noble Phantasm (Avalon)');
+  ok(!noav.some(e => e.e === 'lore' && e.what === 'avalon'), 'no Avalon without the relic');
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);
