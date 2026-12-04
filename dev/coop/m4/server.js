@@ -22,6 +22,8 @@ const MUTANTS = [
   ['auto fill without waiting', 'this.now() - T[pid] < (W.cfg.timer + 8) * 1000', 'false'],
   ['down fill for players still in the war', "!(m.val === 'down' && gone)", "!(m.val === 'down')"],
   ['a second world replaces the first', 'if (d.worlds[key]) return this.send(ws, { t: \'ack\', re: m.id, dup: true, world: d.worlds[key] });', ''],
+  ['host never moves', 'const next = Object.entries(r.players)', 'const next = null && Object.entries(r.players)'],
+  ['host moves at once', 'hostMove: 45e3', 'hostMove: 1e3'],
   ['boards never pruned', "for (const n of Object.keys(d.boards)) if (+n < keep) { delete d.boards[n]; this.state.storage.delete('war:b:' + n); }", ''],
 ];
 if (process.argv.includes('--selftest')) {
@@ -298,6 +300,27 @@ test('15 boards survive a DO restart and are pruned with the old days', async ()
   }
   const keys = [...w.obj(roomId).store.keys()].filter(k => k.startsWith('war:b:'));
   assert.ok(!keys.includes('war:b:1') && keys.includes('war:b:8') && keys.length <= 4, 'boards bounded: ' + keys);
+});
+
+test('16 a host who stays gone hands the room to the next connected player, who then gets the reports', async () => {
+  const { w, host, ps } = await warOn(2);
+  await report(ps[1], 1, { done: true, alive: false });   // done players are picked last
+  host.c.close(); await w.rt.idle();
+  await w.advance(20e3);
+  assert.equal(ps[0].c.of('host_changed').length, 0, 'a short drop keeps the host');
+  await w.advance(30e3);
+  const hc = ps[0].c.of('host_changed');
+  assert.equal(hc.length, 1); assert.equal(hc[0].playerId, ps[0].playerId, 'the lowest seat still in the war'); assert.equal(hc[0].from, host.playerId);
+  assert.equal(hc[0].room.hostId, ps[0].playerId);
+  await report(ps[0], 1);
+  await ps[0].c.say({ v: 1, t: 'war_world', day: 1, kind: 'n', world: { pairs: [], humans: [], notices: [] }, id: 'nw' });
+  assert.equal(ps[0].c.last().t, 'ack', 'the new host can send the world');
+  await ps[0].c.say({ v: 1, t: 'war_sync', id: 'sy' });
+  assert.ok(ps[0].c.of('war_state').pop().reports, 'the new host gets the reports');
+  const c2 = await w.connect(host.rid, host.token);
+  assert.equal(c2.of('welcome')[0].you.host, false, 'the old host comes back as a player');
+  await w.advance(60e3);
+  assert.equal(ps[0].c.of('host_changed').length, 1, 'no second move while the new host is here');
 });
 
 (async () => {

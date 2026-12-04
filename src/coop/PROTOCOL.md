@@ -98,6 +98,7 @@ room = { code, status, max:7, hostId, players: [ { playerId, seat, name, host, s
 | `player_connected` | a player's first connection | others |
 | `player_reconnected` | a player who had connected before comes back | others |
 | `player_disconnected` | a player's last socket closed (cleanly or not) | others |
+| `host_changed` | the host stayed disconnected for 45 s while others are online; the role moves to the connected player with the lowest seat (players still in the war first). `{ playerId, from, reason: 'host_away', room }` | everyone |
 | `player_left` | `reason: 'left'` (left) or `'expired'` (joined but never connected within 120 s) | all, including the leaver |
 | `room_closed` | `reason: 'host_closed'` or `'host_absent'` (host never connected within 120 s) | all |
 | `error` | `{code, re?}` | that socket |

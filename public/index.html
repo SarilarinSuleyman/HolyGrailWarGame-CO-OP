@@ -16282,6 +16282,8 @@ function makeSim(){
   function cwPoll(){ const w=W(), q=w.cw.wait;
     if(q.k==='npcbt'){ const r=w.npcRes; if(r&&r.key===q.key){ w.cw.wait=null; npcRTEnd(r); H.change(); } else if(!w.npcBt||w.npcBt.key!==q.key){ w.cw.wait=null; if(w.battle) soon(()=>battleRound(),.5); H.change(); } return; }   // C11: the battle window decides
     if(q.k==='pvp'||q.k==='pvpb'||q.k==='combat'){ w.cw.wait=null; if(q.k==='pvpb') pvpFinal(); else pvpStep(); const nq=w.cw.wait; if(!nq||nq.k!==q.k||nq.slot!==q.slot||nq.r!==q.r) H.change(); return; }   // M4.2 · C2: the board decides
+    if((q.k==='world'||q.k==='final')&&cwHost()&&!(H.coopWorldFor&&H.coopWorldFor(q.k==='final'?'F'+q.n:q.n))){ w.cw.wait=null;   // the host left and this page took over: it computes the night itself
+      log('The host has gone. Your page now keeps the clock of the war.','notice'); if(q.k==='world') cwNightHost(); else { cwFinalFight(true); cwFinalStep(); } H.change(); return; }
     if(!H.coopGate||!H.coopGate(q.k,q.n)) return;
     w.cw.wait=null;
     if(q.k==='day') dayStart();
@@ -16358,7 +16360,7 @@ function makeSim(){
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     ch_.push({t:'Raid another master',d:w.sm<20?`Servant mana ${Math.round(w.sm)} · not enough strength to fight`:w.halt>0?'Bound by the overseer\'s Command Seal':'Strike another master of this war. If they are hiding, it may come to nothing',off:w.sm<20||w.halt>0,f:()=>cwRaidPick()}); }
   function cwRaidPick(){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
-    decide({title:'Which master will you strike?',body:'The other side is a person too. In battle, both of you give orders at the same time.',war:true,choices:[...hs.map(h=>({t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:cwHp(h.hp==null?100:h.hp),auto:true,f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
+    decide({title:'Which master will you strike?',body:w.cwRaidSeen?'Whom do you raid tonight?':(w.cwRaidSeen=1,'The other side is a person too. In battle, both of you give orders at the same time.'),war:true,choices:[...hs.map(h=>({t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:cwHp(h.hp==null?100:h.hp),auto:true,f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
   // My intent for tonight (every engine still in the war sends one; the host draws the duels from them)
   function cwIntentSend(){ const w=W(); if(!H.coopPut||!cwMePid()) return; const i=w.cwIntent&&w.cwIntent.d===w.day?w.cwIntent:{mode:'other',target:''}, up=!!(w.heroAlive&&!S.dead&&!w.out);
     H.coopPut(w.day,'i',{mode:up?i.mode:'out',target:up&&i.target||'',alive:up}); }
@@ -16482,7 +16484,7 @@ function makeSim(){
   function pvpStep(){ const w=W(), v=w.pv; if(!v) return;
     if(!pvpCards(v)){ w.cw.wait={k:'pvp',n:v.d,slot:'c:'+v.key,pids:v.ps.slice()}; return; }
     const r=pvpRes(v); if(r){ pvpEnd(v,r); return; }
-    if(!v.told){ v.told=1; log('The battle begins. Choose your commands in the battle window, turn by turn.','war'); }
+    if(!v.told){ v.told=1; log(w.cwBtSeen?'The battle begins.':(w.cwBtSeen=1,'The battle begins. Choose your commands in the battle window, turn by turn.'),'war'); }
     w.cw.wait={k:'combat',n:v.d,key:v.key,pids:v.ps.slice()}; }
   function pvpEnd(v,r){ const w=W(), me=cwMePid(), win=pvpWin(r), M=(r.sides||{})[me], sec=r.turns?`${r.turns} turn${r.turns>1?'s':''}`:`${Math.round(r.t||0)} s`;
     // C12: what the battle showed about the other servants stays known (sides by the sorted player ids, as the server numbers them)
@@ -16530,7 +16532,7 @@ function makeSim(){
         servants:[{hero:e.hero,hpPct:Math.max(1,Math.round(e.hp)),sm:80,trust:60,compat:55}]}]};
     w.npcN=(w.npcN|0)+1; const key=`n${w.day}.${e.i}.${w.npcN}`;
     w.npcBt={key,setup,names:{a:'You',b:cwT(e.mname)},kMe}; w.npcRes=null; w.cw.wait={k:'npcbt',key};
-    log('The battle begins. Choose your commands in the battle window, turn by turn.','war');
+    log(w.cwBtSeen?'The battle begins.':(w.cwBtSeen=1,'The battle begins. Choose your commands in the battle window, turn by turn.'),'war');
     return true; }
   function npcRTEnd(r){ const w=W(), b=w.battle, nb0=w.npcBt; w.npcBt=null; w.npcRes=null; if(!b||!b.e) return;
     const e=b.e, s=r.sum||{};

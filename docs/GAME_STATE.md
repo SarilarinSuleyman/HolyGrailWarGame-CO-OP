@@ -1,0 +1,132 @@
+# Holy Grail War · Co-op — where the game stands (2026-12-05)
+
+This file gives a fast picture of the game as it is now and lists what is still to be done.
+Read it first when you pick the work up in a new repository or session.
+More detail lives in `dev/coop/README.md` (milestone by milestone), `dev/coop/TURN_COMBAT.md` (combat design), `src/coop/PROTOCOL.md` (room messages) and `dev/combat/*.md` (balance tables).
+
+---
+
+## 1. What the game is
+
+The project is an unofficial fan game: a Holy Grail War life simulation. It is a fork of the single-player game "성배가 차는 밤", with **online co-op for up to 7 players** added on top.
+
+- **Single player** (the original): you live a life from birth. Through school, work, relationships and magecraft, an invitation to the Holy Grail War may come. You summon a servant, fight the war, and live the epilogue after it. **It must stay unchanged:** every co-op path sits behind `w.cw` / `S.epi.cx` / co-op flags, and the golden tests guard it.
+- **Co-op** (`/coop`): a room of up to 7 masters. Everyone lives their own life asynchronously. When all are READY, they fight **one shared war** together. After the war, they live **one shared epilogue**.
+
+Branches: work goes to **`murat`**. `main` changes only when the user says so; it is currently behind murat. `asiltendonu` (formerly tunahan) and `emir` belong to friends: **never touch, rebase or delete them**. The `backup/*` branches are local safety copies.
+The GitHub repo is **public**: never commit secrets, `.vs/` or `.claude/`. Never deploy, and never use the Cloudflare account. Local `wrangler dev` and a quick tunnel are fine.
+
+## 2. Layout
+
+| path | what |
+|---|---|
+| `public/index.html` | the whole game; the engine is `<script id="sim">` (life, war, epilogue, i18n dictionary, servant lines `RLU`, relationships) |
+| `public/coop.html` + `public/coop/lobby.js`, `lobby-core.js` | co-op lobby (create/join room, seats, reconnect) and the WebSocket client state |
+| `public/coop/bridge.js` | connects the engine to the room: hooks (`coopHost`, `coopGate`, `coopWorldFor`, `coopSend` …), the outbox, the war/players panel, the battle window, watching battles, NPC-bout replays |
+| `public/coop/life-core.js`, `epi-core.js` | co-op life phase (class claims, READY) · shared epilogue client |
+| `public/coop/romance.js` | co-op bond-scene lines for all 135 servants (English, in each servant's own voice) |
+| `public/combat/turn.js` | **the turn-based combat core** (deterministic; spells, passives, class traits, bonds, AI) |
+| `public/combat/tarena.js` + `combat/index.html` | the battle window (solo vs AI, live PvP, spectator, replay) |
+| `public/combat/heroes.js`, `kits.js`, `core.js`, `arena.js`, `sprites.js` | servants, stats, 3 skills + NP per servant, sprites; old real-time core (kept for reference and tests) |
+| `src/worker.js` | Cloudflare Worker: static files + `/api/coop/*` |
+| `src/coop/room.js` | the room Durable Object (`CoopRoom`): seats, tokens, life phase, war clock, night board, server-side battles, host move |
+| `src/coop/epi.js` | room server part of the shared epilogue |
+| `src/coop/combat.gen.js` | `turn.js` bundled for the server — rebuild with `node dev/combat/build_server.js` (`--check` in tests) |
+| `dev/coop/`, `dev/combat/` | tests, harnesses, balance tools, design notes |
+
+## 3. Co-op flow (as built)
+
+1. **Lobby.** A master creates a room (8-character code / invite link). Others join, up to 7. The host starts the lives. Everyone is born in the same city. A short "How a co-op game works" guide is in the lobby.
+2. **Async life.** Each player plays their own life at their own speed. Each class can be claimed by only one master. Players who summon while offline get a clash warning. Pressing READY stops your time. The panel shows who is playing, in an event, in battle, or waiting.
+3. **Shared war** (`w.cw`). The roster holds the humans plus NPC pairs for the free classes. Each night everyone posts an intent (raid / defend / scout …). The **host's page** computes the NPC night and the pairings and publishes the "world". The room opens day N+1 only when every master still in the war has reported night N. Battles between masters are decided on the room server. The final night ends in a bracket. Dead players and players whose war is over leave the clock.
+4. **Battles** (C12, turn-based, FGO-like): see §4. You can watch other masters' battles live. Last night's NPC-vs-NPC fights can be replayed (reconstructed from a seed search; see §6).
+5. **Bond scenes.** On war mornings, each servant has its own lines (`romance.js`, scenes in `cwBondDawn`):
+   - "For you" / "Back to back" after the bond saved you in battle;
+   - "Another servant" / "A worthy rival" after a fight with another servant;
+   - "A quiet night" / "Night watch" by chance.
+   Each scene happens once per war. The affection route appears only for servants that have a love route in the original.
+6. **Shared epilogue** (M5). Survivors live on year by year on one clock, for at most 60 years:
+   - a master who lost but kept a living servant keeps it by a mana contract;
+   - meetings between players happen with joint choices.
+7. **Connection.**
+   - The client reconnects by itself (backoff) and resends what is in the outbox. The game page shows "reconnecting / cannot reach (click to retry) / opened in another tab".
+   - **Host leaving:** if the host has been disconnected for 45 s while others are online, the room moves the host role to the connected player with the lowest seat (players still in the war come first). It broadcasts `host_changed`. The new host's page fetches the reports (`war_sync`), and if a night's world is missing, computes it itself.
+   - The lobby host still cannot "leave"; they can only close the room.
+
+## 4. Combat (turn core, `public/combat/turn.js`)
+
+- Each turn, both sides choose **at the same time**:
+  - one command: Quick / Arts / Buster (each beats one card and loses to one), Guard, Advance / Retreat / Escape, or the Noble Phantasm when the gauge is full;
+  - plus one of the servant's 3 skills;
+  - plus one master action: magecraft or a Command Seal.
+- Co-op turns last 15 s by default (the host can set the timer). A turn ends early once everyone has chosen. The battle lasts at most 12 turns.
+- **Intel 0–100** about the enemy servant decides the reaction window against its NP:
+  - nothing known: no window;
+  - class known: Block / Dodge;
+  - true name known: also answer with your own NP (NP clash: scale and lore pairs).
+  - Buster can leak intel. Releasing an NP reveals the true name.
+- **Class traits:** Caster magecraft strikes; Assassin evasion and crits; Rider speed; Ruler defence; Berserker ×1.2 dealt / ×1.4 taken, plus a class action per class.
+- **Master magecraft:** 20+ spells learned in the life (Gandr, Jewel Barrage, Rune Ward, Reinforcement, Bounded Field, Healing, Suggestion, Curse, Familiar Scout, Puppet Decoy, Foresight, Mystic Eyes, Charm Gaze …) and passives (Bajiquan, Executor arts, Regeneration …). An NPC master casts 2–3 spells by its power.
+- **Bond in battle:**
+  - love ("For you") saves the servant from a lethal hit once, only if it was above 30% HP;
+  - friendship ("Back to back") gives a joint strike.
+- **Battle window:**
+  - a "✓ CHOSEN" badge and a banner when the other master has chosen;
+  - per card: "beats X · loses to Y";
+  - a read-out of the foe's cards so far and its last card, with a win/lose hint;
+  - the foe's spell this turn shown big;
+  - a phone layout (≤ 560 px);
+  - spectator and replay modes.
+- **Balance status:**
+  - servants: spread ≈ 7.9 points, class averages 42–54% (`dev/combat/TURN_BALANCE.md`);
+  - spells with real 5-spell masters: 45.9–53.5% (`dev/combat/spell_balance.js`). Suggestion, Puppet and Familiar are the lowest; Jewel and Rune are the highest.
+
+## 5. How to run and test
+
+```
+node dev/coop/serve.js            # game + room server on local wrangler dev → http://127.0.0.1:8787/coop  (--lan for other PCs)
+node dev/coop/run_all.js          # everything engine-side: golden (single player unchanged), saves, resume, co-op engines, combat, balance
+node dev/coop/run_all.js --selftest
+node dev/coop/m3/server.js        # room server: life phase           (--selftest: mutants)
+node dev/coop/m4/server.js        # room server: shared war + host move (--selftest)
+node dev/coop/m4/tbattle.js       # server turn battles
+node dev/coop/m4/battle.js        # C2 battle server
+node dev/coop/m4/watch.js         # battle news / watching
+node dev/coop/m4/bond.js          # bond scenes + line table
+node dev/coop/m5/server.js        # epilogue server
+WRANGLER_SEND_METRICS=false node dev/coop/m21/run_real.js   # real workerd: 7 engines live, war, battles, epilogue
+node dev/combat/turn_test.js · turn_balance.js · spell_balance.js 800
+node dev/combat/build_server.js   # after any change to public/combat/turn.js
+```
+Node 22.12+ is needed for wrangler. `dev/coop/node22.js` finds one. On Windows, keep the checkout path short (MAX_PATH).
+
+## 6. Known limits and what comes next
+
+**Not verified yet**
+- No real multi-person playtest: two humans on two machines through a whole war. Two-tab browser tests and 7-engine automated runs pass.
+- Host move during the war is covered by server tests and the engine takeover code. It has not been tried live with a host closing the tab mid-night.
+
+**Known gaps**
+- NPC-vs-NPC fight replays are *reconstructions*. The original night uses the old `npcDuel`, and the replay searches turn-core seeds for a fight with the same winner. Draws are often not found (about 122/180 cases match).
+- Suggestion stays the weakest spell against the AI, because the AI picks cards almost at random anyway. It should be re-checked with human players.
+- Explicit "leave" for the host is still refused (`host_cannot_leave`). Only disconnect-based host moves exist. A "hand over host" button could come next.
+- While the host role changes, a page that already has the server's world but has not received it yet may compute a second world. The server keeps the first one (first-world-wins), but that page may show its own night once.
+- `main` does not have the murat work yet. It needs a merge when the user approves.
+
+**Ideas / next steps**
+- A live playtest with friends (quick tunnel or `serve.js --lan`), then tune the turn timer, the spell balance and the bond strength from real games.
+- A "hand host to …" action in the lobby and in the war panel.
+- Record real NPC fights through the turn core, so replays are exact instead of reconstructed.
+- More co-op events between players during the war (alliances, betrayals, shared scouting).
+- A spectator mode for dead players with a full battle feed.
+- Translations: co-op text is English only by rule. The original Korean text and the i18n dictionary stay untouched. Measured: about 98% of co-op war strings pass through `tr()`; the misses are only split chips.
+
+## 7. Rules for whoever continues
+
+- **Text:**
+  - all new in-game and dev text is **English only**;
+  - the original Korean text and the dictionary are never edited;
+  - servant names go through the game's dictionary.
+- **Single player:** keep it identical. Golden tests in `run_all.js` must stay green.
+- **Combat:** after editing `turn.js`, run `build_server.js`, `turn_test.js`, `turn_balance.js` and `spell_balance.js`.
+- **Commits:** end commit messages with the co-author line the project uses. Push to `murat`. Never push the friends' branches.

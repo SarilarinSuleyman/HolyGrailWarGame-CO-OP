@@ -271,7 +271,7 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
     ok(JSON.stringify(T.summary(re)) === JSON.stringify(T.summary(st)) && re.seq === st.seq, 'a replay with the casts gives the same battle'); }
   // effects
   { const st = mk(4, ['jewel']); const b = U(st, 'b:0'), hp = b.hp; T.cast(st, 'a', 'jewel', 'b'); const v = hp - b.hp; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
-    ok(v >= 34 && v <= 61 && !T.cast(st, 'a', 'jewel', 'b'), `Jewel Barrage: 34–61 once a battle (${v})`); }
+    ok(v >= 30 && v <= 54 && !T.cast(st, 'a', 'jewel', 'b'), `Jewel Barrage: 30–54 once a battle (${v})`); }
   { const st = mk(5, ['rune'], { dist: 'close' }); T.cast(st, 'a', 'rune'); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });
     ok(evs(st, 'rune').length === 1 || evs(st, 'dodge').length, 'Rune Ward softens the next hit'); }
   { const st = mk(6, ['astro'], { dist: 'close' }); T.cast(st, 'a', 'astro'); turn(st, { cmd: 'arts', tgt: 'b' }, { cmd: 'quick', tgt: 'a' });
@@ -280,7 +280,7 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
     ok(evs(st, 'pinned').length && st.dist['a|b'] === 'far', 'Shadow Pin: the enemy cannot move'); }
   { let hit = 0; for (let s = 0; s < 40; s++) { const st = mk(100 + s, ['suggest'], { lv: { suggest: 4 }, dist: 'close' }); T.cast(st, 'a', 'suggest', 'b'); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' }); if (evs(st, 'confused').length) hit++; }
     ok(hit >= 6 && hit <= 30, `Suggestion: sometimes the enemy plays a random card (${hit}/40)`); }
-  { const st = mk(8, ['familiar'], { lv: { familiar: 4 } }); st.sides[0].know.b = 40; T.cast(st, 'a', 'familiar', 'b'); ok(st.sides[0].know.b === 70, 'Familiar Scout: intel +30 at level 4'); }
+  { const st = mk(8, ['familiar'], { lv: { familiar: 4 } }); st.sides[0].know.b = 40; T.cast(st, 'a', 'familiar', 'b'); ok(st.sides[0].know.b === 75, 'Familiar Scout: intel +35 at level 4'); }
   { const st = mk(9, ['bajiquan']); ok(!T.options(st, 'a').magic[0].ok, 'Bajiquan only face to face'); const s2 = mk(9, ['bajiquan'], { dist: 'close' }); ok(T.cast(s2, 'a', 'bajiquan', 'b') && evs(s2, 'spell')[0].v >= 13, 'Bajiquan: the master strikes the servant'); }
   { const st = mk(10, ['baptism'], { lv: { baptism: 3 } }); const b = U(st, 'b:0'); b.buffs.push({ k: 'atk', v: 0.2, turns: 3, src: 'x' }, { k: 'def', v: 0.2, turns: 3, src: 'y' }, { k: 'eva', v: 0.2, turns: 3, src: 'z' });
     T.cast(st, 'a', 'baptism', 'b'); ok(b.buffs.length === 1, 'Baptism Rite strips two boosts at level 3'); }

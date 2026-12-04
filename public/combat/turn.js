@@ -58,23 +58,23 @@
   const MAX_SPELLS = 5;
   const SPELLS = {
     gandr: { n: 'Gandr', mp: 10, cd: 2, tg: 'foe', info: 'A cursed bullet: 10–19 damage to the enemy servant, its defence down for 2 turns' },
-    jewel: { n: 'Jewel Barrage', mp: 8, cd: 0, once: 1, tg: 'foe', info: 'Once a battle: the stored jewels burst on the enemy servant for 34–61 damage' },
-    rune: { n: 'Rune Ward', mp: 12, cd: 3, tg: 'own', info: 'The next hit on your servant (within 3 turns) loses 40–70% of its damage' },
-    reinforce: { n: 'Reinforcement', mp: 14, cd: 3, tg: 'own', info: 'Your servant: attack +15–24% and defence +10–13% for 3 turns' },
-    ward: { n: 'Bounded Field', mp: 14, cd: 3, tg: 'me', info: 'You: a 28–52 shield; attacks on you get through 10–25 points less often for 2 turns' },
-    heal: { n: 'Healing', mp: 18, cd: 3, tg: 'own', info: 'Heals your servant for 32–56' },
-    suggest: { n: 'Suggestion', mp: 16, cd: 3, tg: 'foe', info: '25–49%: the enemy servant plays a random card this turn (Magic Resistance resists)' },
+    jewel: { n: 'Jewel Barrage', mp: 8, cd: 0, once: 1, tg: 'foe', info: 'Once a battle: the stored jewels burst on the enemy servant for 30–54 damage' },
+    rune: { n: 'Rune Ward', mp: 12, cd: 3, tg: 'own', info: 'The next hit on your servant (within 3 turns) loses 34–61% of its damage' },
+    reinforce: { n: 'Reinforcement', mp: 14, cd: 3, tg: 'own', info: 'Your servant: attack +13–20% and defence +10–13% for 3 turns' },
+    ward: { n: 'Bounded Field', mp: 14, cd: 3, tg: 'me', info: 'You: a 33–60 shield; attacks on you get through 10–25 points less often for 2 turns' },
+    heal: { n: 'Healing', mp: 18, cd: 3, tg: 'own', info: 'Heals your servant for 26–44' },
+    suggest: { n: 'Suggestion', mp: 14, cd: 3, tg: 'foe', info: '33–57%: the enemy servant, dazed, plays a random card this turn and hits 15% weaker (Magic Resistance resists)' },
     curse: { n: 'Curse', mp: 14, cd: 3, tg: 'foe', info: 'The enemy servant loses 6–12 HP at the end of each turn, for 3 turns' },
     alchemy: { n: 'Transmutation', mp: 12, cd: 3, tg: 'own', info: "Clears your servant's ailments and gives it 12–24 mana" },
-    familiar: { n: 'Familiar Scout', mp: 8, cd: 3, tg: 'foe', info: 'Your familiar watches the enemy servant: intel +15–30' },
+    familiar: { n: 'Familiar Scout', mp: 6, cd: 3, tg: 'foe', info: 'Your familiar watches the enemy servant: intel +20–35' },
     necro: { n: 'Life Drain', mp: 18, cd: 3, tg: 'foe', info: 'Takes 9–18 HP from the enemy servant and gives it to yours' },
-    puppet: { n: 'Puppet Decoy', mp: 14, cd: 4, tg: 'me', info: 'The next attack on you strikes a doll instead' },
-    astro: { n: 'Foresight', mp: 12, cd: 3, tg: 'own', info: 'This turn, a clash your servant loses is a draw instead' },
+    puppet: { n: 'Puppet Decoy', mp: 10, cd: 3, tg: 'me', info: 'The next attack on you strikes a doll instead; while the doll draws eyes, your servant: defence +8–14% for 2 turns' },
+    astro: { n: 'Foresight', mp: 8, cd: 2, tg: 'own', info: 'This turn, a clash your servant loses is a draw instead' },
     baptism: { n: 'Baptism Rite', mp: 14, cd: 3, tg: 'foe', info: 'Strips 1–2 boosts from the enemy servant; burns an Avenger for 12–24' },
     pin: { n: 'Shadow Pin', mp: 8, cd: 3, tg: 'foe', info: 'Black Keys pin its shadow: the enemy servant cannot advance, retreat or escape this turn' },
     charm: { n: 'Charm Gaze', mp: 16, cd: 3, tg: 'foe', info: '25–46%: the enemy servant cannot act this turn (Magic Resistance resists)' },
     bindM: { n: 'Binding Spell', mp: 22, cd: 4, tg: 'foe', info: '25–46%: the enemy servant cannot act this turn (Magic Resistance resists)' },
-    eye: { n: 'Mystic Eyes', mp: 10, cd: 0, once: 1, tg: 'foe', info: "Once a battle: the enemy servant's agility drops a rank for 2 turns" },
+    eye: { n: 'Mystic Eyes', mp: 10, cd: 0, once: 1, tg: 'foe', info: "Once a battle: the enemy servant's agility drops a rank and its defence falls 8–14% for 3 turns" },
     bajiquan: { n: 'Bajiquan', mp: 0, cd: 0, once: 1, close: 1, tg: 'foe', info: 'Once a battle, face to face: you strike the enemy servant yourself for 13–28' },
   };
   // Arts that work by themselves (levels 1–4)
@@ -330,6 +330,11 @@
     if (hpP < 0.45 && has('necro')) return 'necro';
     if (t && t.gauge >= 100 && has('rune')) return 'rune';
     if (t && t.gauge >= 100 && (has('charm') || has('bindM')) && r() < 0.5) return has('charm') ? 'charm' : 'bindM';
+    if (t && t.gauge >= 100 && has('suggest') && r() < 0.6) return 'suggest';   // a random card instead of its Noble Phantasm
+    if (has('astro') && t && st.last && BEATS[st.last[t.side]] === out.cmd && r() < 0.7) return 'astro';   // it beat this card last turn: foresee the clash
+    { const fm = t && masterOf(st, t.side), mm = masterOf(st, id);
+      if (has('puppet') && t && !(mm && mm.decoy) && (t.cls === 'shadow' || (fm && fm.kill) || (mm && mm.hp / mm.hpMax < 0.6)) && r() < 0.6) return 'puppet'; }   // a doll where its master stands
+    if (has('eye') && t && (['rider', 'shadow', 'lance'].includes(t.cls) || r() < 0.25)) return 'eye';   // slow the fast ones first
     if (out.cmd === 'np' && has('reinforce')) return 'reinforce';
     if (has('bajiquan')) return 'bajiquan';
     if (has('jewel') && t && t.hp / t.hpMax < 0.5) return 'jewel';
@@ -437,23 +442,23 @@
     const ev = { e: 'spell', unit: m.uid, spell: k, n: M.n, tgt: (t || (M.tg === 'me' ? m : u)).uid, ok: 1 }; emit(st, ev);
     const chance = p => { const ok = rnd(st) < p; ev.ok = ok ? 1 : 0; ev.p = Math.round(p * 100) / 100; return ok; };
     switch (k) {
-      case 'heal': ev.v = Math.round(24 + lv * 8); u.hp = Math.min(u.hpMax, u.hp + ev.v); break;
-      case 'reinforce': buff(st, u, 'atk', 0.14 * f, 3, 'reinf'); buff(st, u, 'def', 0.1 * f, 3, 'reinfD'); break;
-      case 'ward': m.shield = Math.max(m.shield, Math.round(20 + lv * 8)); m.veil = { t: st.t + 1, v: 0.05 + lv * 0.05 }; buff(st, u, 'def', 0.08 * f, 2, 'ward'); break;
-      case 'rune': buff(st, u, 'rune', 0.3 + lv * 0.1, 3, 'rune'); break;
+      case 'heal': ev.v = Math.round(20 + lv * 6); u.hp = Math.min(u.hpMax, u.hp + ev.v); break;
+      case 'reinforce': buff(st, u, 'atk', 0.12 * f, 3, 'reinf'); buff(st, u, 'def', 0.1 * f, 3, 'reinfD'); break;
+      case 'ward': m.shield = Math.max(m.shield, Math.round(24 + lv * 9)); m.veil = { t: st.t + 1, v: 0.05 + lv * 0.05 }; buff(st, u, 'def', 0.08 * f, 2, 'ward'); break;
+      case 'rune': buff(st, u, 'rune', 0.25 + lv * 0.09, 3, 'rune'); break;
       case 'astro': buff(st, u, 'foresee', 1, 1, 'astro'); break;
       case 'alchemy': { const n = u.buffs.filter(b => AILMENTS.includes(b.k)).length; u.buffs = u.buffs.filter(b => !AILMENTS.includes(b.k)); ev.v = 8 + lv * 4; ev.n2 = n; u.sm = clamp(u.sm + ev.v, 0, 100); break; }
-      case 'puppet': m.decoy = 1; break;
+      case 'puppet': m.decoy = 1; buff(st, u, 'def', 0.08 * f, 2, 'puppet'); break;
       case 'gandr': ev.v = hurt(st, null, t, 7 + lv * 3, { raw: 1 }); buff(st, t, 'weaken', 0.08 * f, 2, 'gandr'); break;
-      case 'jewel': ev.v = hurt(st, null, t, 25 + lv * 9, { raw: 1 }); break;
+      case 'jewel': ev.v = hurt(st, null, t, 22 + lv * 8, { raw: 1 }); break;
       case 'bajiquan': ev.v = hurt(st, m, t, 8 + lv * 5, { raw: 1 }); break;
       case 'necro': { ev.v = hurt(st, null, t, 6 + lv * 3, { raw: 1 }); if (!hasB(u, 'noheal')) u.hp = Math.min(u.hpMax, u.hp + ev.v); ev.heal = ev.v; break; }
       case 'curse': buff(st, t, 'poison', 4 + lv * 2, 3, 'curse'); break;
-      case 'suggest': if (chance(clamp(0.17 + lv * 0.08 - t.mr * 0.05, 0.05, 0.55))) buff(st, t, 'confuse', 1, 1, 'suggest'); break;
+      case 'suggest': if (chance(clamp(0.25 + lv * 0.08 - t.mr * 0.05, 0.05, 0.62))) { buff(st, t, 'confuse', 1, 1, 'suggest'); buff(st, t, 'weakenAtk', 0.15, 1, 'suggest'); } break;
       case 'charm': case 'bindM': if (chance(clamp(0.18 + lv * 0.07 - t.mr * 0.06, 0.05, 0.55))) buff(st, t, 'stun', 1, 1, 'bind'); break;
       case 'pin': buff(st, t, 'pin', 1, 1, 'pin'); break;
-      case 'eye': buff(st, t, 'agiDown', 1, 2, 'eye'); break;
-      case 'familiar': { const sd = sideOf(st, id), before = sd.know[t.side] || 0, now = clamp(before + 10 + lv * 5, 0, 100); sd.know[t.side] = now;
+      case 'eye': buff(st, t, 'agiDown', 1, 3, 'eye'); buff(st, t, 'weaken', 0.08 * f, 3, 'eye'); break;
+      case 'familiar': { const sd = sideOf(st, id), before = sd.know[t.side] || 0, now = clamp(before + 15 + lv * 5, 0, 100); sd.know[t.side] = now;
         emit(st, { e: 'leak', unit: t.uid, side: id, v: now - before, now, by: 'familiar', cls: before < KNOW.cls && now >= KNOW.cls ? 1 : 0, name: before < KNOW.name && now >= KNOW.name ? 1 : 0 }); break; }
       case 'baptism': { const n = lv >= 3 ? 2 : 1, gone = [];
         for (let i = 0; i < n; i++) { const b = t.buffs.find(y => BOOSTS.includes(y.k)); if (!b) break; gone.push(b.k); t.buffs = t.buffs.filter(y => y !== b); }

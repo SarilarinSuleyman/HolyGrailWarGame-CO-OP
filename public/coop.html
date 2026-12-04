@@ -66,6 +66,7 @@ button.danger:hover:not(:disabled){background:#3a1a1d;color:#ffd6d9}
 .log time{font:12px var(--f-mono);color:var(--faint);flex:none}
 .banner{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 [hidden]{display:none!important}
+.guide summary{cursor:pointer;font:600 14px var(--f-ui);color:var(--gold2)}.guide ol{margin:10px 0 0;padding-left:20px;line-height:1.65;font-size:13px}.guide li{margin:0 0 6px}
 .foot{color:var(--faint);font-size:12px;margin-top:22px;line-height:1.7}
 button.kick{padding:4px 9px;font-size:12px;flex:none}
 .seat .st.life{color:var(--gold2)}
@@ -82,9 +83,23 @@ button.kick{padding:4px 9px;font-size:12px;flex:none}
     </div>
     <a href="./" data-t="back">← Single player</a>
   </div>
-  <p class="sub" data-t="sub">Up to 7 players · create a room and share the code. Prototype: everyone lives their own life up to the Holy Grail War invitation (any speed); once all are READY everyone plays the same Holy Grail War (human-vs-human battles come next).</p>
+  <p class="sub" data-t="sub">Up to 7 players · create a room and share the code. Everyone lives their own life up to the Holy Grail War invitation, then all masters fight the same war together, in turn-based battles.</p>
 
   <div id="notice" class="notice" hidden></div>
+
+  <details class="panel guide">
+    <summary>How a co-op game works</summary>
+    <ol>
+      <li><b>Room.</b> One player creates a room and shares the 8-letter code or the invite link. Up to 7 masters join. The host starts the lives.</li>
+      <li><b>Your own life.</b> Everyone plays their own life at their own speed. Each class can be summoned by only one master, so pick early. When the invitation comes and you have summoned, press <b>READY</b>. Your time stops until everyone is READY.</li>
+      <li><b>The shared war.</b> All masters and the NPC pairs fight one Holy Grail War. Each night everyone picks a plan; the room moves to the next day only when every master has finished the night.</li>
+      <li><b>Battles.</b> Fights are turn-based: each turn both sides pick a card (Quick, Arts or Buster; each beats one and loses to one), skills, a Noble Phantasm or a master spell. Turns end after the timer or once everyone has chosen. You can watch other masters' battles and replay NPC fights from the war list.</li>
+      <li><b>Bonds.</b> A servant who trusts you (or loves you) can save you in battle, and you will see bond scenes on war mornings.</li>
+      <li><b>After the war.</b> Survivors live on together in a shared epilogue.</li>
+      <li><b>Connection.</b> If you drop, the page reconnects by itself and sends your moves when it is back. If the host is gone for 45 seconds, the next connected master becomes the host and the war goes on.</li>
+    </ol>
+  </details>
+
 
   <!-- Start: name · create room · join by code -->
   <section id="start" hidden>

@@ -28,7 +28,7 @@
       allReady: 'Every master is ready. The Holy Grail War is about to begin…',
       youReady: 'You are READY. Time has stopped — waiting for the other masters.',
       summoning: 'The circle glows… agreeing classes with the other masters', claimFail: 'Could not reach the room server, so the summon was put off. Please choose again.',
-      clash: 'Warning: your class clashes with another master (summoned while offline).', ended: 'Disconnected from the room', conn: 'Connecting to the room…', npc: n => 'NPC pairs: ' + n,
+      clash: 'Warning: your class clashes with another master (summoned while offline).', ended: 'Disconnected from the room', conn: 'Connecting to the room…', recon: n => `Connection lost — reconnecting (try ${n})… Your moves are kept and sent once it is back.`, lost: 'Cannot reach the room. Click here to try again.', replaced: 'This seat was opened in another tab, so this one stopped.', newHost: n => `The host was away too long — ${n} is the host now.`, youHost: 'The host was away too long — you are the host now. Your page keeps the clock of the war.', npc: n => 'NPC pairs: ' + n,
       waitIntents: 'The other masters are choosing tonight\'s action…', waitDuel: 'The other master is choosing a move…', waitBracket: 'Final night — waiting for the other duels to end…', waitBattle: 'A battle is under way…', openBattle: 'Battle window',
       day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
@@ -150,6 +150,9 @@
   const timerEl = el('div'); timerEl.id = 'coopTimer'; timerEl.hidden = true;
   document.body.append(panel, summon, banner, timerEl);
   let flashT = null, flashMsg = null;
+  msg.addEventListener('click', () => { const p = client.state.phase; if ((p === 'lost' || p === 'replaced') && client.retry) client.retry(); });
+  const evSeen = new Set();   // the host moved to someone else (the old host was away too long)
+  function hostNews() { const ev = client.state.events || []; for (const e of ev) if (e && e.t === 'host_changed' && !evSeen.has(e)) { evSeen.add(e); flash(client.state.you && e.playerId === client.state.you.playerId ? T.youHost : T.newHost(e.name || '?')); } }
   function flash(t) { flashMsg = t; clearTimeout(flashT); flashT = setTimeout(() => { flashMsg = null; draw(); }, 6000); draw(); }
 
   function draw() {
@@ -183,6 +186,9 @@
     }
     let m = '';
     if (st.phase === 'ended') m = T.ended;
+    else if (st.phase === 'reconnecting') m = T.recon(st.tries || 1);
+    else if (st.phase === 'lost') m = T.lost;
+    else if (st.phase === 'replaced') m = T.replaced;
     else if (!room) m = T.conn;
     else if (!room.phase) m = T.notStarted;
     else if (wv && wv.wait) m = wv.wait.k === 'day' ? T.waitDay(wv.wait.n) : wv.wait.k === 'final' ? T.waitFinal : wv.wait.k === 'intents' ? T.waitIntents : wv.wait.k === 'pvp' ? T.waitDuel : wv.wait.k === 'combat' ? T.waitBattle : wv.wait.k === 'pvpb' ? T.waitBracket : T.waitWorld;
@@ -192,7 +198,7 @@
     if (life.st.warn === 'class_clash') m = T.clash + (m ? ' ' + m : '');
     if (epiPanel(room)) m = epiMsg() || m;   // co-op M5: the epilogue replaces the war rows
     if (flashMsg) m = flashMsg;
-    msg.textContent = m; msg.hidden = !m;
+    msg.textContent = m; msg.hidden = !m; msg.style.cursor = st.phase === 'lost' || st.phase === 'replaced' ? 'pointer' : '';
     const w = W();
     cfg.hidden = !(wv && st.you && st.you.host);
     if (w && w.cfg && document.activeElement !== sel) sel.value = String(w.cfg.timer);
@@ -505,7 +511,7 @@
     if (!a || !me || me.act === a || Date.now() - actAt < 1500) return;
     actAt = Date.now(); client.act(a);
   }
-  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); warStep(); battleView(); flush(); actSend(); try { watchBattles(); } catch (e) {} draw(); }, 1000);
+  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); hostNews(); warStep(); battleView(); flush(); actSend(); try { watchBattles(); } catch (e) {} draw(); }, 1000);
   setInterval(warClock, 250);
   setInterval(epiClock, 250);   // co-op M5
   setInterval(() => { if (epi) epi.flush(); }, 1000);

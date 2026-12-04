@@ -144,6 +144,12 @@
           st.events.push({ t: m.t, playerId: m.playerId, seat: m.seat, name: nameOf(m.room, m.playerId) || nameOf(prev, m.playerId), reason: m.reason, at: now() });
           if (st.events.length > 50) st.events.shift();
           break;
+        case 'host_changed':   // the host was gone too long: the room handed the host role to another player
+          if (st.you) st.you.host = m.playerId === st.you.playerId;
+          st.events.push({ t: m.t, playerId: m.playerId, from: m.from, name: nameOf(m.room, m.playerId), at: now() });
+          if (st.events.length > 50) st.events.shift();
+          if (st.you && st.you.host && st.room && st.room.phase === 'war') send('war_sync'); // the new host needs the night reports
+          break;
         case 'life_started':
           if (m.you && st.you && m.you.playerId === st.you.playerId) { st.you.seed = typeof m.you.seed === 'number' ? m.you.seed : null; st.you.place = typeof m.you.place === 'number' ? m.you.place : null; }
           st.events.push({ t: m.t, at: now() });

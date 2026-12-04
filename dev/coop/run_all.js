@@ -57,6 +57,7 @@ function suite(file, fx) {
     ['co-op M5 epilogue server (year clock · meetings · restart)', () => node('m5/server.js', [])],
     ['co-op battle news for the players not in a battle (detail by intel)', () => node('m4/watch.js', [file])],
     ['co-op bond scenes (every servant with its own lines · the morning after the bond held · rivals · a quiet night)', () => node('m4/bond.js', [file])],
+    ['magecraft balance with real masters (5 spells at levels 1–3, passives: every spell within 6 points of 50 %)', () => node('dev/combat/spell_balance.js', ['800', '--max', '6'])],
     ...(QUICK ? [] : [
       ['dev/sim.js smoke (30 lives)', () => simSmoke(file, 30)],
       ['dev/sim.js smoke beast (15)', () => simSmoke(file, 15, { crisis: 'beast3R' })],

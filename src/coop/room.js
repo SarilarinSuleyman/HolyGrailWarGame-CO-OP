@@ -33,6 +33,7 @@ export const TIMES = {
   reserve: 120e3, // If a player never connects after joining, free the seat
   idle: 24 * 3600e3, // Delete open rooms nobody is connected to
   tomb: 24 * 3600e3, // Record of closed rooms (for code reuse · to answer late reconnects with 'room_closed')
+  hostMove: 45e3, // A host who has been gone this long hands the room to the next connected player (the war cannot go on without one)
 };
 const MSG_MAX = 4096, BODY_MAX = 1024, SOCK_MAX = 32;
 const WAR_MAX = 16384; // M4.1: war messages carry the roster · a world · a report (still bounded)
@@ -881,9 +882,24 @@ export class CoopRoom {
         await this.save();
         this.broadcast({ t: 'player_left', playerId: pid, seat: p.seat, reason: 'expired' });
       }
+      await this.hostMove(now);
       if (!this.liveAll().size && now - r.touched >= TIMES.idle) return this.wipe();
     }
     await this.schedule();
+  }
+  // The host went away (closed the tab, lost the connection) and did not come back in TIMES.hostMove: the room gets a new host,
+  // the connected player with the lowest seat (players still in the war first), so the shared war does not wait forever for its worlds.
+  async hostMove(now) {
+    const r = this.room, h = r.players[r.hostId];
+    if (!h || !h.ever || this.live(r.hostId).length || now - (h.lastSeen || 0) < TIMES.hostMove) return false;
+    const done = (r.war && r.war.done) || {};
+    const next = Object.entries(r.players).filter(([id]) => id !== r.hostId && this.live(id).length)
+      .sort((a, b) => (!!done[a[0]] - !!done[b[0]]) || a[1].seat - b[1].seat)[0];
+    if (!next) return false;
+    const from = r.hostId; r.hostId = next[0]; r.seq++; r.touched = now;
+    await this.save();
+    this.broadcast({ t: 'host_changed', playerId: r.hostId, from, reason: 'host_away', room: this.view() });
+    return true;
   }
   async wipe() {
     for (const s of this.state.getWebSockets()) { const a = att(s); a.st = 'gone'; setAtt(s, a); try { s.close(CLOSE.gone, 'room_gone'); } catch (e) {} }
@@ -898,6 +914,7 @@ export class CoopRoom {
     if (r && r.status === 'open') {
       for (const p of Object.values(r.players)) if (!p.ever) t.push(p.joined + TIMES.reserve);
       if (!this.liveAll().size) t.push(r.touched + TIMES.idle);
+      const h = r.players[r.hostId]; if (h && h.ever && !this.live(r.hostId).length && this.liveAll().size) t.push((h.lastSeen || 0) + TIMES.hostMove);
       if (r.phase === 'war' && Object.values((await this.wload()).bts).some(b => !b.end)) t.push(this.now() + 1000); // C2: a battle is running
     }
     if (!r && !t.length) return; // Nothing is written for a nonexistent room (wrong code)

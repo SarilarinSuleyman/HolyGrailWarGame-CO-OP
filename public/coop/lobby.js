@@ -8,7 +8,7 @@
   const lang = 'en';
   const S = {
     en: {
-      title: 'Co-op Lobby', back: '← Single player', sub: 'Up to 7 players · create a room and share the code. Prototype: everyone lives their own life up to the Holy Grail War invitation (any speed); once all are READY everyone plays the same Holy Grail War (human-vs-human battles come next).',
+      title: 'Co-op Lobby', back: '← Single player', sub: 'Up to 7 players · create a room and share the code. Everyone lives their own life up to the Holy Grail War invitation, then all masters fight the same war together, in turn-based battles.',
       startLife: 'Start lives (everyone)', startHint: 'After this nobody can join. Seats that never connected are dropped.', goLife: 'Go to my life →', kick: 'Kick',
       confirmStart: 'Start everyone\'s life? New players cannot join after this.', confirmKick: n => `Kick ${n}? Their servant class becomes free.`,
       lifeAge: a => 'age ' + a, lifeReady: c => 'READY' + (c ? ' · ' + c : ''), lifeSummoned: 'summoned', lifeLiving: 'living',
@@ -26,6 +26,7 @@
       ev: {
         player_joined: n => `${n} took a seat`, player_connected: n => `${n} connected`, player_reconnected: n => `${n} reconnected`,
         player_disconnected: n => `${n} disconnected`, player_left: (n, r) => (r === 'expired' ? `${n}'s seat expired (never connected)` : r === 'kicked' ? `${n} was kicked` : r === 'not_started' ? `${n} was dropped (never connected)` : `${n} left`),
+        host_changed: n => `The host was away too long — ${n} is the host now`,
         life_started: () => 'Lives started', player_ready: n => `${n} summoned a servant and is READY`, all_ready: () => 'Every master is READY',
       },
       end: {
