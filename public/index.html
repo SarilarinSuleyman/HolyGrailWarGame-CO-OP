@@ -17108,7 +17108,7 @@ function makeSim(){
      If the window cannot run it ({error}), the original battle is fought instead. Single-player never comes here. */
   const NPC_MG=[['gandr','reinforce','heal','ward'],['curse','suggest','heal','ward'],['jewel','gandr','reinforce','rune'],['necro','charm','familiar','reinforce'],['astro','gandr','heal','alchemy'],['rune','puppet','curse','reinforce']];   // co-op: an NPC master's spells (its trade below adds its own)
   function npcRT(e,ctx){ const w=W(), h=hero();
-    if(!S.coop||!H.coopNpcBattle||!w.cw||CXW()||!h||!w.heroAlive||e.cx||e.bx||e.bxNun||!e.master||e.ally||ctx.remote||ctx.hostage||!H_BY[e.hero]) return false;
+    if(!S.coop||!H.coopNpcBattle||!w.cw||ctx.cx||ctx.cxGrab||ctx.cxAmb||ctx.cxBoss||ctx.bxBB||ctx.descent||!h||!w.heroAlive||e.cx||e.bx||e.bxNun||!e.master||e.ally||ctx.remote||ctx.hostage||!H_BY[e.hero]) return false;
     const m=pvpMaster(), seed=(R()*2147483647)|0, lv=Math.max(1,Math.min(3,Math.round((e.pw||50)/35)));   // C12: NPC magecraft level 1–3 (by its power)
     const env=ctx.defend||ctx.ambushed?{terrain:'hideout',...(h.cls==='caster'?{workshop:'a'}:{})}:ctx.attack&&e.cls==='caster'?{terrain:'hideout',workshop:'b'}:{terrain:['street','park','forest','river'][(seed>>>0)%4]};
     const mg=[...new Set([...(e.aid==='executor'?['pin']:e.aid==='exorcist'?['baptism']:[]),...NPC_MG[(e.i|0)%NPC_MG.length].slice(0,(e.pw||50)>=80?4:3)])].slice(0,5);   // three spells; a master of real power, four (+ its trade's)
