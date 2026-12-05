@@ -104,6 +104,7 @@ const MUTANTS = [
   ['co-op battle result never read (C2)', 'const r=pvpRes(v); if(r){ pvpEnd(v,r); return; }', '', ['m4pvp']],
   ['co-op battle loser keeps the servant (C2)', 'myHeroDown({hero:bx?bx.hero', '(x=>x)({hero:bx?bx.hero', ['m4pvp']],
   ['co-op final battle skipped (C4)', 'if(br&&w.heroAlive&&!S.dead){ w.queue.push(()=>pvpFinal()); return; }', '', ['m4pvp']],
+  ['co-op raid on an ally is not a betrayal', '{ const p=pk(a,t); if(p){', '{ const p=null; if(p){', ['m4pvp']],
   ['co-op master in two duels a night', "if(used.has(t)){ const o=out.find(", "if(false){ const o=out.find(", ['m4pvp']],
   // co-op M5
   ['co-op epilogue year gate removed', 'room=Math.max(0,cxOpen()-cxYrs())', 'room=1e9', ['m5epi']],

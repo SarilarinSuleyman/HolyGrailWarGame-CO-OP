@@ -16106,6 +16106,29 @@ function makeSim(){
       {t:'See them off together',chips:[{l:'Relations +3',c:'up'}],f:()=>{ add({bond:3}); relGain(5); }},
       {t:'Slip a letter into their bag',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2,bond:1}); relGain(4); }}])},
   ];
+  // co-op memories of the shared war: the masters who stood together against the crisis · an ally · the one who betrayed you (or whom you betrayed)
+  Object.assign(CX_RL,{
+    comrade:{p:'“They fought well, that night. I am glad some of them still remember it with you.”',c:'“Funny. Back then we were all trying to kill each other — and then we weren’t.”',r:'“Even rivals may kneel side by side before a greater foe. It was a night worth remembering.”',k:'“Oh, I remember them! Tell them I said hi — no, tell them I said I was the best one there!”',m:'({N} read the letter over your shoulder, and nodded slowly at each name.)'},
+    ally:{p:'“They kept their word. In that war, that alone made them rare.”',c:'“An alliance that actually held. Don’t see that every day — you picked well.”',r:'“A pact honoured to the end. Such people are worth keeping close.”',k:'“Our old allies! We should all have dinner. A big one!”',m:'({N} set a third cup on the table without being asked.)'},
+    betrayed:{p:'“I have not forgotten it either. …But you are the one who must decide what it means now.”',c:'“If you want me to stay angry for you, I can. I’ve got plenty to spare.”',r:'“A broken oath. I would have had their head. …Yet you are kinder than I.”',k:'“Hmph. I still don’t like them. But… it’s your call.”',m:'({N} stood a little closer to you while you read.)'},
+    traitor:{p:'“You did what you thought you had to. Whether it was right… perhaps only they can tell you.”',c:'“It was war. But yeah — I’d want to say something too, if I were you.”',r:'“A ruler sometimes breaks faith. A good one does not pretend it cost nothing.”',k:'“Hey… it’s okay to feel bad about it. It means you’re not a monster.”',m:'({N} did not look away from you, and did not judge.)'}});
+  const cxWarMem=()=>{ const w=S.war, c=w&&w.cw, me=H.coopMe?H.coopMe():null; if(!S.coop||!c||!me) return null; const hist=c.hist||[], nm=p=>{ const h=(c.humans||[]).find(x=>x.pid===p); return h&&h.name?h.name:'another master'; };
+    const pact=hist.find(e=>e.k==='pact'&&(e.a===me||e.b===me)), bet=hist.find(e=>e.k==='duel'&&e.bet&&(e.a===me||e.b===me));
+    const others=(c.humans||[]).filter(h=>h.pid!==me).map(h=>h.name).filter(Boolean);
+    return { cx:w.crisis&&w.crisis.done&&(w.crisis.units||[]).some(u=>u.cx==='boss'&&!u.alive)?w.crisis.type:null, others, ally:pact&&!hist.some(e=>e.k==='duel'&&e.bet&&[e.a,e.b].includes(pact.a)&&[e.a,e.b].includes(pact.b))?nm(pact.a===me?pact.b:pact.a):null, betBy:bet&&bet.b===me?nm(bet.a):null, betMe:bet&&bet.a===me?nm(bet.b):null }; };
+  CX_EP.push(
+    {id:'cx_comrades',w:3,c:()=>{ const m=cxWarMem(); return !!(m&&m.cx&&m.others.length&&relYrs()>=2); },f:()=>{ const m=cxWarMem(); cxEp('cx_comrades','Old comrades',`A letter came, signed by ${m.others.slice(0,3).join(', ')}. Once, every master in that city put their quarrel aside to stand against ${m.cx==='beast3R'?'Sessyoin Kiara':'the black Grail'}. None of you has forgotten the night it fell.`,'comrade',[
+      {t:'Write back at length',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(3); }},
+      {t:'Go and see them',chips:[{l:'Will +2',c:'up'},{l:'Wealth −1',c:'dn'}],f:()=>{ add({will:2,wealth:-1}); relGain(3); }}]); }},
+    {id:'cx_ally',w:2,c:()=>{ const m=cxWarMem(); return !!(m&&m.ally&&relYrs()>=1); },f:()=>{ const m=cxWarMem(); cxEp('cx_ally','An old ally',`${m.ally} came by, years after the war. Once, the two of you sealed a pact in a city where nobody trusted anybody — and it held.`,'ally',[
+      {t:'Talk until morning',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(3); }},
+      {t:'Offer them help, whenever they need it',chips:[{l:'Will +1',c:'up'},{l:'Relations +1',c:'up'}],f:()=>{ add({will:1,bond:1}); relGain(2); }}]); }},
+    {id:'cx_betrayed',w:2,c:()=>{ const m=cxWarMem(); return !!(m&&m.betBy&&relYrs()>=3); },f:()=>{ const m=cxWarMem(); cxEp('cx_betrayed','A late apology',`A letter from ${m.betBy}. The one who swore an alliance with you in the war — and then came for you in the night. They are sorry, it says. They have been sorry for years.`,'betrayed',[
+      {t:'Forgive them',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(2); }},
+      {t:'Burn the letter',chips:[{l:'Will +1',c:'up'},{l:'Relations −1',c:'dn'}],f:()=>{ add({will:1,bond:-1}); }}]); }},
+    {id:'cx_traitor',w:2,c:()=>{ const m=cxWarMem(); return !!(m&&m.betMe&&relYrs()>=3); },f:()=>{ const m=cxWarMem(); cxEp('cx_traitor','The broken pact',`You still think of ${m.betMe} — the ally you turned on in the war. Years have passed. You could write to them.`,'traitor',[
+      {t:'Write and apologise',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(2); }},
+      {t:'Leave it in the past',chips:[{l:'Will −1',c:'dn'}],f:()=>{ add({will:-1}); }}]); }});
   EP_REL.push(...CX_EP);
   // Each epilogue step: if there is a following scene (first cry · gravestone), that first; otherwise, with 60% chance, one event whose conditions match
   function relEpiTry(){ const E=S.epi, r=relOf(); if(!r||S.pending) return false; const used=E.relUsed||[];
@@ -16485,7 +16508,7 @@ function makeSim(){
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
   function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(miss&&miss.length?{miss}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
   // ---- co-op crises: the host's crisis is the room's; every engine plays its own scenes on it, damage to its units comes back in the reports
   const CW_CXME=['learned','holdAsk','cullAsk','deny','called','kamaHint','bbAsk','bbAlly','kpMe','meUsed','meFell','meDefect','nunKnown','clues','revealHow','sentSeen','keyTrust','ignored','claimed','unsealGo','soloBoss','karma','egoNP','absorbed','allyDayD','noBB','bb'];   // one master's own story
   const cwCxOut=()=>{ const c=W().crisis; if(!c) return null; const o={}; for(const k in c) if(!CW_CXME.includes(k)) o[k]=c[k]; return JSON.parse(JSON.stringify(o)); };
@@ -16507,12 +16530,26 @@ function makeSim(){
     if(x.cx&&!cwHost()) cwCxIn(x.cx);
     cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); w.cw.bouts=Array.isArray(x.bouts)?x.bouts.slice(0,6):[]; w.cw.boutsD=n;
     for(const t of x.notices||[]) log(t,'notice');
+    if(x.al) cwAlIn(x.al);
+    cwHistIn(n,x);
     cwPvpQueue(x.pvp,x.miss); }
+  // co-op war journal for the summary at the end (coop/bridge.js): duels and their results, who fell, alliances, the crisis. Each engine keeps it from the worlds it applied
+  const CX_HIST={black:['','Black mud was seen in the city','The Grail is black: fallen servants are rising for it','The black Grail rose'],beast3R:['','A nameless nun walks the city at night','A seal closed over the city','Sessyoin Kiara descended']};
+  function cwHistIn(n,x){ const w=W(), c=w.cw; if(!c||!x) return; const H_=c.hist||(c.hist=[]), seen=c.histN||(c.histN={}); if(seen[n]||H_.length>300) return; seen[n]=1;
+    for(const v of Array.isArray(x.pvp)?x.pvp:[]) if(v&&typeof v.a==='string'&&typeof v.b==='string') H_.push({d:n,k:'duel',key:v.key,a:v.a,b:v.b,kind:v.kind,...(v.bet?{bet:1}:{}),...(Array.isArray(v.al)&&v.al.length?{al:v.al.slice(0,3)}:{})});
+    for(const p of (x.al&&Array.isArray(x.al.new)?x.al.new:[])) H_.push({d:n,k:'pact',a:p.a,b:p.b});
+    const fell=c.histFell||(c.histFell={});
+    for(const p of w.pairs||[]) if(!p.alive&&!fell['n'+p.i]){ fell['n'+p.i]=1; const h=H_BY[p.hero]; if(h) H_.push({d:n,k:'fall',n:`${cwC(h)} (${cwN(h)})`}); }
+    for(const h of c.humans||[]) if(h.alive===false&&!fell[h.pid]){ fell[h.pid]=1; H_.push({d:n,k:'out',pid:h.pid}); }
+    const cx=w.crisis, L=cx&&CX_HIST[cx.type]; if(L&&(cx.stage|0)>(c.histCx|0)){ for(let s=(c.histCx|0)+1;s<=Math.min(3,cx.stage|0);s++) if(L[s]) H_.push({d:n,k:'cx',n:L[s]}); c.histCx=cx.stage|0; }
+    for(const e of H_) if(e.k==='duel'&&!e.win){ const r=pvpB(e.d,'r:'+e.key)._; if(r&&typeof r==='object'&&typeof r.win==='string'){ e.win=r.win; if(Array.isArray(r.winners)) e.ws=r.winners.filter(p=>typeof p==='string').slice(0,4); } } }
   // Host: tonight's NPC night + the duels between masters, drawn from everyone's intent (M4.2). A replayed night gets the world already sent
   function cwNightHost(){ const w=W();
     if(H.coopWorldFor&&H.coopWorldFor(w.day)){ cwWorldIn(w.day); return; }
     if(H.coopBoard&&H.coopGate&&!H.coopGate('intents',w.day)){ w.cw.wait={k:'intents',n:w.day,slot:'i'}; return; }
     CW_LOG=[]; let pv=[]; w.cw.bouts=[]; w.cw.boutsD=w.day; try{ npcNight0(); pv=H.coopBoard?cwPair():[]; } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L,pv,pv.miss); }
+    if(pv.al) cwAlIn(pv.al);
+    cwHistIn(w.day,{pvp:pv,al:pv.al});
     cwPvpQueue(pv,pv.miss); }
   function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
     const cxr=cwCxReport(), r={me,pairs:c.pend,...(cxr?{cx:cxr}:{})}; c.pend={}; c.sent=w.day; c.cxBase=cwCxBase(); if(me.done) c.fin=1; if(H.coopSend) H.coopSend('report',w.day,r); }
@@ -16564,9 +16601,29 @@ function makeSim(){
   const cwMode=t=>/정찰/.test(t)?'scout':t==='진지를 지킨다'?'defend':t==='숨죽이고 지낸다'?'hide':'other';
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
+    { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters
+      ch_.push({t:'Propose an alliance',d:oe.length?`${oe.map(cwHName).join(', ')} offered you an alliance last night`:on.length?`Allied with ${on.map(p=>cwHName(cwPactO(p))).join(', ')}`:'Meet another master tonight. If they also choose you, neither of you may raid the other for 3 nights',f:()=>cwAllyPick()}); }
     ch_.push({t:'Raid another master',d:w.sm<20?`Servant mana ${Math.round(w.sm)} · not enough strength to fight`:w.halt>0?'Bound by the overseer\'s Command Seal':'Strike another master of this war. If they are hiding, it may come to nothing',off:w.sm<20||w.halt>0,f:()=>cwRaidPick()}); }
+  // ---- co-op alliances: both masters choose each other on the same night → a pact for 3 nights (no raids between them, their servants' true names shared).
+  // A raid on an ally is a betrayal: the pact breaks, the victim can neither hide nor hold their ground, and the whole war hears of it. Pacts live in w.cw.pacts
+  // on every engine (the host draws them from the intents and sends them in the world's 'al')
+  const cwPactO=p=>p.a===cwMePid()?p.b:p.a;
+  const cwPactsOn=()=>{ const w=W(), me=cwMePid(); return (w.cw.pacts||[]).filter(p=>p.u>=w.day&&(p.a===me||p.b===me)&&cwH(cwPactO(p))&&cwH(cwPactO(p)).alive); };
+  const cwAllyOf=pid=>cwPactsOn().find(p=>cwPactO(p)===pid)||null;
+  function cwAllyPick(){ const w=W(), hs=w.cw.humans.filter(h=>h.alive), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);
+    decide({title:'Whom will you meet tonight?',body:'An alliance holds only if they choose you on the same night. Allies may not raid each other for 3 nights and learn each other\'s servant. Breaking it is a betrayal everyone will hear of.',war:true,choices:[...hs.map(h=>{ const p=cwAllyOf(h.pid); return {t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:p?`Already your ally until night ${p.u} — meeting again renews it`:oe.includes(h.pid)?'They offered you an alliance — accept':'Send word and wait for their answer',auto:true,f:()=>{ w.cwIntent={d:w.day,mode:'ally',target:h.pid}; }}; }),{...BACK}]}); }
+  function cwAlIn(al){ const w=W(), me=cwMePid(); if(!al||typeof al!=='object'||!me) return;
+    const old=cwPactsOn(), N=nm=>cwHName(nm), kn=w.cw.kn||(w.cw.kn={});
+    w.cw.pacts=(Array.isArray(al.pacts)?al.pacts:[]).filter(p=>p&&typeof p.a==='string'&&typeof p.b==='string'&&Number.isInteger(p.u)).slice(0,24);
+    const bet=Array.isArray(al.bet)?al.bet:[], nw=Array.isArray(al.new)?al.new:[], off=Array.isArray(al.off)?al.off:[];
+    for(const p of nw) if(p.a===me||p.b===me){ const o=p.a===me?p.b:p.a; log(`You and ${N(o)} sealed an alliance: no raids between you until night ${p.u}. Your servants' true names are no longer a secret between you.`,'war'); }
+    for(const p of cwPactsOn()) kn[cwPactO(p)]=Math.max(kn[cwPactO(p)]|0,60);
+    w.cw.alOff=(w.cw.alOff||[]).filter(o=>o.d>=w.day-1);
+    for(const o of off){ if(o.b===me){ w.cw.alOff.push({a:o.a,d:w.day}); log(`${N(o.a)} sent word in the night, offering an alliance. To accept, choose them under 'Propose an alliance' tomorrow night.`,'war'); } else if(o.a===me) log(`${N(o.b)} did not answer your offer tonight.`,'war'); }
+    for(const b of bet){ if(b.b===me) log(`Betrayal! ${N(b.a)}, your ally, struck at you in the night. There was no time to hide or to hold your ground.`,'war'); else if(b.a===me) log(`You broke your alliance with ${N(b.b)} and struck first.`,'war'); else log(`Word spreads through the war: ${N(b.a)} turned on their ally ${N(b.b)}.`,'notice'); }
+    for(const p of old) if(!cwPactsOn().includes(p)&&!w.cw.pacts.some(q=>q.a===p.a&&q.b===p.b)&&!bet.some(b=>(b.a===p.a&&b.b===p.b)||(b.a===p.b&&b.b===p.a))&&cwH(cwPactO(p))&&cwH(cwPactO(p)).alive) log(`Your alliance with ${N(cwPactO(p))} has run its course.`,'war'); }
   function cwRaidPick(){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
-    decide({title:'Which master will you strike?',body:w.cwRaidSeen?'Whom do you raid tonight?':(w.cwRaidSeen=1,'The other side is a person too. In battle, both of you give orders at the same time.'),war:true,choices:[...hs.map(h=>({t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:cwHp(h.hp==null?100:h.hp),auto:true,f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
+    decide({title:'Which master will you strike?',body:w.cwRaidSeen?'Whom do you raid tonight?':(w.cwRaidSeen=1,'The other side is a person too. In battle, both of you give orders at the same time.'),war:true,choices:[...hs.map(h=>({t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:cwAllyOf(h.pid)?'Your ally — striking them is a betrayal':cwHp(h.hp==null?100:h.hp),auto:!cwAllyOf(h.pid),f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
   // My intent for tonight (every engine still in the war sends one; the host draws the duels from them)
   function cwIntentSend(){ const w=W(); if(!H.coopPut||!cwMePid()) return; const i=w.cwIntent&&w.cwIntent.d===w.day?w.cwIntent:{mode:'other',target:''}, up=!!(w.heroAlive&&!S.dead&&!w.out);
     H.coopPut(w.day,'i',{mode:up?i.mode:'out',target:up&&i.target||'',alive:up}); }
@@ -16575,8 +16632,15 @@ function makeSim(){
     for(const [pid,v] of Object.entries(B)) if(v&&typeof v==='object'&&v.alive&&(pid===me||(cwH(pid)&&cwH(pid).alive))) I[pid]=v;
     if(cxOn()&&cxBoss()){ if(!w.cwTruce){ w.cwTruce=w.day; log(BXW()?'Notice from the overseer: until Sessyoin Kiara falls, no master may raise a hand against another. Every pair fights her together.':'Notice from the overseer: until the black Grail falls, no master may raise a hand against another. Every pair fights it together.','notice'); } for(const k in I) if(I[k].mode==='raid') I[k]={...I[k],mode:'scout'}; }   // co-op crisis: all masters stand together against the boss
     const add=(a,b,kind,atk,def)=>{ used.add(a); used.add(b); out.push({key:`${w.day}.${out.length+1}`,d:w.day,a,b,seed:(R()*2147483647)|0,kind,atk:atk||'',def:def||''}); };
+    // alliances: mutual offers tonight seal (or renew) a pact for 3 nights; a one-sided offer is passed on; pacts of a master out of the war end
+    const lv=pid=>pid===me?!!(w.heroAlive&&!S.dead):!!(cwH(pid)&&cwH(pid).alive), P=(w.cw.pacts||[]).filter(p=>p.u>=w.day&&lv(p.a)&&lv(p.b)), al={new:[],off:[],bet:[],pacts:P}, pk=(a,b)=>P.find(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a));
+    for(const a of Object.keys(I).sort()){ const x=I[a], t=x.target, y=I[t]; if(x.mode!=='ally'||!t||t===a||!y) continue;
+      if(y.mode==='ally'&&y.target===a){ if(a<t){ const p=pk(a,t); if(p) p.u=w.day+3; else { const q={a,b:t,u:w.day+3}; P.push(q); al.new.push(q); } } }
+      else al.off.push({a,b:t}); }
+    out.al=al; w.cw.pacts=P;
     for(const a of shuffle(Object.keys(I).sort())){ const x=I[a], t=x.target, y=I[t]; if(x.mode==='raid'&&t&&t!==a&&!y) miss.push({a,b:t,why:'gone'}); if(x.mode!=='raid'||used.has(a)||!y||t===a) continue;
       if(used.has(t)){ const o=out.find(q=>q.b===t&&q.kind==='raid'&&(q.al||[]).length<2); if(o){ used.add(a); o.al=[...(o.al||[]),a]; } continue; }   // C4: joins a raid already on that master
+      { const p=pk(a,t); if(p){ P.splice(P.indexOf(p),1); al.bet.push({a,b:t}); add(a,t,'raid',a,''); out[out.length-1].bet=1; continue; } }   // betrayal: no hiding, no holding ground
       if(y.mode==='hide'&&ch(.4)){ miss.push({a,b:t,why:'hid'}); continue; }
       add(a,t,'raid',a,y.mode==='defend'?t:''); }
     const sc=shuffle(Object.keys(I).sort().filter(p=>!used.has(p)&&I[p].mode==='scout'));
@@ -16778,7 +16842,7 @@ function makeSim(){
     w.pairs=JSON.parse(JSON.stringify(o.npcs));
     w.cw={humans:(o.humans||[]).map(h=>({pid:h.pid,name:String(h.name||''),cls:h.cls,hero:h.hero,alive:true,hp:100,dead:false,out:false,done:false})),base:{},pend:{},open:0,wait:null,sent:0};
     w.cw.base=cwBase();
-    w.crisis=cwHost()?crisisRoll(hero(),w.pairs):null; w.cupPure=!w.crisis; w.ghostPend=null; w.altarDay=99;   // co-op: the host rolls the crisis (Black Grail · Beast III/R, random as in single player) and sends it with every world (cwCxOut)
+    w.crisis=cwHost()&&!(H.coopNoCrisis&&H.coopNoCrisis())?crisisRoll(hero(),w.pairs):null; w.cupPure=!w.crisis; w.ghostPend=null; w.altarDay=99;   // co-op: the host rolls the crisis (Black Grail · Beast III/R, random as in single player) and sends it with every world (cwCxOut)
     log(`Notice from the overseer: this war has ${w.pairs.length+w.cw.humans.length+1} masters. ${w.cw.humans.length+1} of them know each other.`,'notice');
     w.queue=[()=>dayStart()]; H.save(); H.change(); return true; }
   /* ---------- co-op M5: shared post-war life ----------

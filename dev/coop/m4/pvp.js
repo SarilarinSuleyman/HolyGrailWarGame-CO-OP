@@ -17,7 +17,7 @@ const { makeSim, ctx } = load(file, { ghostP: 0, crisis: BOSS ? (BOSS === 'beast
 if (BOSS) ctx.__CX_DESC = 4;
 ctx.COOP_ROMANCE = require('../../../public/coop/romance.js');   // the co-op bond scenes' servant lines (the page loads coop/romance.js)
 const BOND_T = ['A quiet night', 'Night watch', 'For you', 'Back to back', 'Another servant', 'A worthy rival'];
-const fails = [], stat = { bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fails = [], stat = { hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -105,6 +105,9 @@ function toReady(seed, taken) {
 function pick(sim) {
   const d = sim.S.pending, cs = d.choices || [];
   const raid = cs.findIndex(c => c.t === 'Raid another master' && !c.off);
+  const ally = cs.findIndex(c => c.t === 'Propose an alliance' && !c.off);
+  if (ally >= 0 && rnd() < 0.25) return ally;   // alliances: the drivers all pick the first master listed, so offers often meet
+  if (d.title === 'Whom will you meet tonight?') { const k = cs.findIndex(c => /offered you|Already your ally/.test(c.d || '')); return k >= 0 ? k : 0; }
   if (raid >= 0 && rnd() < 0.5) return raid;
   const scout = cs.findIndex(c => c.t === '정찰을 나간다' && !c.off);
   if (raid >= 0 && scout >= 0 && rnd() < 0.5) return scout;   // two scouts may run into each other
@@ -192,6 +195,15 @@ function runRoom(ri) {
   if (BOSS) { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b), up = W => W && W.cx && (W.cx.units || []).some(u => u.cx === 'boss' && u.alive);
     let seen = 0; for (const n of ns) { const W = R.worlds[n]; if (up(W)) seen = 1; if (up(R.worlds[n - 1]) && up(W)) for (const d of W.pvp || []) if (d.kind === 'raid') fail(ri, 'a raid on night ' + n + ' while the crisis boss stands'); }
     if (seen) { stat.boss = (stat.boss || 0) + 1; const H0 = E.find(e => e.pid === R.host), tr = H0 && H0.sim.S.war && H0.sim.S.war.cwTruce; if (tr) stat.truce = (stat.truce || 0) + 1; } }
+  { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b); let prev = [];   // alliances: a raid between allies is always a betrayal, and breaks the pact
+    for (const n of ns) { const W = R.worlds[n], al = W.al || { pacts: [], new: [], off: [], bet: [] }, on = (a, b) => prev.some(p => p.u >= n && ((p.a === a && p.b === b) || (p.a === b && p.b === a)));
+      stat.pacts += (al.new || []).length; stat.offers += (al.off || []).length; stat.bet += (al.bet || []).length;
+      for (const d of W.pvp || []) if (d.kind === 'raid') { if (on(d.a, d.b) && !d.bet) fail(ri, `night ${n}: ${d.a} raided their ally ${d.b} without it counting as a betrayal`); if (d.bet && !on(d.a, d.b)) fail(ri, `night ${n}: a betrayal between masters who were not allied`); if (d.bet && d.def) fail(ri, `night ${n}: the betrayed master held their ground`); }
+      for (const b of al.bet || []) if ((al.pacts || []).some(p => (p.a === b.a && p.b === b.b) || (p.a === b.b && p.b === b.a))) fail(ri, `night ${n}: the pact survived a betrayal`);
+      prev = al.pacts || []; }
+    for (const e of E) { const S = e.sim.S, got = e.pid === R.host ? ns : (R.got[e.pid] || []); if (!S.war || !S.war.cw || !got.length) continue;   // the war journal (summary): every duel of the worlds it applied, with the result once known
+      const hist = S.war.cw.hist || [], wantK = got.flatMap(n => (R.worlds[n] && R.worlds[n].pvp) || []).map(d => d.key); stat.hist += hist.length; stat.histWin += hist.filter(h => h.k === 'duel' && h.win).length;
+      for (const k of wantK) if (!hist.some(h => h.k === 'duel' && h.key === k)) fail(ri, `${e.pid}: duel ${k} missing from the war journal`); const last = R.worlds[got[got.length - 1]], want = JSON.stringify(((last && last.al && last.al.pacts) || []).map(p => p.a + p.b + p.u).sort()), have = JSON.stringify((S.war.cw.pacts || []).map(p => p.a + p.b + p.u).sort()); if (e.pid !== R.host && want !== have) fail(ri, `${e.pid}: pacts ${have} but the last world it applied says ${want}`); } }
   stat.days.push(Math.max(...E.map(e => e.maxDay)));
   stat.rooms++;
 }
@@ -202,6 +214,10 @@ for (let ri = 0; ri < ROOMS; ri++) {
 console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.days.join(',')} · duels ${stat.duels} (raids ${stat.raids} · meets ${stat.meets} · final ${stat.finals}) · ko ${stat.ko} · no winner ${stat.flee} · down ${stat.down} · auto fills ${stat.autos} · group battles ${stat.groups} (raids with allies ${stat.allies}) · cards ${stat.cards} (mages ${stat.mages} · martial ${stat.fighters}) · masters fallen ${stat.mdead} · trust kept ${stat.trust} · battle ${stat.secs.length ? (stat.secs.reduce((a, b) => a + b, 0) / stat.secs.length).toFixed(1) : 0} turns avg`);
 if (stat.noKnow) fails.push(`C12: ${stat.noKnow} duel cards carried no intel (know)`);
 console.log('bond scenes: ' + JSON.stringify(stat.bond));
+if (!BOSS && stat.duels && !stat.histWin) fails.push('the war journals hold no duel result');
+console.log(`war journals: ${stat.hist} entries · ${stat.histWin} duel results`);
+console.log(`alliances: sealed ${stat.pacts} · one-sided offers ${stat.offers} · betrayals ${stat.bet}`);
+if (!BOSS && !stat.pacts) fails.push('no alliance was ever sealed (the alliance checks would be idle)');
 if (BOSS) { console.log('crisis boss up in', stat.boss | 0, 'rooms · truce called in', stat.truce | 0); if (!stat.boss) fails.push('the crisis boss never rose'); if ((stat.truce | 0) < (stat.boss | 0)) fails.push('a crisis boss rose but the host called no truce'); }
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
 if (!stat.duels || (!stat.finals && !BOSS)) {   // with a crisis boss the last fight is often against it, not a final bracket

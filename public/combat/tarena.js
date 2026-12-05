@@ -15,6 +15,11 @@
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
   const portrait = (id, cls = '') => `<span class="pf ${cls}" style="--img:url(../assets/portraits/${id}.webp)" aria-hidden="true"><i></i></span>`;
   const npKind = k => ({ unit: 'Anti-Unit', army: 'Anti-Army', fort: 'Anti-Fortress', world: 'Anti-World' }[k] || '');
+  // What a Noble Phantasm does, in one short line (from its type, reach and traits in public/combat/kits.js, as turn.js resolves it)
+  const NP_DO = { beam: 'A torrent of light — heavy damage, stronger with more mana', pierce: 'One strike at the heart — heavy damage, then lowers the foe’s defence', multi: 'A rain of blows — many hits', charge: 'A charging assault — heavy damage and knocks the foe back to mid range', aoe: 'An explosion — damage around the target, hard to dodge', bind: 'Binds the foe — light damage, may stop it acting next turn', curse: 'A curse — lowers the foe’s attack and defence for 3 turns', kill: 'An assassination — may kill outright, otherwise solid damage', revenge: 'Revenge — the more it was hurt, the harder it strikes back', field: 'A bounded field — allies hit harder and take less, foes weaken for 4 turns', guard: 'A great shield — the team takes far less damage for 2 turns', heal: 'Restoration — heals the team and clears curses, poison and binds', buff: 'Empowerment — every stat up for 4 turns' };
+  const NP_FLAG = { sure: 'cannot be fully dodged', ignore: 'ignores defence', noheal: 'wounds do not close', dispel: 'strips buffs', poison: 'poisons', selfKO: 'costs the user’s life', selfHit: 'hurts the user', female: 'stronger against women', divine: 'stronger against the divine', dragon: 'stronger against dragons', drain: 'drains health', heal: 'heals allies each turn', lastStand: 'the user cannot fall for a while' };
+  const npDo = np => { if (!np) return ''; const reach = np.k === 'army' ? 'enemies near the target' : np.k === 'fort' || np.k === 'world' ? 'every enemy' : ''; const fl = (np.f || []).map(x => NP_FLAG[x]).filter(Boolean);
+    return (NP_DO[np.t] || 'A Noble Phantasm') + (reach && !['field', 'guard', 'heal', 'buff'].includes(np.t) ? ` · hits ${reach}` : '') + (fl.length ? ' · ' + fl.join(', ') : '') + '.'; };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const CHANT = AR.CHANT || {};
 
@@ -335,7 +340,7 @@
     $('tCmd').innerHTML = `
       <div class="grp"><h3>COMMAND <span class="dim">— one per turn</span></h3><div class="bts" id="tCards">
         ${['quick', 'arts', 'buster', 'guard'].map(k => btn('data-c', k, CMD[k][0], T.BEATS[k] ? `beats ${CMD[T.BEATS[k]][0]} · loses to ${CMD[LOSES(k)][0]}` : 'halves the damage', CMD[k][1], 'card ' + k)).join('')}
-        <button class="btn np card" data-c="np" title="${esc(CMD.np[1])}">「${esc(u.np.name)}」<small id="tGauge"></small></button></div>
+        <button class="btn np card" data-c="np" title="${esc(npDo(u.np))}">「${esc(u.np.name)}」<small id="tGauge"></small><small class="npdo">${esc(npDo(u.np))}</small></button></div>
         <div class="hint" id="tReach"></div><div class="hint read" id="tRead"></div></div>
       <div class="grp"><h3>MOVE <span class="dim">— instead of attacking</span></h3><div class="bts" id="tMoves">${['advance', 'retreat', 'escape'].map(k => btn('data-c', k, CMD[k][0], '', CMD[k][1])).join('')}</div></div>
       <div class="grp" id="tTgtG"><h3>TARGET</h3><div class="bts" id="tTgt"></div></div>
@@ -446,7 +451,7 @@
     const d = D(u.uid), hp = d ? d.hp : u.hp, alive = d ? d.alive : u.alive, gauge = d ? d.gauge : u.gauge, mhp = D(m.uid) ? D(m.uid).hp : m.hp;
     return `${portrait(u.hero, (foe ? 'foe ' : '') + (named ? '' : 'unk ') + (!alive ? 'dead' : u.gone ? 'gone' : ''))}
       <div class="info"><div class="nm">${esc(named ? u.name : cls ? (CLSN[u.cls] || u.cls) + ' — true name unknown' : 'Unknown servant')}</div>
-        <div class="cls">${cls ? esc(CLSN[u.cls] || u.cls) : 'Class unknown'}${foe ? ` · intel ${k}%` : ''}${named ? ` · 「${esc(u.np.name)}」 ${esc(npKind(u.np.k))}` : ''}</div>
+        <div class="cls">${cls ? esc(CLSN[u.cls] || u.cls) : 'Class unknown'}${foe ? ` · intel ${k}%` : ''}${named ? ` · 「${esc(u.np.name)}」 ${esc(npKind(u.np.k))}` : ''}</div>${named && foe ? `<div class="npdo">${esc(npDo(u.np))}</div>` : ''}
         ${bar('hp', hp, u.hpMax, `HP ${Math.max(0, Math.round(hp))}/${u.hpMax}`)}
         ${bar('np', gauge, 100, `NP ${Math.floor(gauge)}%`)}
         ${bar('sm', u.sm, 100, `Mana ${Math.round(u.sm)}`)}

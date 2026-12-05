@@ -10,7 +10,7 @@ const file = process.argv[2] || path.join(__dirname, '../../../public/index.html
 const ROOMS = +(process.argv[3] || 4), P = +(process.argv[4] || 3);
 const { makeSim } = load(file, { ghostP: 0, crisis: false });
 const FAM = process.argv.includes('--family');   // every survivor with a servant is set up as married with a newborn: the co-op family scenes must come up as the child grows
-const FAM_T = ['A first word', 'The first day of school', 'A legend at bedtime', 'Leaving home', 'A trip together', 'Growing old', 'No longer a child'], famSeen = {};
+const FAM_T = ['A first word', 'The first day of school', 'A legend at bedtime', 'Leaving home', 'A trip together', 'Growing old', 'No longer a child', 'Old comrades', 'An old ally', 'A late apology'], famSeen = {};
 let famSet = 0; const ALL_E = [];
 const fails = [], stat = { rooms: 0, years: [], epi: 0, kept: 0, faded: 0, meets: 0, applied: 0, filled: 0, snaps: 0, capped: 0, warDead: 0, fade: [], mix: [0, 0, 0] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
@@ -136,7 +136,10 @@ function runRoom(ri) {
     const v = e.sim.coopEpi(), S = e.sim.S; if (!v) { fail(ri, `${e.pid} lost the shared clock`); break; }
     if (FAM && !e.famDone && e !== poor && v.y >= 1 && !S.pending && S.hero && !S.flags.manaKeep && v.keep !== 'mana') { e.famDone = 1;   // set up after the keep-or-part choice
       Object.assign(S.flags, { stay: 1, relWed: 1 }); delete S.flags.stayAway; delete S.flags.stayDied;
-      S.fam.kids.push({ name: 'Test', sex: 'f', age: 0, circ: 0, hero: S.hero, bio: true }); S.flags.relKid = S.fam.kids.length - 1; famSet++; continue; }
+      S.fam.kids.push({ name: 'Test', sex: 'f', age: 0, circ: 0, hero: S.hero, bio: true }); S.flags.relKid = S.fam.kids.length - 1; famSet++;
+      if (S.war && S.war.cw) { const o = (S.war.cw.humans || []).map(h => h.pid).filter(p => p !== e.pid);   // war memories: an ally, a betrayal, a crisis the room overcame
+        const H_ = S.war.cw.hist || (S.war.cw.hist = []); if (o[0]) H_.push({ d: 2, k: 'pact', a: e.pid, b: o[0] }); if (o[1]) H_.push({ d: 4, k: 'duel', key: '4.1', a: o[1], b: e.pid, kind: 'raid', bet: 1 });
+        if (!S.war.crisis) S.war.crisis = { type: 'black', done: true, stage: 3, units: [{ i: 1, cx: 'boss', alive: false }] }; } continue; }
     // Year barrier: no engine lives past a year the room has not opened
     const lived = S.age - S.epi.cx.age0;
     if (!v.done && lived > R.epi.year) { fail(ri, `${e.pid} lived ${lived} epilogue years but the room opened only ${R.epi.year}`); break; }
@@ -180,6 +183,7 @@ console.log(`co-op epilogue: rooms ${stat.rooms}/${ROOMS} × ${P} · on the cloc
 if (FAM) { for (const e of ALL_E.flat()) for (const t of e.r.rec.dec) if (FAM_T.includes(t)) famSeen[t] = (famSeen[t] || 0) + 1;
   console.log('family set up for', famSet, 'masters · scenes', JSON.stringify(famSeen));
   const kinds = ['A first word', 'The first day of school', 'A legend at bedtime', 'Leaving home'].filter(t => famSeen[t]).length;
+  if (famSet && !['Old comrades', 'An old ally', 'A late apology'].some(t => famSeen[t])) fails.push('no war-memory scene (old comrades · an old ally · a late apology) came up');
   if (!famSet) fails.push('no master could be set up with a family (the test would be idle)'); else if (kinds < 2) fails.push('fewer than 2 kinds of family scene came up for married masters with a newborn'); }
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
 console.log('PASS');

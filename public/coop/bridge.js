@@ -86,6 +86,7 @@
     coopSend: (t, n, x) => { if (t !== 'report' && t !== 'world' && t !== 'final') return; outbox.push({ t, n, x }); saveQ(); flush(); },
     // M4.2 night board: only what the room confirmed (first write wins) — my value goes out through the outbox and shows once acked
     coopMe: () => myPid() || null,
+    coopNoCrisis: () => { try { return localStorage.getItem('cupnight.coop.crisis') === 'off'; } catch (e) { return false; } },   // the host turned crises off in the lobby
     coopBoard: (n, slot) => { const w = W(), B = w && w.boards[n] && w.boards[n][slot]; return B ? JSON.parse(JSON.stringify(B)) : null; },
     coopPut: (n, slot, val) => { if (!W() || !myPid()) return; outbox.push({ t: 'put', n, x: { slot, val } }); saveQ(); flush(); },
     coopNpcBattle: true,    // C11 + C12: NPC pairs are fought in the battle window (npcView), turn by turn (TurnArena)
@@ -132,6 +133,19 @@
   #coopSummon span{background:rgba(20,17,27,.95);border:1px solid #6b5126;border-radius:10px;padding:16px 20px;max-width:420px}
   #coopReady{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:8900;background:rgba(29,36,32,.95);border:1px solid #35503e;color:#bfe0c9;border-radius:8px;padding:8px 14px;font:13px/1.45 system-ui,sans-serif;max-width:calc(100vw - 20px);text-align:center}
   #coopTimer{position:fixed;right:12px;top:12px;z-index:9600;background:rgba(43,30,20,.95);border:1px solid #6b5126;color:#f0d9a8;border-radius:8px;padding:6px 12px;font:13px/1.4 system-ui,sans-serif}
+  #coopSum{position:fixed;inset:0;z-index:9700;display:flex;align-items:center;justify-content:center;background:rgba(10,8,14,.72);font:13px/1.5 system-ui,sans-serif;color:#e8e1d2;padding:14px}
+  #coopSum .box{background:rgba(20,17,27,.98);border:1px solid #6b5126;border-radius:12px;max-width:560px;width:100%;max-height:86vh;overflow:auto;padding:16px 18px}
+  #coopSum h3{margin:0 0 8px;color:#e3c98d;font-size:17px}
+  #coopSum h4{margin:12px 0 4px;color:#c9b8e8;font-size:13px}
+  #coopSum table{width:100%;border-collapse:collapse}
+  #coopSum td{padding:2px 6px 2px 0;vertical-align:top}
+  #coopSum td.f{color:#9c94a9}
+  #coopSum .me{color:#e3c98d}
+  #coopSum ol{margin:0;padding-left:0;list-style:none}
+  #coopSum li{padding:1px 0}
+  #coopSum li b{color:#9c94a9;font-weight:500;display:inline-block;min-width:62px}
+  #coopSum .hl{color:#e3c98d;margin:6px 0}
+  #coopSum button{margin-top:12px;padding:5px 16px;font:inherit;color:#e3c98d;background:#2a2433;border:1px solid #4a4058;border-radius:7px;cursor:pointer}
   [hidden]{display:none!important}`;
   document.head.appendChild(css);
   const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
@@ -150,7 +164,11 @@
   specB.type = 'button'; spec.append(specT, specB); spec.hidden = true;
   let follow = true; try { follow = localStorage.getItem('cupnight.coop.follow') !== '0'; } catch (e) {}
   specB.onclick = e => { e.stopPropagation(); follow = !follow; try { localStorage.setItem('cupnight.coop.follow', follow ? '1' : '0'); } catch (x) {} specAt = 0; draw(); };
-  panel.append(head, list, msg, spec, cfg);
+  // War summary: built from the war journal every engine keeps from the worlds it applied (Sim.S.war.cw.hist)
+  const sumRow = el('div', 'spec'), sumB = el('button', 'watch', 'War summary');
+  sumB.type = 'button'; sumRow.append(el('span', null, 'The war is over for you'), sumB); sumRow.hidden = true;
+  sumB.onclick = e => { e.stopPropagation(); sumShow(); };
+  panel.append(head, list, msg, spec, sumRow, cfg);
   const summon = el('div'); summon.id = 'coopSummon'; summon.hidden = true; summon.appendChild(el('span', null, T.summoning));
   const banner = el('div'); banner.id = 'coopReady'; banner.hidden = true;
   const timerEl = el('div'); timerEl.id = 'coopTimer'; timerEl.hidden = true;
@@ -323,6 +341,36 @@
     if (btKey || !live.length || Date.now() - specAt < 2000) return;
     specAt = Date.now(); watchOpen(live[0][0]);
   }
+  // ---- War summary
+  const sumBox = el('div'); sumBox.id = 'coopSum'; sumBox.hidden = true; document.body.appendChild(sumBox);
+  sumBox.onclick = e => { if (e.target === sumBox) sumBox.hidden = true; };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function sumData() { const S = Sim.S, cw = S && S.war && S.war.cw; if (!(cw && Array.isArray(cw.hist) && cw.hist.length)) return null;
+    const w = W(), hist = cw.hist.map(e => ({ ...e })), B = (d, k) => { const s = w && w.boards && w.boards[d] && w.boards[d]['r:' + k]; return s && s._ && typeof s._ === 'object' ? s._ : null; };
+    for (const [k, F] of Object.entries((w && w.worlds) || {})) if (k[0] === 'F' && F && Array.isArray(F.pvp)) for (const v of F.pvp) if (v && !hist.some(e => e.k === 'duel' && e.key === v.key)) hist.push({ d: +k.slice(1), k: 'duel', key: v.key, a: v.a, b: v.b, kind: 'final', al: v.al });   // the final bracket
+    for (const e of hist) if (e.k === 'duel' && !e.win) { const r = B(e.d, e.key); if (r && typeof r.win === 'string') { e.win = r.win; e.ws = Array.isArray(r.winners) ? r.winners : null; } }   // results the engine had not read yet
+    hist.sort((a, b) => a.d - b.d); return { S, cw, hist }; }
+  function sumHtml() {
+    const x = sumData(); if (!x) return '';
+    const me = myPid(), w = W(), hs = (w && w.roster && w.roster.humans) || [], nm = p => { const h = hs.find(y => y.pid === p); return (h && h.name) || (x.cw.humans.find(y => y.pid === p) || {}).name || 'a master'; };
+    const tally = {}; const t = p => tally[p] || (tally[p] = { w: 0, l: 0 });
+    for (const e of x.hist) if (e.k === 'duel' && e.win) for (const p of [e.a, e.b, ...(e.al || [])]) { const won = e.ws ? e.ws.includes(p) : p === e.win; won ? t(p).w++ : t(p).l++; }
+    const fell = {}; for (const e of x.hist) if (e.k === 'out' && e.pid && !fell[e.pid]) fell[e.pid] = e.d;
+    const rows = [...new Set([me, ...hs.map(h => h.pid)])].filter(Boolean).map(p => { const h = hs.find(y => y.pid === p) || {}, r = t(p), mine = p === me, dead = mine ? (x.S.dead || !x.S.war.heroAlive) : fell[p] != null || (x.cw.humans.find(y => y.pid === p) || {}).alive === false;
+      return `<tr class="${mine ? 'me' : ''}"><td>${esc(nm(p))}${mine ? ' (you)' : ''}</td><td class="f">${esc(h.cls ? h.cls[0].toUpperCase() + h.cls.slice(1) : '')}</td><td>${r.w}W ${r.l}L</td><td class="f">${dead ? 'out' + (fell[p] ? ' on night ' + fell[p] : '') : 'still standing'}</td></tr>`; }).join('');
+    const line = e => e.k === 'duel' ? `${esc(nm(e.a))}${(e.al || []).length ? ' and ' + e.al.map(nm).map(esc).join(', ') : ''} ${e.bet ? 'betrayed' : e.kind === 'raid' ? 'raided' : e.kind === 'final' ? 'faced in the final battle' : 'ran into'} ${esc(nm(e.b))}${e.win ? ' — ' + esc(nm(e.win)) + ' won' : ''}`
+      : e.k === 'pact' ? `${esc(nm(e.a))} and ${esc(nm(e.b))} sealed an alliance` : e.k === 'fall' ? `${esc(e.n)} fell` : e.k === 'out' ? `${esc(nm(e.pid))} was out of the war` : e.k === 'cx' ? esc(e.n) : '';
+    const ev = x.hist.filter(e => e.k !== 'out' || !x.hist.some(q => q.k === 'duel' && q.d === e.d && (q.a === e.pid || q.b === e.pid))).map(e => [e.d, line(e)]).filter(r => r[1]);
+    const best = Object.entries(tally).sort((a, b) => b[1].w - a[1].w || a[1].l - b[1].l)[0], bet = x.hist.filter(e => e.k === 'duel' && e.bet).length, pacts = x.hist.filter(e => e.k === 'pact').length;
+    const hl = [best && best[1].w ? `Most victories: <b>${esc(nm(best[0]))}</b> (${best[1].w})` : '', pacts ? `Alliances sealed: ${pacts}` : '', bet ? `Betrayals: ${bet}` : '', `Nights: ${Math.max(...x.hist.map(e => e.d | 0))}`].filter(Boolean).join(' · ');
+    return `<div class="box"><h3>The war in review</h3><div class="hl">${hl}</div><h4>Masters</h4><table>${rows}</table><h4>Night by night</h4><ol>${ev.map(([d, s]) => `<li><b>Night ${d}</b> ${s}</li>`).join('') || '<li>Nothing of note.</li>'}</ol><button type="button">Close</button></div>`;
+  }
+  function sumShow() { const h = sumHtml(); if (!h) return; sumBox.innerHTML = h; sumBox.hidden = false; const b = sumBox.querySelector('button'); if (b) b.onclick = () => { sumBox.hidden = true; }; }
+  // The button shows once my war is over; the summary opens by itself once, when the whole room's war has ended
+  function sumCheck() { const room = client.state.room, x = sumData(); const mineOver = !!(x && Sim.S && (Sim.S.dead || (Sim.S.war && Sim.S.war.ended) || Sim.S.phase !== 'war'));
+    sumRow.hidden = !mineOver;
+    const roomOver = !!(room && room.code && x && (['epi_ready', 'epi', 'over'].includes(room.phase) || (room.phase === 'war' && room.war && Array.isArray(room.war.done) && Array.isArray(room.players) && room.players.length && room.players.every(p => room.war.done.includes(p.playerId)))));
+    if (roomOver) { const k = 'cupnight.coop.sum.' + room.code; let seen = false; try { seen = !!localStorage.getItem(k); localStorage.setItem(k, '1'); } catch (e) {} if (!seen) sumShow(); } }
   function watchOpen(key) {
     const w = W(), rec = w && w.bts && w.bts[key]; if (!rec || btKey) return;
     btKey = key; btReady = false; btOpen();
@@ -535,7 +583,7 @@
     if (!a || !me || me.act === a || Date.now() - actAt < 1500) return;
     actAt = Date.now(); client.act(a);
   }
-  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); hostNews(); try { spectate(); } catch (e) {} warStep(); battleView(); flush(); actSend(); try { watchBattles(); } catch (e) {} draw(); }, 1000);
+  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); hostNews(); try { spectate(); } catch (e) {} try { sumCheck(); } catch (e) {} warStep(); battleView(); flush(); actSend(); try { watchBattles(); } catch (e) {} draw(); }, 1000);
   setInterval(warClock, 250);
   setInterval(epiClock, 250);   // co-op M5
   setInterval(() => { if (epi) epi.flush(); }, 1000);

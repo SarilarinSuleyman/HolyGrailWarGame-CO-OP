@@ -70,6 +70,8 @@
   $('close').onclick = () => { if (confirm(S.confirmClose)) client.close(); };
   $('retry').onclick = () => client.retry();
   $('startLife').onclick = () => { if (confirm(S.confirmStart)) client.startLife(); };
+  // Host: crises in the war (read by the host's game page when the war starts)
+  { const sel = $('cxSel'); try { sel.value = localStorage.getItem('cupnight.coop.crisis') === 'off' ? 'off' : 'random'; } catch (e) {} sel.onchange = () => { try { localStorage.setItem('cupnight.coop.crisis', sel.value); } catch (e) {} }; }
   let waitedInLobby = false, leaving = false;
   $('goLife').onclick = () => { location.href = './?coop=1'; }; // same tab: the session in sessionStorage goes along
   $('forget').onclick = () => client.forget();
