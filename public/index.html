@@ -16549,7 +16549,7 @@ function makeSim(){
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
   function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(pvp&&pvp.ev?{ev:pvp.ev}:{}),...(pvp&&pvp.ov&&(pvp.ov.w.length||pvp.ov.b.length||pvp.ov.on.length)?{ov:pvp.ov}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length||pvp.alHad)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(pvp&&pvp.ev?{ev:pvp.ev}:{}),...(pvp&&pvp.org?{org:pvp.org}:{}),...(pvp&&pvp.ov&&(pvp.ov.w.length||pvp.ov.b.length||pvp.ov.on.length)?{ov:pvp.ov}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length||pvp.alHad)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
   // ---- co-op crises: the host's crisis is the room's; every engine plays its own scenes on it, damage to its units comes back in the reports
   const CW_CXME=['learned','holdAsk','cullAsk','deny','called','kamaHint','bbAsk','bbAlly','kpMe','meUsed','meFell','meDefect','nunKnown','clues','revealHow','sentSeen','keyTrust','ignored','claimed','unsealGo','soloBoss','karma','egoNP','absorbed','allyDayD','noBB','bb'];   // one master's own story
   const cwCxOut=()=>{ const c=W().crisis; if(!c) return null; const o={}; for(const k in c) if(!CW_CXME.includes(k)) o[k]=c[k]; return JSON.parse(JSON.stringify(o)); };
@@ -16575,6 +16575,7 @@ function makeSim(){
     if(x.zn) cwZnIn(x.zn);
     if(x.pairs) cwEvIn(x.ev);
     if(x.pairs) cwOvIn(x.ov||{});
+    if(x.org) cwOrgIn(x.org);
     cwHistIn(n,x);
     cwPvpQueue(x.pvp,x.miss); }
   // co-op war journal for the summary at the end (coop/bridge.js): duels and their results, who fell, alliances, the crisis. Each engine keeps it from the worlds it applied
@@ -16596,6 +16597,7 @@ function makeSim(){
     if(pv.zn) cwZnIn(pv.zn);
     if(H.coopBoard) cwEvIn(pv.ev);
     if(H.coopBoard) cwOvIn(pv.ov||{});
+    if(pv.org) cwOrgIn(pv.org);
     cwHistIn(w.day,{pvp:pv,al:pv.al});
     cwPvpQueue(pv,pv.miss); }
   function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
@@ -16652,7 +16654,7 @@ function makeSim(){
     shop:{p:'“A market in the middle of a war. People go on living — it is a comforting thing to see.”',c:'“Oh, look at this place! …Right, right, supplies first. But after that?”',r:'“The goods of this age are curious. Buy the finest — a king’s master should not make do.”',k:'“Can we get that? And that? …Fine, just the mana stones. But I’m remembering this.”',m:'({N} carried every bag, and looked at the stalls with quiet curiosity.)'},
     rumour:{p:'“Every whisper is a thread. Pull enough of them and the others’ plans come loose.”',c:'“Gossip’s half lies — but the other half’s gold. Let’s see what sticks.”',r:'“Let the commoners talk. A wise ruler listens to all of it.”',k:'“Ooh, secrets! Did you hear the one about the master with the red coat?”',m:'({N} listened from the corner of the café, and tapped your hand once whenever a name came up twice.)'}};
   function cwDayActs(ch_){ const w=W(); if(!S.coop||!w.cw||!w.heroAlive) return; const h=hero(), say=k=>{ try{ return cxV(h,CW_DAY_L[k]); }catch(e){ return ''; } };
-    cwPersonalEv(); cwLifeEv();
+    cwPersonalEv(); cwLifeEv(); cwOrgOffer(); cwOrgAct(ch_);
     ch_.push({t:'Train together',d:'Spar with your servant all afternoon',chips:[{l:'Trust +3',c:'up'},{l:'Servant mana −6',c:'dn'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+3); w.sm=clamp(w.sm-6); add({health:-1,will:1}); log(`You trained with ${cwN(h)} until the light went. ${say('train')}`,'war'); })});
     ch_.push({t:'Buy supplies',d:'Mana stones, bandages, a meal on the way',chips:[{l:'Servant mana +12',c:'up'},{l:'Wealth −3',c:'dn'}],off:S.st.wealth<3,f:()=>w.queue.push(()=>{ add({wealth:-3}); w.sm=clamp(w.sm+12); if(ch(.25)){ w.hp=clamp(w.hp+5); log('A jeweller sold you a stone with a little mana still in it — your servant’s wounds ease.','war'); } log(`You went to the market with ${cwN(h)}. ${say('shop')}`,'war'); })});
     const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid());
@@ -16813,6 +16815,37 @@ function makeSim(){
     add({wealth:-1}); w.sm=clamp(w.sm+4); const good=T?ch(.7):ch(.5); w.trust=clamp(w.trust+(good?3:1));
     let line=''; try{ line=cxSay(h,'meal',tr); }catch(e){}
     log(T?`You cooked dinner for ${N}, who likes ${T[0]}. ${N} ${T[1]}. ${line}`:`You cooked dinner for ${N}. ${good?'It turned out well.':'It was a little burnt.'} ${line}`,'war'); }
+  // ---- co-op secret organisations: the Clock Tower, the Church's Burial Agency, the Atlas Institute, a guild of mage hunters.
+  // Shared moves the host rolls for the city (the world's 'org'), and offers that come to one master (a day action while it stands)
+  const CW_ORG={tower:'the Clock Tower',burial:'the Burial Agency',atlas:'the Atlas Institute',hunt:'the mage hunters'};
+  function cwOrgRoll(I){ const w=W(); if(w.day<3||!ch(.2)) return null; const ps=Object.keys(I).sort(); const k=pick(Object.keys(CW_ORG));
+    if((k==='tower'||k==='hunt')&&!ps.length) return null; return {k,d:w.day,...(k==='tower'||k==='hunt'?{p:pick(ps)}:{})}; }
+  function cwOrgIn(o){ const w=W(), c=w.cw, me=cwMePid(); if(!o||typeof o!=='object'||!CW_ORG[o.k]||c.orgD===w.day) return; c.orgD=w.day;
+    const kn=c.kn||(c.kn={}), others=(c.humans||[]).filter(x=>x.alive&&x.pid!==me), H_=c.hist||(c.hist=[]), p=typeof o.p==='string'?o.p:'';
+    const note=t=>{ if(H_.length<300) H_.push({d:w.day,k:'org',n:t}); };
+    if(o.k==='tower'){ if(p===me){ log('A man in a grey suit has been sitting in the café across from your base all day. The Clock Tower is watching you — and selling what it sees.','loss'); note('The Clock Tower watched you'); }
+      else if(p){ kn[p]=Math.min(100,(kn[p]|0)+15); log(`A Clock Tower observer is in the city, selling reports on ${cwHName(p)}. You bought one. (intel +15)`,'notice'); note(`The Clock Tower watched ${cwHName(p)}`); } }
+    else if(o.k==='burial'){ const b=(c.bounty||[]).includes(me); log(b?'The Burial Agency came for you in the night, drawn by the overseer’s bounty. Your servant drove them off, but not unhurt.':'Executors of the Burial Agency swept the city tonight, looking for anyone with a price on their head.','notice'); if(b&&w.heroAlive) w.hp=clamp(w.hp-12); note('The Burial Agency hunted in the city'); }
+    else if(o.k==='atlas'){ if(others.length){ const x=pick(others); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+8); } log('An alchemist of the Atlas Institute left a calculation on every master’s doorstep: the likely moves of the others. (intel +8)','notice'); note('The Atlas Institute made its predictions'); }
+    else if(o.k==='hunt'){ if(p===me&&w.heroAlive){ const z=cwZ(w.cwZ), st=z&&cwZState(z.k), safe=z&&z.g==='rest'&&st&&st.m; if(safe) log(`Mage hunters came for you in the night, but the wards of ${z.n} warned you in time. They left empty-handed.`,'war'); else { w.hp=clamp(w.hp-8); add({health:-2}); log('Mage hunters struck at you in the night — someone paid them well. You got away, but your servant took the blows meant for you.','loss'); } note('Mage hunters were paid to strike you'); }
+      else if(p){ log(`Word on the street: mage hunters were paid to strike at ${cwHName(p)}.`,'notice'); note(`Mage hunters struck at ${cwHName(p)}`); } } }
+  // offers to one master: rolled with the personal events, taken as a day action
+  const CW_ORGP={
+    tower:{t:'A letter from the Clock Tower',d:'A research grant, if you share your findings',body:'The Clock Tower has heard of your research. A grant is offered — in exchange for a copy of your notes.',ch:[
+      {t:'Take the grant',d:'Wealth +4 · research +2 points',f:w=>{ add({wealth:4}); const R=w.cwRes||(w.cwRes={p:{},lv:{},ref:{}}), k=(CW_RES.find(r=>((R.lv||{})[r.k]|0)<3)||{}).k; if(k) R.p[k]=(R.p[k]|0)+2; return 'The money came the next morning. So did a polite request for your notebooks.'; }},
+      {t:'Refuse',d:'Will +1',f:()=>{ add({will:1}); return 'You burned the letter. Your research is your own.'; }}]},
+    burial:{t:'An executor at your door',d:'The Burial Agency wants to know about the other masters',body:'A woman in black at your door. The Burial Agency would like to know what you know about the other masters in this city. They pay in favours.',ch:[
+      {t:'Tell them what you know',d:'A Command Seal’s worth of favour, if you have one to spare',f:w=>{ if((w.seals|0)<3){ w.seals=(w.seals|0)+1; return 'She wrote everything down, nodded, and pressed her palm to the back of your hand. A Command Seal burned back into place.'; } add({wealth:3}); return 'She wrote everything down and left an envelope on the table.'; }},
+      {t:'Send her away',d:'Will +1',f:()=>{ add({will:1}); return 'She smiled as if she had expected that, and was gone.'; }}]},
+    atlas:{t:'An Atlas alchemist',d:'A prediction, for a price',body:'An alchemist from the Atlas Institute offers to calculate the next few nights of this war — for a fee.',ch:[
+      {t:'Pay for the prediction',d:'Wealth −2 · intel on another master +12',f:w=>{ add({wealth:-2}); const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid()); if(!hs.length) return 'The calculation said only: you will win or you will not.'; const x=pick(hs), kn=w.cw.kn||(w.cw.kn={}); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+12); return `The calculation ran to forty pages. Most of it was about ${x.name}.`; }},
+      {t:'Decline',f:()=>'The future can wait.'}]},
+    hunt:{t:'A mage hunter’s offer',d:'Guards for your base, for a price',body:'A scarred man with a rifle case offers to watch your base for a few nights. He used to hunt mages; now he guards them, for money.',ch:[
+      {t:'Hire him',d:'Wealth −3 · your servant rests easier (health +8)',f:w=>{ add({wealth:-3}); w.hp=clamp(w.hp+8); return 'He took the money and the spare room. You slept through the night for the first time in days.'; }},
+      {t:'No thanks',f:()=>'He shrugged and left a phone number on a matchbook.'}]}};
+  function cwOrgOffer(){ const w=W(); if(w.cwOrgP&&w.cwOrgP.d>=w.day-1) return; if(ch(.12)) w.cwOrgP={k:pick(Object.keys(CW_ORGP)),d:w.day}; }
+  function cwOrgAct(ch_){ const w=W(), o=w.cwOrgP; if(!o||o.d<w.day-1||o.used||!CW_ORGP[o.k]) return; const X=CW_ORGP[o.k];
+    ch_.unshift({t:X.t,d:X.d,f:()=>decide({title:X.t,body:X.body,war:true,choices:[...X.ch.map(c=>({t:c.t,d:c.d,auto:false,f:()=>w.queue.push(()=>{ o.used=1; const r=c.f(w); if(r) log(r,'war'); const H_=w.cw.hist||(w.cw.hist=[]); if(H_.length<300) H_.push({d:w.day,k:'org',n:`${X.t}: ${c.t.toLowerCase()}`}); })})),{...BACK}]})}); }
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters
@@ -16854,6 +16887,7 @@ function makeSim(){
     out.alHad=(w.cw.pacts||[]).length>0;   // pacts ran out tonight: the others must hear it too (also after a change of host)
     out.al=al; w.cw.pacts=P;
     const ev=cwEvRoll(); out.ev=ev;   // co-op world events (shared)
+    out.org=cwOrgRoll(I);   // co-op secret organisations (shared)
     const evK=ev&&ev.u>=w.day?ev.k:'';
     const zn={}; for(const z of CW_ZONE) zn[z.k]={h:[],n:0};   // co-op zones: who sits where tonight
     for(const [pid,v] of Object.entries(I)) if(typeof v.z==='string'&&zn[v.z]) zn[v.z].h.push(pid);
