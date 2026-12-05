@@ -24,6 +24,7 @@ const MUTANTS = [
   ['a second world replaces the first', 'if (d.worlds[key]) return this.send(ws, { t: \'ack\', re: m.id, dup: true, world: d.worlds[key] });', ''],
   ['host never moves', 'const next = Object.entries(r.players)', 'const next = null && Object.entries(r.players)'],
   ['host moves at once', 'hostMove: 45e3', 'hostMove: 1e3'],
+  ['host_give lets anyone hand over', "if (r.hostId !== pid) return this.send(ws, { t: 'error', code: 'forbidden', re: id });\n    if (!PID_RE.test(target) || !r.players[target] || target === pid", "if (!PID_RE.test(target) || !r.players[target] || target === pid"],
   ['boards never pruned', "for (const n of Object.keys(d.boards)) if (+n < keep) { delete d.boards[n]; this.state.storage.delete('war:b:' + n); }", ''],
 ];
 if (process.argv.includes('--selftest')) {
@@ -321,6 +322,22 @@ test('16 a host who stays gone hands the room to the next connected player, who 
   assert.equal(c2.of('welcome')[0].you.host, false, 'the old host comes back as a player');
   await w.advance(60e3);
   assert.equal(ps[0].c.of('host_changed').length, 1, 'no second move while the new host is here');
+});
+
+test('17 the host hands the role over by hand · a host who leaves mid-war passes it on', async () => {
+  const { w, host, ps } = await warOn(2);
+  await ps[0].c.say({ v: 1, t: 'host_give', playerId: ps[1].playerId, id: 'g0' });
+  assert.equal(ps[0].c.last().code, 'forbidden');
+  await host.c.say({ v: 1, t: 'host_give', playerId: 'nobody', id: 'g1' });
+  assert.equal(host.c.last().code, 'bad_player');
+  await host.c.say({ v: 1, t: 'host_give', playerId: ps[1].playerId, id: 'g2' });
+  const g = ps[0].c.of('host_changed').pop();
+  assert.equal(g.playerId, ps[1].playerId); assert.equal(g.reason, 'given'); assert.equal(g.room.hostId, ps[1].playerId);
+  await ps[1].c.say({ v: 1, t: 'leave', id: 'l1' });
+  const h2 = ps[0].c.of('host_changed').pop();
+  assert.equal(h2.reason, 'host_left'); assert.ok([host.playerId, ps[0].playerId].includes(h2.playerId));
+  assert.ok(ps[0].c.of('player_left').some(m => m.playerId === ps[1].playerId), 'the old host is gone from the room');
+  assert.equal(ps[0].c.of('player_left').pop().room.hostId, h2.playerId);
 });
 
 (async () => {

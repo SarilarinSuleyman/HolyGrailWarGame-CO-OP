@@ -398,7 +398,7 @@ const G = {};
   // BAL-END
   // C12: the same idea for the turn core (dev/combat/turn_balance.js --tune): a servant's HP and attack in turn battles
   // TBAL-BEGIN
-  const TBAL = { achilles: 0.917, alexander: 1.155, altera: 0.904, amakusa: 0.970, andersen: 1.204, arash: 1.179, arjuna: 0.877, artoria: 1.054, asclepius: 0.827, asterios: 1.063, astolfo: 1.179, atalanta: 1.210, avicebron: 1.175, baobhan: 0.828, barghest: 0.867, bb: 0.976, bedivere: 0.945, beowulf: 1.238, boudica: 1.228, brynhild: 1.030, caenis: 0.872, caligula: 1.134, charlemagne: 0.950, chiron: 0.804, circe: 1.008, constantine: 1.297, cuchulainn: 1.155, cursedarm: 1.106, dantes: 1.030, darius: 1.136, davinci: 1.079, diarmuid: 1.066, drake: 1.369, elizabeth: 1.363, emiya: 1.307, emiya_alter: 1.389, enkidu: 1.169, ereshkigal: 1.227, fionn: 1.026, frankenstein: 1.486, gawain: 0.867, georgios: 1.163, gilgamesh: 1.043, gilles: 1.091, habetrot: 1.160, hector: 1.159, heracles: 0.741, hessian: 0.881, hijikata: 1.311, hippolyta: 0.834, holmes: 1.121, hundred: 1.045, huyan: 1.050, ibaraki: 1.177, ishtar: 0.935, ivan: 1.038, jack: 1.247, jalter: 0.793, jeanne: 0.965, jingke: 1.122, kagekiyo: 1.161, kagetora: 1.177, kama: 1.310, kinghassan: 1.245, kintoki: 0.929, kojiro: 1.132, kriemhild: 1.152, lancelot: 0.923, lanling: 1.068, leonidas: 1.315, lilith: 1.202, lishuwen: 1.187, lubu: 1.042, medb: 1.244, medea: 1.034, medusa: 0.924, meltryllis: 1.046, melusine: 1.056, merlin: 1.087, mordred: 1.020, morgan: 1.041, mozart: 1.066, muramasa: 1.382, musashi: 1.193, nameless: 1.217, napoleon: 1.036, nero: 1.106, nitocris: 1.020, nobunaga: 1.139, odysseus: 1.319, okita: 1.104, orion: 1.104, ozymandias: 1.074, paracelsus: 0.990, passionlip: 0.947, penthesilea: 1.035, percival: 1.059, prelati: 1.015, ptolemaios: 1.048, qinliangyu: 1.053, qinshihuang: 0.950, quetzalcoatl: 0.940, quixote: 1.086, raikou: 1.116, rama: 0.874, richard: 0.878, robin: 1.222, romulus: 0.982, salieri: 0.865, sanson: 1.382, sanzang: 0.827, scathach: 0.935, semiramis: 1.445, serenity: 1.104, shakespeare: 1.151, sheba: 1.110, shingen: 1.156, shuten: 0.978, siegfried: 1.010, sigurd: 0.893, solomon: 1.219, spartacus: 1.262, superorion: 0.934, suzuka: 1.037, tamamo: 0.901, tamamocat: 1.071, teach: 1.242, tesla: 1.234, tomoe: 1.201, tristan: 0.915, ushiwaka: 1.064, vlad: 1.409, yuyoku: 1.383 };
+  const TBAL = { achilles: 0.926, alexander: 1.117, altera: 0.899, amakusa: 0.976, andersen: 1.266, angra: 1.010, arash: 1.133, arjuna: 0.903, artoria: 1.051, asclepius: 0.844, asterios: 1.096, astolfo: 1.242, atalanta: 1.207, avicebron: 1.175, baobhan: 0.849, barghest: 0.895, bb: 0.992, bedivere: 0.914, beowulf: 1.127, boudica: 1.236, brynhild: 0.983, caenis: 0.940, caligula: 1.057, chiron: 0.869, circe: 1.044, constantine: 1.194, cuchulainn: 1.083, cursedarm: 1.151, darius: 1.125, davinci: 1.086, diarmuid: 1.042, drake: 1.291, elizabeth: 1.472, emiya: 1.405, emiya_alter: 1.424, enkidu: 1.168, ereshkigal: 1.296, fionn: 1.080, frankenstein: 1.500, gawain: 0.897, georgios: 1.197, gilles: 1.122, habetrot: 1.103, hector: 1.149, heracles: 0.728, hessian: 0.873, hijikata: 1.298, hippolyta: 0.868, holmes: 1.105, hundred: 1.067, huyan: 1.098, ibaraki: 1.227, ishtar: 0.964, ivan: 1.042, jack: 1.216, jalter: 0.809, jeanne: 0.921, jingke: 1.218, kagekiyo: 1.197, kagetora: 1.267, kama: 1.333, karna: 1.024, kinghassan: 1.180, kojiro: 1.104, kriemhild: 1.153, lancelot: 0.916, lanling: 1.095, leonidas: 1.309, lilith: 1.233, lishuwen: 1.217, medb: 1.236, medea: 1.028, medusa: 0.975, meltryllis: 1.086, melusine: 1.119, merlin: 1.060, mordred: 1.037, morgan: 1.090, mozart: 1.019, muramasa: 1.417, musashi: 1.130, nameless: 1.209, napoleon: 1.102, nero: 1.096, nitocris: 1.046, nobunaga: 1.136, odysseus: 1.330, okita: 1.143, orion: 1.063, ozymandias: 1.124, passionlip: 0.913, penthesilea: 1.042, percival: 1.065, prelati: 1.036, ptolemaios: 1.098, qinliangyu: 1.120, qinshihuang: 0.928, quetzalcoatl: 1.011, quixote: 1.097, raikou: 1.204, rama: 0.866, richard: 0.839, robin: 1.194, romulus: 0.978, salieri: 0.886, sanson: 1.389, sanzang: 0.841, scathach: 0.957, semiramis: 1.436, serenity: 1.156, shakespeare: 1.217, sheba: 1.170, shingen: 1.187, shuten: 0.963, siegfried: 1.029, sigurd: 0.960, solomon: 1.216, spartacus: 1.293, superorion: 0.959, suzuka: 1.123, tamamo: 0.915, tamamocat: 1.114, teach: 1.242, tesla: 1.283, tomoe: 1.173, tristan: 0.959, ushiwaka: 1.095, vlad: 1.403, yuyoku: 1.481 };
   // TBAL-END
   return { SKILLS, PASSIVES, K, BAL, TBAL };
 });
@@ -1431,6 +1431,16 @@ const G = {};
   const waiting = st => st.phase === 'choose' ? st.sides.filter(s => s.human && live(servantOf(st, s.id)) && !st.pick[s.id]).map(s => s.id) : st.win ? st.win.sides.filter(s => !st.win.choice[s]) : [];
 
   // ---- The AI: what a side does on its own (an NPC pair, or a player whose time ran out)
+  // Card habits: every servant leans to some cards (its class, plus one favourite of its own) and tends to repeat a card that just worked,
+  // so a master who reads the battle can predict it (the battle window's read-out shows the cards it played so far).
+  const HABIT = { sword: { buster: 1.15 }, bow: { quick: 1.1, arts: 1.1, buster: 0.85 }, lance: { quick: 1.2 }, rider: { quick: 1.2 },
+    caster: { arts: 1.35, quick: 0.85, buster: 0.85 }, shadow: { quick: 1.4, buster: 0.75 }, berserk: { buster: 1.5, arts: 0.8, quick: 0.8 }, avenger: { buster: 1.25 },
+    judge: { arts: 1.2 }, moon: { arts: 1.3 }, ego: { quick: 1.1, arts: 1.1, buster: 0.9 } };
+  const favOf = h => { let x = 0; for (const c of String(h || '')) x = (x * 31 + c.charCodeAt(0)) >>> 0; return ['quick', 'arts', 'buster'][x % 3]; };
+  function habit(st, u) {
+    const w = { quick: 1, arts: 1, buster: 1, ...(HABIT[u.cls] || {}) }; w[favOf(u.hero)] *= 1.2;
+    const mine = st.last && st.last[u.side]; if (mine && w[mine]) w[mine] *= 1.2;   // a card that was just played comes again more often
+    return w; }
   function ai(st, id) {
     const u = servantOf(st, id), m = masterOf(st, id), o = options(st, id); if (!live(u)) return {};
     const ok = k => (o.cmds.find(x => x.k === k) || {}).ok;
@@ -1447,9 +1457,9 @@ const G = {};
     else if (hpP < 0.25 && ok('retreat') && r < 0.1) out.cmd = 'retreat';
     else {
       const foeNp = t && t.gauge >= 100, lc = tgt && st.last[tgt];
-      if (lc && rnd(st) < 0.45) out.cmd = Object.keys(BEATS).find(k => BEATS[k] === lc);   // read the enemy: answer the card it played last
+      if (lc && rnd(st) < 0.3) out.cmd = Object.keys(BEATS).find(k => BEATS[k] === lc);   // read the enemy: answer the card it played last
       else {
-        const w = { quick: 1, arts: 1, buster: 1, guard: foeNp ? 1.2 : 0.25 };
+        const w = { ...habit(st, u), guard: foeNp ? 1.2 : 0.25 };
         const sum = Object.values(w).reduce((a, b) => a + b, 0); let x = rnd(st) * sum;
         for (const [k, v] of Object.entries(w)) { x -= v; if (x <= 0) { out.cmd = k; break; } }
       }
@@ -1531,6 +1541,7 @@ const G = {};
     return st.over ? 'over' : 'turn';
   }
   // A player who did not choose in time: the servant decides (its own judgement, like the AI)
+  function habitOf(st, id) { const u = servantOf(st, id); if (!u) return null; const w = habit(st, u), sum = w.quick + w.arts + w.buster; return { quick: w.quick / sum, arts: w.arts / sum, buster: w.buster / sum, fav: favOf(u.hero) }; }
   function autoPick(st, id) { const p = ai(st, id); p.auto = 1; delete p.master; return p; }
   function plan(st) {
     const q = [], P = st.pick;
@@ -2017,7 +2028,7 @@ const G = {};
     }
     return st;
   }
-  return { BOND, MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
+  return { BOND, HABIT, habitOf, MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
 });
 
 }).call(G);

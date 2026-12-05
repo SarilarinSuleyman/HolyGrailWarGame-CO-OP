@@ -35,6 +35,19 @@
     };
   }
 
+  // Recent seats: kept in localStorage (opt-in through o.recent) so a closed tab or a crashed browser can take its seat back from the lobby.
+  // Only used when the person clicks "Rejoin"; a fresh tab still joins as a new player. Dropped when the seat ends (left · kicked · room closed).
+  const RECENT_KEY = 'cupnight.coop.recent.v1', RECENT_MAX = 5, RECENT_DAYS = 3;
+  function recentStore(storage) {
+    const read = () => { try { const a = JSON.parse(storage.getItem(RECENT_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x.rid === 'string' && typeof x.token === 'string' && typeof x.code === 'string') : []; } catch (e) { return []; } };
+    const write = a => { try { storage.setItem(RECENT_KEY, JSON.stringify(a.slice(0, RECENT_MAX))); } catch (e) {} };
+    return {
+      list(now) { return read().filter(x => now - (x.at || 0) < RECENT_DAYS * 864e5); },
+      put(s, now) { write([{ rid: s.rid, code: s.code, token: s.token, name: s.name, at: now }, ...read().filter(x => x.token !== s.token)]); },
+      drop(token) { write(read().filter(x => x.token !== token)); },
+    };
+  }
+
   // Reason the server closed (close code) → whether to reconnect
   const CLOSE = { 4000: 'left', 4001: 'replaced', 4002: 'room_closed', 4003: 'bad_token', 4004: 'protocol', 4008: 'auth_timeout', 4010: 'not_member' };
   const FINAL = new Set(['left', 'room_closed', 'bad_token', 'not_member']); // Clear the session and finish
@@ -43,7 +56,7 @@
 
   function createClient(o) {
     const base = (o.base || '').replace(/\/$/, '');
-    const WS = o.WebSocket, fetchF = o.fetch, store = sessionStore(o.storage);
+    const WS = o.WebSocket, fetchF = o.fetch, store = sessionStore(o.storage), recent = o.recent ? recentStore(o.recent) : null;
     const setT = o.setTimeout || setTimeout, clearT = o.clearTimeout || clearTimeout;
     const setI = o.setInterval || setInterval, clearI = o.clearInterval || clearInterval;
     const now = o.now || (() => Date.now());
@@ -93,7 +106,7 @@
       st.busy = false;
       if (!r.ok) { note('error', r.error); emit(); return r; }
       const s = { rid: r.j.rid, code: r.j.code, token: r.j.token, name };
-      store.save(s);
+      store.save(s); if (recent) recent.put(s, now());
       begin(s);
       return { ok: true };
     }
@@ -146,7 +159,7 @@
           break;
         case 'host_changed':   // the host was gone too long: the room handed the host role to another player
           if (st.you) st.you.host = m.playerId === st.you.playerId;
-          st.events.push({ t: m.t, playerId: m.playerId, from: m.from, name: nameOf(m.room, m.playerId), at: now() });
+          st.events.push({ t: m.t, playerId: m.playerId, from: m.from, reason: m.reason, name: nameOf(m.room, m.playerId), at: now() });
           if (st.events.length > 50) st.events.shift();
           if (st.you && st.you.host && st.room && st.room.phase === 'war') send('war_sync'); // the new host needs the night reports
           break;
@@ -198,6 +211,7 @@
     function stopPing() { clearI(pinger); pinger = null; }
     function end(reason) {
       flush();
+      if (recent && token) recent.drop(token);
       st.phase = 'ended'; st.endReason = reason; token = null; store.clear(); stopPing(); clearT(timer); timer = null;
     }
     function onClose(code) {
@@ -236,12 +250,17 @@
       // After a refresh: if this tab has a session, reconnect
       resume() { const s = store.load(); if (!s || ws) return false; begin(s); return true; },
       hasSession: () => !!store.load(),
+      // Seats this browser held lately (newest first) · take one back in this tab
+      recentSeats: () => (recent ? recent.list(now()).map(x => ({ code: x.code, name: x.name, at: x.at, token: x.token })) : []),
+      rejoin(tok) { if (!recent || ws) return false; const x = recent.list(now()).find(y => y.token === tok); if (!x) return false; const s = { rid: x.rid, code: x.code, token: x.token, name: x.name }; store.save(s); recent.put(s, now()); begin(s); return true; },
+      forgetSeat(tok) { if (recent) recent.drop(tok); },
       leave: () => !!send('leave'),
       close: () => !!send('close'),
       sync: () => !!send('sync'),
       // ---- M3 life phase
       startLife: () => !!send('start_life'),
       kick: playerId => !!send('kick', { playerId }),
+      giveHost: playerId => !!send('host_give', { playerId }),
       progress: (age, year) => !!send('life_progress', { age, year }),
       async claim(cls, hero) {
         const m = await request('class_claim', { cls, hero });

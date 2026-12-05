@@ -28,7 +28,7 @@
       allReady: 'Every master is ready. The Holy Grail War is about to begin…',
       youReady: 'You are READY. Time has stopped — waiting for the other masters.',
       summoning: 'The circle glows… agreeing classes with the other masters', claimFail: 'Could not reach the room server, so the summon was put off. Please choose again.',
-      clash: 'Warning: your class clashes with another master (summoned while offline).', ended: 'Disconnected from the room', conn: 'Connecting to the room…', recon: n => `Connection lost — reconnecting (try ${n})… Your moves are kept and sent once it is back.`, lost: 'Cannot reach the room. Click here to try again.', replaced: 'This seat was opened in another tab, so this one stopped.', newHost: n => `The host was away too long — ${n} is the host now.`, youHost: 'The host was away too long — you are the host now. Your page keeps the clock of the war.', npc: n => 'NPC pairs: ' + n,
+      clash: 'Warning: your class clashes with another master (summoned while offline).', ended: 'Disconnected from the room', conn: 'Connecting to the room…', recon: n => `Connection lost — reconnecting (try ${n})… Your moves are kept and sent once it is back.`, lost: 'Cannot reach the room. Click here to try again.', replaced: 'This seat was opened in another tab, so this one stopped.', newHost: (n, r) => (r === 'given' ? `The host handed the role to ${n}.` : r === 'host_left' ? `The host left — ${n} is the host now.` : `The host was away too long — ${n} is the host now.`), youHost: 'You are the host now. Your page keeps the clock of the war.', npc: n => 'NPC pairs: ' + n,
       waitIntents: 'The other masters are choosing tonight\'s action…', waitDuel: 'The other master is choosing a move…', waitBracket: 'Final night — waiting for the other duels to end…', waitBattle: 'A battle is under way…', openBattle: 'Battle window',
       day: n => `Day ${n}`, alive: 'alive', down: 'servant lost', dead: 'dead', out: 'war over', npcLeft: n => `NPC pairs ${n}`,
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
@@ -41,7 +41,7 @@
   const CLS_EN = { sword: 'Saber', bow: 'Archer', lance: 'Lancer', rider: 'Rider', caster: 'Caster', shadow: 'Assassin', berserk: 'Berserker', avenger: 'Avenger', judge: 'Ruler', moon: 'Moon Cancer', ego: 'Alter Ego', beast: 'Beast' };
   const clsName = c => CLS_EN[c] || (CLS_N[c] && CLS_N[c].n) || c;
 
-  const client = CoopLobby.createClient({ base: location.origin, WebSocket, fetch: (u, i) => fetch(u, i), storage: sessionStorage });
+  const client = CoopLobby.createClient({ base: location.origin, WebSocket, fetch: (u, i) => fetch(u, i), storage: sessionStorage, recent: localStorage });
   const life = CoopLife.createLife({
     Sim, makeSim,
     claim: (c, h) => client.claim(c, h),
@@ -124,6 +124,7 @@
   #coopPanel li .s.r{color:#86ab92}
   #coopPanel li .s.x{color:#c98a8a}
   #coopPanel .msg{padding:6px 10px;border-top:1px solid #2e2a3b;color:#d9c9a6}
+  #coopPanel .spec{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 10px;border-top:1px solid #2e2a3b;color:#c9b8e8}
   #coopPanel .cfg{display:flex;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid #2e2a3b;color:#9c94a9}
   #coopPanel .cfg select{background:#221d2c;color:#e8e1d2;border:1px solid #3a3346;border-radius:6px;font:inherit;padding:1px 4px}
   #coopPanel.min ul,#coopPanel.min .msg,#coopPanel.min .cfg{display:none}
@@ -144,7 +145,12 @@
   for (const s of [10, 15, 30, 60]) { const o = el('option', null, s + 's'); o.value = s; sel.appendChild(o); }
   sel.onchange = () => { if (inEpiRoom()) { const e = client.state.epi; client.epiCfg((e && e.cfg && e.cfg.speed) || 1, +sel.value); return; } const w = W(); client.warCfg((w && w.cfg && w.cfg.speed) || 1, +sel.value); };
   cfg.append(el('span', null, T.cfg), sel);
-  panel.append(head, list, msg, cfg);
+  // Spectator: a master who is out of the war (dead, servant lost, war over for them) follows the others' battles while the war goes on
+  const spec = el('div', 'spec'), specT = el('span'), specB = el('button', 'watch');
+  specB.type = 'button'; spec.append(specT, specB); spec.hidden = true;
+  let follow = true; try { follow = localStorage.getItem('cupnight.coop.follow') !== '0'; } catch (e) {}
+  specB.onclick = e => { e.stopPropagation(); follow = !follow; try { localStorage.setItem('cupnight.coop.follow', follow ? '1' : '0'); } catch (x) {} specAt = 0; draw(); };
+  panel.append(head, list, msg, spec, cfg);
   const summon = el('div'); summon.id = 'coopSummon'; summon.hidden = true; summon.appendChild(el('span', null, T.summoning));
   const banner = el('div'); banner.id = 'coopReady'; banner.hidden = true;
   const timerEl = el('div'); timerEl.id = 'coopTimer'; timerEl.hidden = true;
@@ -152,7 +158,7 @@
   let flashT = null, flashMsg = null;
   msg.addEventListener('click', () => { const p = client.state.phase; if ((p === 'lost' || p === 'replaced') && client.retry) client.retry(); });
   const evSeen = new Set();   // the host moved to someone else (the old host was away too long)
-  function hostNews() { const ev = client.state.events || []; for (const e of ev) if (e && e.t === 'host_changed' && !evSeen.has(e)) { evSeen.add(e); flash(client.state.you && e.playerId === client.state.you.playerId ? T.youHost : T.newHost(e.name || '?')); } }
+  function hostNews() { const ev = client.state.events || []; for (const e of ev) if (e && e.t === 'host_changed' && !evSeen.has(e)) { evSeen.add(e); flash(client.state.you && e.playerId === client.state.you.playerId ? T.youHost : T.newHost(e.name || '?', e.reason)); } }
   function flash(t) { flashMsg = t; clearTimeout(flashT); flashT = setTimeout(() => { flashMsg = null; draw(); }, 6000); draw(); }
 
   function draw() {
@@ -299,6 +305,21 @@
       if (b.mode === 'turn' && !b.end && ps.includes(pid) && !ps.includes(me) && !btShut['w:' + k]) return k; }
     return null;
   }
+  // out of the war while it goes on: dead, or this master's war is over (the room keeps them in war.done)
+  const isSpectator = () => { const room = client.state.room, me = myPid(); if (!room || room.phase !== 'war' || !me) return false;
+    const v = Sim.coop ? Sim.coop() : null; return !!(Sim.S && (Sim.S.dead || (v && v.war && v.war.ended))) || ((room.war && room.war.done) || []).includes(me); };
+  let specAt = 0, specEnd = 0;
+  function spectate() {
+    const on = isSpectator(); spec.hidden = !on; if (!on) return;
+    const w = W(), live = Object.entries((w && w.bts) || {}).filter(([k, b]) => b.mode === 'turn' && !b.end && !btShut['w:' + k]);
+    specT.textContent = live.length ? `Spectator · ${live.length} battle${live.length > 1 ? 's' : ''} going on` : 'Spectator · no battle right now';
+    specB.textContent = follow ? 'Follow battles: on' : 'Follow battles: off';
+    if (!follow) return;
+    const cur = btKey && w && w.bts && w.bts[btKey];
+    if (cur && cur.end) { if (!specEnd) specEnd = Date.now(); if (Date.now() - specEnd > 6000) { btBox.style.display = 'none'; btKey = null; specEnd = 0; } return; }   // a finished battle stays on screen a moment
+    if (btKey || !live.length || Date.now() - specAt < 2000) return;
+    specAt = Date.now(); watchOpen(live[0][0]);
+  }
   function watchOpen(key) {
     const w = W(), rec = w && w.bts && w.bts[key]; if (!rec || btKey) return;
     btKey = key; btReady = false; btOpen();
@@ -306,7 +327,7 @@
     ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name) || 'A master'; });
     btFrame.onload = () => {
       try {
-        const cw = btFrame.contentWindow, close = () => { btBox.style.display = 'none'; btKey = null; };
+        const cw = btFrame.contentWindow, close = () => { btBox.style.display = 'none'; btKey = null; if (isSpectator()) btShut['w:' + key] = 1; };   // a spectator who closes a battle is not sent back to it
         cw.TurnArena.watch(w.bts[key], { names, famLv: Sim.coopFamiliar ? Sim.coopFamiliar() : 0, close,
           scout: () => { const r = Sim.coopScout ? Sim.coopScout(key, ps) : null; return r ? Object.fromEntries(ps.map((p, i) => ['abcdefg'[i], r[p] | 0])) : null; } });
         btReady = true;
@@ -511,7 +532,7 @@
     if (!a || !me || me.act === a || Date.now() - actAt < 1500) return;
     actAt = Date.now(); client.act(a);
   }
-  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); hostNews(); warStep(); battleView(); flush(); actSend(); try { watchBattles(); } catch (e) {} draw(); }, 1000);
+  setInterval(() => { if (client.state.phase === 'open' && client.state.room && client.state.room.phase === 'life') life.poll(); hostNews(); try { spectate(); } catch (e) {} warStep(); battleView(); flush(); actSend(); try { watchBattles(); } catch (e) {} draw(); }, 1000);
   setInterval(warClock, 250);
   setInterval(epiClock, 250);   // co-op M5
   setInterval(() => { if (epi) epi.flush(); }, 1000);

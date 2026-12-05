@@ -5647,12 +5647,17 @@ function makeSim(){
   // Probability rounding: so the expected value is exactly proportional to the multiplier (differences between grades are not lost to rounding)
   const sround=x=>{const f=Math.floor(x);return f+(ch(x-f)?1:0);};
   // Traits: numbers are hidden; when one rises, a chip only tells which trait
-  const AFFN={avenger:'복수',judge:'정의',cruel:'잔혹',taboo:'금기',zeal:'근원 집착'};
+  const AFFN={avenger:'복수',judge:'정의',cruel:'잔혹',taboo:'금기',zeal:'근원 집착',hero:'Ideal of Justice',king:'Way of the King',devotion:'Devotion',wander:'Wanderlust',origin:'Awakened Origin'};   // the last five: co-op only
   const AFFL={avenger:['요즘 잠들기 전에 같은 얼굴들이 떠오른다. 용서하지 못한 얼굴들.','거울 속 눈이 낯설다. 당신 안에 오래 타는 불이 하나 있다.'],
     judge:['저울 꿈을 꾸었다. 한쪽 접시가 비어 있었다.','사람들이 이상하게 당신 앞에서 거짓말을 못 한다.'],
     cruel:['남의 비명이 예전만큼 귀에 걸리지 않는다.','누군가 울 때, 당신은 그 울음이 언제 그칠지를 먼저 셈한다.'],
     taboo:['닫힌 문을 보면 손끝이 먼저 근질거린다.','꿈속에서 누군가 당신 이름을 부른다. 대답하고 싶어진다.'],
-    zeal:['사람을 볼 때 회로부터 보게 되었다.','근원에 닿을 수 있다면 이 도시 하나쯤은. 그 생각이 더는 무섭지 않다.']};
+    zeal:['사람을 볼 때 회로부터 보게 되었다.','근원에 닿을 수 있다면 이 도시 하나쯤은. 그 생각이 더는 무섭지 않다.'],
+    hero:['When you hear someone cry for help, your feet move before you decide anything.','You would trade yourself for a stranger without blinking. Somewhere, that should frighten you.'],
+    king:['People wait for you to speak first now. You have stopped noticing.','You catch yourself thinking of everyone you meet as someone you are responsible for.'],
+    devotion:['There are a few people you would follow anywhere. You know their names by heart.','Your own wishes have grown quiet. Theirs are the ones you hear.'],
+    wander:['Every map you see, you trace a road on it with your finger.','Staying in one place too long makes your chest tight, like a held breath.'],
+    origin:['Sometimes your body moves on a logic older than you are.','You understand now what you were made to do. It is not quite human.']};
   function lean(k,n){ S.aff=S.aff||{avenger:0,judge:0}; S.aff[k]=Math.max(0,(S.aff[k]||0)+n);
     if(n>0&&CHK&&AFFN[k]) CHK.push({txt:`「${AFFN[k]}」 성향이 짙어졌다`,aff:true});
     if(S.aff[k]>=4&&!S.once['lean_'+k]){ S.once['lean_'+k]=1; log(AFFL[k][0],'sys'); }
@@ -5971,6 +5976,7 @@ function makeSim(){
     // Event order: 1) Mystic Eyes (awakening · control) 2) skills 3) life · growth. Only one window per year; in a year with a Mystic Eyes event, the skill event is deferred to the next year
     if(giftEvent()){ artEvent(true); return finishYear(); }
     if(!S.pending&&!S.dead) artEvent();
+    if(!S.pending&&!S.dead&&S.coop) cxArtEv();   // co-op: magecraft · disposition events
     const artY=!!S.pending;   // 11-20: in a year with a Mystic Eyes · skill event, only that one
     if(!S.pending&&!S.dead) rollEvent();
     // 11-20: life events and growth events are rolled separately (at most 2 a year). If a life event is open, the growth event comes at the same age after that window closes
@@ -7465,6 +7471,7 @@ function makeSim(){
     else if(s==='out') p.cxStance='break'; }
   function cxNpcLearn(){ const c=CXW(); if(c.stage<1) return; for(const p of contracted()) if(!p.cxKnow&&ch(CX_CHURCH.includes(p.aid)?.2:.08)) cxStance(p); }
   function crisisDay(){ const w=W(), c=CXW(); if(!c||c.done) return false;
+    if(typeof globalThis!=='undefined'&&globalThis.__CX_DESC&&w.day>=globalThis.__CX_DESC&&c.stage<3){ if(c.stage<1) cxStage1(); if(c.stage===1) cxStage2(); if(c.stage===2) cxStage3(); }   // Test override: the black Grail rises on this day
     if(c.stage<1&&w.day>=4) cxStage1();
     else if(c.stage===1&&w.day>c.d1&&(cxFallen()>=4||w.day>=10)) cxStage2();
     else if(c.stage===2&&w.day>c.d2&&(cxTeams()<=3||w.day>=13)) cxStage3();
@@ -7918,6 +7925,7 @@ function makeSim(){
 
   // ---- Daytime progress ----
   function bxDay(){ const w=W(), c=BXW(); if(!c||c.done) return false; bxFix(); bxAllyDay(c,w);
+    if(typeof globalThis!=='undefined'&&globalThis.__CX_DESC&&w.day>=globalThis.__CX_DESC&&c.stage<3) bxForceDesc();   // Test override: Kiara descends on this day
     // Kiara recovers when the day changes (second body up to 50)
     const k=bxKiara(); if(k&&w.day>c.descD){ k.hp=Math.min(k.phase2?BXK.hp2:100,k.hp+BXK.heal); k.sm=clamp(npcSmOf(k)+BXK.healSm); }
     if(c.stage<1&&(c.nunKills>=2||w.day>=4)){ c.stage=1; c.d1=w.day; c.kamaHint=w.day+ri(2,3);
@@ -8704,7 +8712,7 @@ function makeSim(){
         {t:'Tell them to rest',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}]:[
         {t:'Keep watch together',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(3); relGain(5); }},
         {t:'Go over tomorrow\'s plan',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}]);
-    return false; }
+    return cxBondMore(w,h,r,tr,tg); }
   // Eve of the showdown: at stage 3, a word on the last night · calls the name in the first round of the showdown
   function relEve(){ const w=W(), h=hero(), r=relOf(); if(!r||!w.heroAlive||r.stage<3) return; w.relEve=1;
     const u=rlu(h,'eve'); log(u?rluL(h,u):rlSay(h,RLX.eve[r.track],RLX.eve[r.track+'m']),'voice'); }
@@ -10130,6 +10138,7 @@ function makeSim(){
   function fitScore(h,match){ const A=k=>(S.aff&&S.aff[k])||0; const adj={명예:0,연민:0,충성:0,야망:0,자유:0};
     if(A('cruel')>=4){adj.연민-=15;adj.명예-=10;adj.야망+=5;} if(A('taboo')>=4){adj.명예-=10;adj.충성-=5;adj.자유+=5;adj.야망+=5;}
     if(A('zeal')>=4){adj.연민-=10;adj.야망+=10;} if(A('judge')>=3){adj.명예+=5;adj.연민+=5;} if(A('avenger')>=3){adj.자유+=5;adj.야망+=5;adj.연민-=5;}
+    if(A('hero')>=3){adj.명예+=5;adj.연민+=10;adj.야망-=5;} if(A('king')>=3){adj.야망+=10;adj.충성+=5;} if(A('devotion')>=3){adj.충성+=10;adj.연민+=5;adj.자유-=5;} if(A('wander')>=3){adj.자유+=10;adj.충성-=5;} if(A('origin')>=4){adj.야망+=5;adj.명예-=5;adj.자유+=5;}   // co-op dispositions
     return Math.round(match+h.traits.reduce((a,t)=>a+(adj[t]||0),0)/h.traits.length); }
   // 11-13: the deeper the bond stage (0~3), the smaller the penalty for mismatched compatibility
   const FIT_UP=[.5,.65,.8,1], FIT_SHUT=[.25,.15,.05,0], FIT_DN=[1.2,1.15,1.1,1];
@@ -11589,7 +11598,8 @@ function makeSim(){
   const bodyCount=()=>Object.keys(arts()).filter(k=>ARTS[k]&&(ARTS[k].br==='martial'||ARTS[k].br==='church')).length;
   const ART_P=[0,.20,.08,.03,.01], ART_NEED={2:8,3:20,4:40}, ART_UP={element:{mana:2},barrier:{will:2},heal:{lore:2},curse:{will:1},baptism:{will:2},blackkey:{health:1},agent:{health:2},bajiquan:{health:2},anshou:{will:1},sword:{will:2},gunfight:{health:1},exorcism:{health:2},enhance:{health:1},mind:{will:1},jewel:{mana:1},rune:{lore:1},alchemy:{lore:1,wealth:2},familiar:{bond:1},necro:{will:1},puppet:{lore:1},astro:{lore:1}};
   const ART_ORG={noble:{magic:1.5,church:.3,martial:.7},noble2:{magic:1.5,church:.3,martial:.7},fallen:{curse:1.5,church:.5},church:{heal:1.5,barrier:1.2,curse:.3,martial:1.5},common:{martial:1.2},orphan:{martial:1.2},exorcist:{martial:2,barrier:1.2,magic:.7}};
-  const ART_AFF={judge:{barrier:1.5,heal:1.5,curse:.5,baptism:1.5,necro:.5},avenger:{curse:1.5,element:1.5,heal:.5},cruel:{curse:1.5,heal:.5,necro:1.5},taboo:{necro:2,puppet:2,mind:1.5,baptism:.5},zeal:{elementHi:1.5,alchemy:1.5,astro:1.5}};
+  const ART_AFF={judge:{barrier:1.5,heal:1.5,curse:.5,baptism:1.5,necro:.5},avenger:{curse:1.5,element:1.5,heal:.5},cruel:{curse:1.5,heal:.5,necro:1.5},taboo:{necro:2,puppet:2,mind:1.5,baptism:.5},zeal:{elementHi:1.5,alchemy:1.5,astro:1.5},
+    hero:{enhance:1.5,barrier:1.3,blackkey:1.3,bajiquan:1.3},king:{element:1.3,mind:1.3,jewel:1.3},devotion:{heal:1.5,barrier:1.3,familiar:1.3},wander:{rune:1.5,familiar:1.3,astro:1.3},origin:{alchemy:1.5,puppet:1.5,curse:1.3,necro:1.3}};
   const artLv=id=>{ const a=arts()[id]; return a?a.lv:0; };
   const artQ=id=>{ const a=arts()[id]; return a?(a.q||1):1; };
   const magicCount=()=>Object.keys(arts()).filter(k=>ARTS[k]&&ARTS[k].br==='magic').length;
@@ -11667,6 +11677,108 @@ function makeSim(){
     const bump=(k,n)=>{ const a=A[k]; a.xp=(a.xp||0)+n; const need=ART_NEED[(a.lv||0)+1]; if(need&&a.xp>=need&&a.xpAt==null) a.xpAt=S.age; };
     const m=ks.find(k=>A[k].main); if(m) bump(m,Math.round(3*(S.flags.mTeacher?1.4:1))+(S.flags.crest?1:0));
     const subs=ks.filter(k=>!A[k].main); if(subs.length) bump(subs[S.age%subs.length],1); }
+  // ---- co-op: life events of magecraft and of the heart (only in co-op lives, S.coop; single player never reaches them) ----
+  // They lead to the lineages of the game (arts) and to five dispositions of the Fate world (S.aff: hero · king · devotion · wander · origin),
+  // which tilt the servant's compatibility (fitScore) and which lineages come easier (ART_AFF). At most one a year, each once a life.
+  const ART_EN={element:'elemental magecraft',enhance:'reinforcement',barrier:'bounded fields',heal:'healing magecraft',mind:'mental interference',curse:'curses',jewel:'jewel magecraft',rune:'runes',
+    alchemy:'alchemy',familiar:'familiars',necro:'necromancy',puppet:'puppetry',astro:'astrology',baptism:'the baptism rite',blackkey:'Black Keys',agent:'Executor body arts',bajiquan:'Bajiquan',
+    anshou:'hidden weapons',sword:'swordsmanship',gunfight:'gunfighting',exorcism:'exorcism arts'};
+  // a step in a lineage: xp toward the next stage if known, else its first stage (if there is room for it)
+  function cxArt(id,xp){ const A=arts(), a=A[id], br=ARTS[id].br;
+    if(a){ a.xp=(a.xp||0)+xp; const need=ART_NEED[(a.lv||0)+1]; if(need&&a.xp>=need&&a.xpAt==null) a.xpAt=S.age; return `Your ${ART_EN[id]} grew a little surer.`; }
+    if(br==='magic'?(!isMage()||magicCount()>=3):bodyCount()>=2) return '';
+    artLearn(id,1,1); return `You took your first step in ${ART_EN[id]}.`; }
+  const CXC=(l,dn)=>({l,c:dn?'dn':'up'});
+  const CX_ART=[
+    {id:'tower',a:[15,24],c:()=>isMage(),w:3,title:'A letter from London',
+      body:'An envelope sealed with wax arrived: the Mage\'s Association, the Clock Tower. A lecturer had heard of your family. "Talent should be polished where it can be seen," the letter said.',
+      ch:[{t:'Go to London and study',chips:[CXC('Knowledge +4'),CXC('Wealth −3',1),CXC('Main lineage ↑'),CXC('Way of the King ↑')],f:()=>{ add({lore:4,wealth:-3}); lean('king',1); const m=mainArt(); return 'Three years of cold lecture halls and colder rivals. '+(m?cxArt(m,8):''); }},
+        {t:'Stay and learn the family way',chips:[CXC('Main lineage ↑'),CXC('Devotion ↑')],f:()=>{ lean('devotion',1); const m=mainArt(); return 'You stayed. The old books at home had more patience than any professor. '+(m?cxArt(m,5):''); }}]},
+    {id:'fire',a:[7,14],w:4,title:'The night of the fire',
+      body:'A fire took a whole street that winter. A man in a worn coat pulled a child out of the ashes and wept with relief, as if he were the one who had been saved. You watched him until the sirens came.',
+      ch:[{t:'"I want to save everyone, too"',chips:[CXC('Ideal of Justice ↑'),CXC('Will +2')],f:()=>{ lean('hero',2); add({will:2}); return 'A child\'s promise. You would carry it a long time — long after you learned how heavy it was.'+(isMage()?' '+cxArt('enhance',4):''); }},
+        {t:'"I will protect the ones I love"',chips:[CXC('Devotion ↑'),CXC('Relations +2')],f:()=>{ lean('devotion',1); add({bond:2}); return 'Everyone was too many. A few people, you could hold on to.'; }}]},
+    {id:'rune',a:[12,32],w:3,title:'Stones by the harbour',
+      body:'A traveller with a northern accent sold small carved stones at the harbour market. When you touched one, it was warm. "Runes," she said, "are letters the world still remembers how to read."',
+      ch:[{t:'Travel with her for a season',chips:[CXC('Wanderlust ↑'),CXC('Runes'),CXC('Wealth −2',1)],f:()=>{ lean('wander',2); add({wealth:-2}); return 'Fjords, ferries, a language you never quite learned. '+cxArt('rune',5); }},
+        {t:'Buy one stone and go home',chips:[CXC('Wealth −1',1),CXC('Bounded fields')],f:()=>{ add({wealth:-1}); return 'The stone sat on your windowsill for years. Nothing ever broke in through that window. '+(isMage()?cxArt('barrier',3):''); }}]},
+    {id:'gem',a:[10,26],c:()=>isMage()&&S.st.wealth>=30,w:3,title:'Mana in a jewel',
+      body:'An old jeweller showed you how a gem can hold mana for years, poured in a little each day, like coins into a jar. "Expensive," he said, "but jewels never forget what you give them."',
+      ch:[{t:'Start your own jar',chips:[CXC('Jewel magecraft'),CXC('Wealth −4',1),CXC('Mana +2')],f:()=>{ add({wealth:-4,mana:2}); return cxArt('jewel',5); }},
+        {t:'Too rich for you',chips:[CXC('Wealth +1')],f:()=>{ add({wealth:1}); return 'You thanked him and kept your money. Some arts are a family\'s fortune spent over three generations.'; }}]},
+    {id:'atlas',a:[17,32],c:()=>S.st.lore>=45,w:2,title:'A thesis from Atlas',
+      body:'A paper from the Atlas Institute reached you by a way no post office knows: page after page of calculation, ending in a city that dies in every future. Somebody had underlined one line in red: "unless."',
+      ch:[{t:'Work the calculation yourself',chips:[CXC('Knowledge +3'),CXC('Alchemy'),CXC('Awakened Origin ↑')],f:()=>{ add({lore:3}); lean('origin',1); return 'Weeks without sleep. The "unless" was still there at the end, smaller. '+(isMage()?cxArt('alchemy',5):''); }},
+        {t:'Burn it',chips:[CXC('Will +3')],f:()=>{ add({will:3}); return 'Some futures are better not counted.'; }}]},
+    {id:'origin',a:[18,34],c:()=>isMage()&&S.circuit>=3,w:2,title:'Your Origin',
+      body:'A mage with grey eyes looked at you for a long time. "Everyone has an Origin — the direction your soul fell from before you were born. Yours is close to the surface. I could wake it."',
+      ch:[{t:'Let it be woken',chips:[CXC('Awakened Origin ↑'),CXC('Mana +5'),CXC('Health −4',1)],f:()=>{ lean('origin',3); add({mana:5,health:-4}); return 'For three days you did not recognise your own hands. Then they did exactly what you meant, faster than thought.'; }},
+        {t:'Keep it asleep',chips:[CXC('Will +3'),CXC('Ideal of Justice ↑')],f:()=>{ add({will:3}); lean('hero',1); return '"Wise," the mage said, and seemed disappointed.'; }}]},
+    {id:'exec',a:[12,30],w:2,title:'The nun with the long keys',
+      body:'A Church executor stayed two nights in your town, hunting something that did not cast a shadow. Between her hunts she ate a great deal of curry and taught you to hold a Black Key, "just in case."',
+      ch:[{t:'Learn properly',chips:[CXC('Black Keys'),CXC('Health +2'),CXC('Ideal of Justice ↑')],f:()=>{ add({health:2}); lean('hero',1); return cxArt('blackkey',5)||'She showed you how. Your hands were not ready yet.'; }},
+        {t:'Just pay for her curry',chips:[CXC('Wealth −1',1),CXC('Relations +2')],f:()=>{ add({wealth:-1,bond:2}); return 'She wrote twice afterwards. The second letter was mostly about curry.'; }}]},
+    {id:'king',a:[8,17],w:3,title:'A king\'s tale',
+      body:'You found an old book of kings: one who rode to the edge of the world, one who walked with a friend made of clay, one who pulled a sword from a stone and never grew older. You read it until the cover fell off.',
+      ch:[{t:'Dream of a kingdom',chips:[CXC('Way of the King ↑'),CXC('Will +2')],f:()=>{ lean('king',2); add({will:2}); return 'Somewhere inside you a throne was set up, a small one. You told no one.'; }},
+        {t:'Dream of the road they rode',chips:[CXC('Wanderlust ↑'),CXC('Health +1')],f:()=>{ lean('wander',1); add({health:1}); return 'It was never the crown you wanted. It was the horizon.'; }}]},
+    {id:'crow',a:[6,20],c:()=>isMage()&&!arts().familiar,w:3,title:'A guest at the window',
+      body:'Every evening the same black bird sat at your window and watched you study. When you held out a hand, it did not fly away.',
+      ch:[{t:'Bind it as a familiar',chips:[CXC('Familiars'),CXC('Mana −1',1)],f:()=>{ add({mana:-1}); return cxArt('familiar',4)||'It stayed, but it never let you into its eyes.'; }},
+        {t:'Let it stay a friend',chips:[CXC('Wanderlust ↑'),CXC('Relations +1')],f:()=>{ lean('wander',1); add({bond:1}); return 'Some guests are better left free. It came back every evening anyway.'; }}]},
+    {id:'stars',a:[12,30],c:()=>isMage(),w:2,title:'A chart of the stars',
+      body:'In your grandmother\'s attic: a star chart drawn in ink that still glittered, with a date in the margin — this year, this city — and a cup drawn beside it.',
+      ch:[{t:'Learn to read it',chips:[CXC('Astrology'),CXC('Knowledge +2')],f:()=>{ add({lore:2}); return cxArt('astro',5)||'The stars kept their secrets from you this time.'; }},
+        {t:'Fold it away',chips:[CXC('Will +2')],f:()=>{ add({will:2}); return 'The cup in the margin stayed with you, all the same.'; }}]},
+    {id:'bajiquan',a:[10,26],w:2,title:'The old man in the park',
+      body:'At dawn an old man practised in the park, every step shaking the ground like a door being slammed. "Bajiquan," he said without looking at you. "Opens the door. Then you walk through."',
+      ch:[{t:'Ask to be taught',chips:[CXC('Bajiquan'),CXC('Health +2'),CXC('Ideal of Justice ↑')],f:()=>{ add({health:2}); lean('hero',1); return cxArt('bajiquan',4)||'He made you stand in a horse stance for a month. You never got further.'; }},
+        {t:'Just watch',chips:[CXC('Will +1')],f:()=>{ add({will:1}); return 'You came every morning for a year and never said a word. Neither did he.'; }}]},
+    {id:'doll',a:[12,32],c:()=>isMage(),w:2,title:'The doll in the attic',
+      body:'A life-sized doll lay wrapped in cloth among your family\'s things. Its face was almost yours. On its wrist, a tag: "In case."',
+      ch:[{t:'Learn how it was made',chips:[CXC('Puppetry'),CXC('Awakened Origin ↑')],f:()=>{ lean('origin',1); return cxArt('puppet',5)||'The craft was too old for you to follow yet.'; }},
+        {t:'Wrap it up again',chips:[CXC('Will +2')],f:()=>{ add({will:2}); return 'You did not sleep well for a week.'; }}]},
+    {id:'lead',a:[16,34],w:3,title:'They looked to you',
+      body:'When the old factory closed, the workers gathered in the canteen and nobody knew what to say. Then, somehow, they were all looking at you.',
+      ch:[{t:'Stand up and speak',chips:[CXC('Way of the King ↑'),CXC('Relations +3')],f:()=>{ lean('king',2); add({bond:3}); return 'You did not have a plan. You had a voice, and that night it was enough.'; }},
+        {t:'Find the one who should lead',chips:[CXC('Devotion ↑'),CXC('Knowledge +2')],f:()=>{ lean('devotion',1); add({lore:2}); return 'You pushed a quiet woman to the front. She was better at it than you would have been.'; }}]},
+    {id:'road',a:[18,33],w:3,title:'The road out of town',
+      body:'One morning you realised you had read every street sign in this city a thousand times. A train left at nine.',
+      ch:[{t:'Take the train',chips:[CXC('Wanderlust ↑'),CXC('Health +2'),CXC('Wealth −2',1)],f:()=>{ lean('wander',2); add({health:2,wealth:-2}); return 'A year of cheap rooms and strange food. You came back with a suntan and something in your eyes that did not leave.'; }},
+        {t:'Stay',chips:[CXC('Devotion ↑'),CXC('Wealth +2')],f:()=>{ lean('devotion',1); add({wealth:2}); return 'The train left without you. You were needed here.'; }}]},
+    {id:'tend',a:[12,32],w:3,title:'Someone to look after',
+      body:'A neighbour fell ill and there was no one else. You learned to change bandages, to count pills, to sit up through the long hours.',
+      ch:[{t:'Stay with them to the end',chips:[CXC('Devotion ↑'),CXC('Healing magecraft'),CXC('Health −2',1)],f:()=>{ lean('devotion',2); add({health:-2}); return 'They got better, slowly. Your hands remembered what they had learned. '+(isMage()?cxArt('heal',5):''); }},
+        {t:'Find them proper care',chips:[CXC('Wealth −2',1),CXC('Knowledge +2')],f:()=>{ add({wealth:-2,lore:2}); return 'A good hospital, and a card at Christmas.'; }}]},
+    // the five dispositions deepen: a second event once one has taken root
+    {id:'hero2',a:[14,40],c:()=>(S.aff&&S.aff.hero|0)>=2,w:5,title:'Ideal of Justice',
+      body:'A stranger was cornered in an alley by three men. Nobody else even slowed down. You were already walking toward them before you knew it.',
+      ch:[{t:'Step in',chips:[CXC('Ideal of Justice ↑'),CXC('Health −3',1),CXC('Will +3')],f:()=>{ lean('hero',2); add({health:-3,will:3}); return 'A split lip, a torn coat — and a stranger who got home. You did not ask yourself whether it was worth it. That was the frightening part.'; }},
+        {t:'Call for help instead',chips:[CXC('Knowledge +2')],f:()=>{ add({lore:2}); return 'The police came in time. Your hands shook for an hour afterwards; you did not know if it was fear or shame.'; }}]},
+    {id:'king2',a:[16,40],c:()=>(S.aff&&S.aff.king|0)>=2,w:5,title:'Way of the King',
+      body:'A friend asked you to decide for the whole group — where to go, whom to trust, what to give up. They would follow whatever you said.',
+      ch:[{t:'Decide, and carry it',chips:[CXC('Way of the King ↑'),CXC('Will +2'),CXC('Relations −1',1)],f:()=>{ lean('king',2); add({will:2,bond:-1}); return 'It worked out. Not everyone thanked you. A king is not owed thanks — you began to understand that.'; }},
+        {t:'Make them decide together',chips:[CXC('Relations +3')],f:()=>{ add({bond:3}); return 'It took all night and three pots of coffee. Everyone owned the choice.'; }}]},
+    {id:'devotion2',a:[14,40],c:()=>(S.aff&&S.aff.devotion|0)>=2,w:5,title:'Devotion',
+      body:'Someone you love needed you to give up something you had worked for years to earn.',
+      ch:[{t:'Give it up without a word',chips:[CXC('Devotion ↑'),CXC('Wealth −3',1),CXC('Relations +3')],f:()=>{ lean('devotion',2); add({wealth:-3,bond:3}); return 'You never mentioned it. They never knew. That was how you wanted it.'; }},
+        {t:'Ask for another way',chips:[CXC('Will +2')],f:()=>{ add({will:2}); return 'There was another way, harder for both of you. You found it together.'; }}]},
+    {id:'wander2',a:[16,40],c:()=>(S.aff&&S.aff.wander|0)>=2,w:5,title:'Wanderlust',
+      body:'A postcard from a place you have never been, from no one you know: "The road is still open. — W."',
+      ch:[{t:'Pack a bag tonight',chips:[CXC('Wanderlust ↑'),CXC('Health +2'),CXC('Wealth −2',1)],f:()=>{ lean('wander',2); add({health:2,wealth:-2}); return 'Mountains, deserts, a ferry at dawn. You never found W. You found a lot of other things.'+(isMage()?' '+cxArt('rune',3):''); }},
+        {t:'Pin it on the wall',chips:[CXC('Will +1')],f:()=>{ add({will:1}); return 'It is still there. Some evenings you look at it a long time.'; }}]},
+    {id:'origin2',a:[18,40],c:()=>(S.aff&&S.aff.origin|0)>=2,w:5,title:'Awakened Origin',
+      body:'You broke a glass, and before it hit the floor you understood exactly how it would break — every line, every shard — and something in you wanted to do it again, on purpose, to something bigger.',
+      ch:[{t:'Follow that feeling',chips:[CXC('Awakened Origin ↑'),CXC('Mana +4'),CXC('Relations −2',1)],f:()=>{ lean('origin',2); add({mana:4,bond:-2}); return 'Your craft grew sharp and strange. People began to step around you without knowing why.'+(isMage()?' '+cxArt('alchemy',4):''); }},
+        {t:'Sweep up the glass',chips:[CXC('Will +3')],f:()=>{ add({will:3}); return 'You swept it up carefully, every piece. It took a long time.'; }}]},
+  ];
+  function cxArtEv(){ if(!S.coop||!preWar()||S.pending||S.dead||S.age<6) return false;
+    if((S.cxArtY|0)===S.age||hrand('cxart')>=.18) return false;
+    const L=CX_ART.filter(e=>!S.once['cx_'+e.id]&&S.age>=e.a[0]&&S.age<=e.a[1]&&(!e.c||e.c())); if(!L.length) return false;
+    let r=hrand('cxartPick')*L.reduce((m,e)=>m+e.w,0), e=L.find(x=>(r-=x.w)<0)||L[L.length-1];
+    S.once['cx_'+e.id]=1; S.cxArtY=S.age; mark('event'); cxArtShow(e.id); return true; }
+  function cxArtShow(id){ const e=CX_ART.find(x=>x.id===id); if(!e) return; S.resumeEv={src:'CXA',id};   // a reload in the middle of it shows it again
+    decide({title:e.title,body:e.body,choices:e.ch.map((c,i)=>({t:c.t,chips:c.chips,auto:i===0,f:c.f}))}); }
   function artInfo(id){ const a=arts()[id]; if(!a) return null; const need=ART_NEED[a.lv+1]; return {lv:a.lv,q:a.q||1,xp:a.xp||0,need:need||0}; }
   // Battle effect: introduction as now; proficient ×1.5 · high tier and above ×2, times quality
   const artMul=(...ids)=>{ let best=1; for(const id of ids){ const lv=artLv(id); if(lv>=2) best=Math.max(best,(lv>=3?2:1.5)*artQ(id)); } return best; };
@@ -15919,6 +16031,82 @@ function makeSim(){
     {id:'dd_day',w:2,c:()=>diedYrs()>=1,f:()=>{ const r=relOf(), E=RLEP.dd_day, k=r&&r.stage?r.track:'none'; epRel('dd_day',{b:E['b_'+k],fx:{visit:()=>add({will:2}),home:()=>add({will:2})}}); }},
     {id:'dd_kids',w:2,c:()=>diedYrs()>=2&&S.fam.kids.some(k=>k.age>=6),f:()=>{ const k=pick(S.fam.kids.filter(k=>k.age>=6)); epRel('dd_kids',{k:k.name,fx:{tell:()=>add({bond:3}),photo:()=>add({bond:2,will:1})}}); }},
   ];
+  // ---- co-op: more bond scenes (war mornings · the life after the war · a family with an incarnated servant) ----
+  // Lines follow the game's own voice registers (VREG: polite · royal · plain, the casual set CAS_V, mute servants narrated), like SW_LN.
+  // A master who was under 18 at the contract has a friendship bond: the servant is a guardian and a teacher, never a suitor (relWhy 'minor');
+  // after the war, once the master is an adult, the game's own 「A changed distance」 may turn it, and the co-op scenes after it follow.
+  const cxV=(h,L)=>{ const g=VREG(h); if(g==='mute') return rluQ(h,nf(L.m,h)); const l=(L.x&&L.x[h.id])||(g==='polite'?L.p:g==='royal'?L.r:CAS_V.has(h.id)?L.k:L.c); return rluQ(h,l.replace(/^“|”$/g,'')); };
+  const CX_RL={
+    wound:{love:{p:'“Hold still. …Please. I am not used to being the one who is tended to — and I find I do not want you to stop.”',c:'“Ow— no, keep going. Your hands are warm. …Don\'t tell anyone I said that.”',r:'“A king\'s wounds are usually tended by servants. Yours are the only hands I would allow.”',k:'“Ehh, it\'s just a scratch! …But if you\'re going to fuss over me, fuss slowly, okay?”',m:'({N} sat still while you cleaned the wound, eyes never leaving your face.)'},
+      friend:{p:'“It is nothing. …Thank you, all the same. Few masters would kneel to bandage their servant.”',c:'“It looks worse than it is. …Still, thanks. I owe you one.”',r:'“Hm. Your bandaging is clumsy. Continue regardless.”',k:'“Ouch! Okay, okay, I\'ll sit still! You\'re a pretty good medic, you know.”',m:'({N} held out the wounded arm without a word, and let you work.)'}},
+    meal:{love:{p:'“You cooked for me? …I will remember the taste of this for a very long time.”',c:'“This is good. Really good. …Eating across from you like this feels like a normal life. I like it.”',r:'“A feast fit for a court? No. Better. It was made by you.”',k:'“Mmm! You can cook! Okay, you\'re officially not allowed to leave after the war. I\'m serious!”',m:'({N} ate every bite, slowly, then pushed the empty bowl toward you with what was almost a smile.)'},
+      friend:{p:'“A warm meal before a battle. Small things like this are what we are fighting for, I think.”',c:'“Not bad! Next time I\'ll cook. Fair warning, it\'ll be better.”',r:'“Acceptable. You may cook for me again.”',k:'“Food! Real food! You\'re the best master ever, seriously!”',m:'({N} tapped the table twice — the closest thing to praise you had ever had.)'}},
+    after:{love:{p:'“When the war ends… if there is a world where I remain, I would like to spend it beside you. That is my wish. Not the Grail\'s.”',c:'“After the war? …I keep thinking about it. Waking up somewhere quiet, and you\'re there. That\'s all I want.”',r:'“When this war is done, I will have no throne. But I would gladly have a home. With you in it.”',k:'“After the war, let\'s go somewhere! Anywhere! Just us. …Promise? You have to promise.”',m:'({N} took your hand and traced a small house on your palm, and then two figures inside it.)'},
+      friend:{p:'“After the war, you must live well. That is the only order I will ever give you.”',c:'“When it\'s over, go and live a big, loud life. Do that, and I\'ll call this war a win.”',r:'“When this ends, live as one who once stood beside a king. Proudly.”',k:'“When it\'s all over, you\'d better be happy! I\'ll check! Somehow!”',m:'({N} pointed at you, then out at the city lights, and nodded firmly — go, live.)'}},
+    // a master under 18: the servant as a guardian and a teacher
+    guard:{p:'“You should be asleep. …Nightmares? Then I will sit by the door until morning. Nothing will come through it. Nothing.”',c:'“Can\'t sleep? Yeah. Wars are bad at bedtime. Go on, close your eyes — I\'m right here, keeping watch.”',r:'“A child of my court does not face the night alone. Sleep. I will stand guard, as a king should.”',k:'“Hey, hey, it\'s okay. Bad dream? I\'ll stay up. Nobody gets past me. Now sleep, kiddo — that\'s an order!”',m:'({N} sat down with their back against your door and stayed there until the sun came up.)'},
+    teach:{p:'“Again. Feet apart, eyes on me. I will not always be here — so you must learn to stand on your own.”',c:'“Watch how I move. No — watch. You\'ll need this when I\'m gone. That\'s the whole point.”',r:'“A king teaches only once. Listen well, and become someone who will not need me.”',k:'“Okay, lesson one: running away is fine! Lesson two: run smart! Come on, again!”',m:'({N} showed you the same movement ten times, slowly, until your body remembered it.)'},
+    // after the war
+    trip:{love:{p:'“The sea… I wanted to see it with you, not as a servant, but as myself. Thank you for bringing me.”',c:'“Look at that view. …No, actually, I\'m looking at you. Sorry. Couldn\'t help it.”',r:'“My kingdom was vast. Yet this small trip with you is the finest journey I have ever made.”',k:'“Waaah, the sea! Come on, race you to the water! Loser buys ice cream!”',m:'({N} stood at the edge of the water with you, shoes in hand, as the sun went down.)'},
+      friend:{p:'“A journey without a war at the end of it. It is a strange luxury. I am glad to share it with you.”',c:'“Road trip! You drive, I\'ll pick the music. Bad music. On purpose.”',r:'“We travel, then. Lead the way — I shall graciously follow. This once.”',k:'“Where to next? Anywhere\'s fine! As long as there\'s good food!”',m:'({N} stared out of the train window for hours, then fell asleep against your shoulder.)'}},
+    oldage:{love:{p:'“Your hair has turned white. …You are still the most beautiful thing I have ever seen. I mean that.”',c:'“Look at us. You got old, and I got lucky. Every single year of it.”',r:'“Even the greatest kings grow old. You have done it with more grace than any of them.”',k:'“You\'re all wrinkly now! …I love every one of them. Every single one.”',m:'({N} counted the lines on your hand, one by one, as if each was a year worth keeping.)'},
+      friend:{p:'“We have grown old together, you and I. That is a kind of victory no Grail can give.”',c:'“Still here, huh? Both of us. Not bad for a pair who met in a war.”',r:'“A long reign, old friend. You have lived it well.”',k:'“Look at you, all old and wise! I\'m still the cool one, though.”',m:'({N} poured two cups of tea and sat with you until the evening grew dark.)'}},
+    adult:{p:'“You are not the child I met in that war. …I see you clearly now, and I would like to walk beside you as an equal.”',c:'“Funny. I used to watch over you. Now you\'re the one I lean on. When did that happen?”',r:'“You have grown into someone worthy of standing beside a king — as an equal. I am proud of you.”',k:'“You got so grown up! …It\'s a little embarrassing to look at you now, you know?”',m:'({N} looked at you for a long moment, as if seeing you for the first time, and smiled.)'},
+    // a family with the incarnated servant
+    fword:{p:'“Did you hear? …They said a word. Your name. Not mine. I am not jealous. I am a little jealous.”',c:'“They said it! Their first word! …It was \'no.\' That\'s definitely from your side.”',r:'“The heir has spoken! A royal first word. …It was \'more.\' A fine royal instinct.”',k:'“First word! First word! …It was my name! Okay, it was almost my name! It counts!”',m:'({N} held up the baby, beaming, and the baby babbled a sound that was almost your name.)'},
+    fschool:{p:'“The first day of school. I have faced armies without trembling. Why are my hands shaking?”',c:'“They walked in without even looking back. …Good. That\'s good. I\'m fine. I\'m completely fine.”',r:'“Go forth, my heir, and conquer the classroom. …Do you think they packed enough lunch?”',k:'“Waaah, they\'re so small in that uniform! I\'m not crying, you\'re crying!”',m:'({N} waved at the school gate long after the small back had disappeared inside.)'},
+    flegend:{p:'“Tonight they asked who I used to be. I told them a story. I left out the sad parts. …Was that right?”',c:'“I told them my legend tonight. Made myself sound pretty cool. Don\'t correct me.”',r:'“I told our child of my kingdom. They asked whether they would be a king too. I said: you will be yourself. That is better.”',k:'“Story time! I told them how amazing I used to be! They didn\'t believe me! Rude!”',m:'({N} acted out an old battle with two spoons for the child, who laughed until they hiccupped.)'},
+    fgrow:{p:'“They are leaving home. …I gave them the one piece of advice I have: protect what matters, and come home.”',c:'“Grown up and out the door. We did all right, didn\'t we? …We did all right.”',r:'“The heir departs to found their own kingdom. Let them go, my love. We raised them well.”',k:'“They\'re moving out?! Already?! …Let\'s go visit every weekend. Every single one.”',m:'({N} stood at the door until the car was gone, then reached for your hand without looking.)'},
+  };
+  const cxSay=(h,k,tr)=>{ const L=CX_RL[k]; return cxV(h,L[tr]||L); };
+  // war mornings: after cwBondDawn's own three scenes
+  function cxBondMore(w,h,r,tr,tg){ const minor=r.why==='minor', T=(t,b,k,ch2)=>{ relEvMark('cx'+k); const LN=cxSay(h,k,tr); decide({title:t,body:b+' '+LN,war:true,choices:ch2}); return true; };
+    if(minor&&relEvOk('cxguard',1)&&w.day>=2&&ch(.35)) return T('Night guard','The night after a battle, you could not stop shaking. Someone knocked softly at your door.','guard',[
+      {t:'Let them keep watch',chips:[{l:'Trust ↑',c:'up'},{l:'Health +2',c:'up'}],f:()=>{ tg(4); add({health:2}); relGain(6); }},
+      {t:'Say you are fine',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}]);
+    if(minor&&relEvOk('cxteach',1)&&w.day>=3&&ch(.35)) return T('A lesson','Before the night came, your servant called you outside. "You should know how to survive, if it comes to that."','teach',[
+      {t:'Train hard',chips:[{l:'Health +2',c:'up'},{l:'Will +2',c:'up'}],f:()=>{ add({health:2,will:2}); relGain(5); }},
+      {t:'Ask about their own teacher',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(3); relGain(5); }}]);
+    if(w.hp<55&&r.stage>=1&&relEvOk('cxwound',1)) return T('Tending wounds','Your servant came back from the fight wounded and tried to hide it. You found the blood on the sleeve and sat them down.','wound',tr==='love'?[
+      {t:'Tend them gently',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(4); relGain(7); }},
+      {t:'Pretend not to see them blush',chips:[{l:'Will +1',c:'up'}],f:()=>{ add({will:1}); relGain(5); }}]:[
+      {t:'Patch them up',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(3); relGain(5); }},
+      {t:'Make a joke of it',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}]);
+    if(r.stage>=1&&w.day>=3&&relEvOk('cxmeal',1)&&ch(.25)) return T('A warm meal','For once there was time to cook. You made something simple and set two bowls on the table.','meal',[
+      {t:'Eat together',chips:[{l:'Trust ↑',c:'up'},{l:'Health +1',c:'up'}],f:()=>{ tg(3); add({health:1}); relGain(5); }},
+      {t:'Talk about the next night over it',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}]);
+    if(!minor&&r.stage>=2&&w.day>=4&&relEvOk('cxafter',2)&&ch(.3)) return T('When it is over','On the roof, under a sky with no stars, your servant asked what you would do when it was all over.','after',tr==='love'?[
+      {t:'Ask them to stay with you',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(5); relGain(8); }},
+      {t:'Say you have to win first',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(4); }}]:[
+      {t:'Promise to live well',chips:[{l:'Trust ↑',c:'up'}],f:()=>{ tg(4); relGain(6); }},
+      {t:'Ask what they would wish for',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(4); }}]);
+    return false; }
+  // after the war (co-op lives only): added to EP_REL below; each once a life
+  function cxEp(id,t,b,k,ch2){ if(S.phase==='epi') S.resumeEv={src:'EP2',id}; S.epi.relUsed=(S.epi.relUsed||[]).concat(id); const h=H_BY[S.hero], r=relOf(); decide({title:t,body:b+' '+cxSay(h,k,r&&r.track==='love'?'love':'friend'),choices:ch2}); }
+  const CX_EP=[
+    {id:'cx_trip',w:2,c:(r)=>S.coop&&relHome('cx_trip')&&r.stage>=2&&relYrs()>=1,f:()=>{ const r=relOf(); cxEp('cx_trip','A trip together','For the first time there was no war, no mission — just a bag each, and a train going somewhere neither of you had been.','trip',[
+      {t:'Go where they want',chips:[{l:'Relations +2',c:'up'},{l:'Wealth −2',c:'dn'}],f:()=>{ add({bond:2,wealth:-2}); relGain(6); }},
+      {t:'Get lost on purpose',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(5); }}]); }},
+    {id:'cx_adult',w:3,c:(r)=>S.coop&&relHome('cx_adult')&&!!(r.sw&&r.sw.from==='minor'),f:()=>cxEp('cx_adult','No longer a child','An ordinary evening. Your servant stopped halfway through a sentence and looked at you, a little surprised, as if you had changed when they were not looking.','adult',[
+      {t:'Tell them you grew up thanks to them',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(6); }},
+      {t:'Tease them about it',chips:[{l:'Will +1',c:'up'}],f:()=>{ add({will:1}); relGain(4); }}])},
+    {id:'cx_old',w:3,c:(r)=>S.coop&&relHome('cx_old')&&r.stage>=2&&S.age>=60,f:()=>cxEp('cx_old','Growing old','The garden, the evening, two chairs. Your servant was looking at your hands — older now, spotted, slow.','oldage',[
+      {t:'Hold their hand',chips:[{l:'Will +2',c:'up'},{l:'Health +1',c:'up'}],f:()=>{ add({will:2,health:1}); relGain(6); }},
+      {t:'Talk about the war, long ago',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(5); }}])},
+    {id:'cx_fword',w:3,c:()=>S.coop&&stayHome()&&!!relKid()&&relKid().age>=1&&relKid().age<=3,f:()=>cxEp('cx_fword','A first word','A small voice in the kitchen, and then a crash as your servant dropped the dishes to run to the crib.','fword',[
+      {t:'Run to see',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(4); }},
+      {t:'Pretend you heard nothing, so it is said again',chips:[{l:'Will +1',c:'up'}],f:()=>{ add({will:1,bond:1}); relGain(3); }}])},
+    {id:'cx_fschool',w:3,c:()=>S.coop&&stayHome()&&!!relKid()&&relKid().age>=6&&relKid().age<=7,f:()=>cxEp('cx_fschool','The first day of school',`${relKid().name} walked through the school gate in a uniform one size too big. Beside you, your servant gripped the fence.`,'fschool',[
+      {t:'Wait until the bell',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(4); }},
+      {t:'Drag them away for coffee',chips:[{l:'Will +1',c:'up'}],f:()=>{ add({will:1}); relGain(4); }}])},
+    {id:'cx_flegend',w:3,c:()=>S.coop&&stayHome()&&!!relKid()&&relKid().age>=7&&relKid().age<=12,f:()=>cxEp('cx_flegend','A legend at bedtime',`${relKid().name} found an old book about heroes, with a picture that looked very much like someone at the dinner table.`,'flegend',[
+      {t:'Tell the true story together',chips:[{l:'Relations +2',c:'up'},{l:'Will +1',c:'up'}],f:()=>{ add({bond:2,will:1}); relGain(5); }},
+      {t:'Keep it a family secret for now',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}])},
+    {id:'cx_fgrow',w:3,c:()=>S.coop&&stayHome()&&!!relKid()&&relKid().age>=18&&relKid().age<=22,f:()=>cxEp('cx_fgrow','Leaving home',`${relKid().name}'s room was empty but for a few boxes. The car was waiting outside.`,'fgrow',[
+      {t:'See them off together',chips:[{l:'Relations +3',c:'up'}],f:()=>{ add({bond:3}); relGain(5); }},
+      {t:'Slip a letter into their bag',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2,bond:1}); relGain(4); }}])},
+  ];
+  EP_REL.push(...CX_EP);
   // Each epilogue step: if there is a following scene (first cry · gravestone), that first; otherwise, with 60% chance, one event whose conditions match
   function relEpiTry(){ const E=S.epi, r=relOf(); if(!r||S.pending) return false; const used=E.relUsed||[];
     if(E.relNext){ const id=E.relNext; E.relNext=null; const x=EP_REL.find(x=>x.id===id); if(x&&x.c(r)&&!used.includes(id)){ passYears(id==='lv_cry'?1:ri(0,1)); if(S.dead) return true; x.f(); return true; } }
@@ -16293,12 +16481,30 @@ function makeSim(){
     H.change(); }
   function cwDayGate(){ const w=W(), c=w.cw, n=w.day+1;
     if(c.open!==n){ if(!H.coopGate||!H.coopGate('day',n)){ cwWait('day',n); return true; } c.open=n; }
-    if(cwHost()) for(const r of (H.coopReports&&H.coopReports(n-1))||[]){ if(!r||!r.report) continue; cwLay(r.report.pairs?Object.entries(r.report.pairs).map(([i,v])=>({i:+i,...v})):[],false,true); cwHumans([{pid:r.pid,...r.report.me}]); }
+    if(cwHost()) for(const r of (H.coopReports&&H.coopReports(n-1))||[]){ if(!r||!r.report) continue; cwLay(r.report.pairs?Object.entries(r.report.pairs).map(([i,v])=>({i:+i,...v})):[],false,true); cwHumans([{pid:r.pid,...r.report.me}]); if(r.report.cx) cwCxMerge(r.report.cx); }
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
   function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(pvp&&pvp.length?{pvp}:{}),...(miss&&miss.length?{miss}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(miss&&miss.length?{miss}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
+  // ---- co-op crises: the host's crisis is the room's; every engine plays its own scenes on it, damage to its units comes back in the reports
+  const CW_CXME=['learned','holdAsk','cullAsk','deny','called','kamaHint','bbAsk','bbAlly','kpMe','meUsed','meFell','meDefect','nunKnown','clues','revealHow','sentSeen','keyTrust','ignored','claimed','unsealGo','soloBoss','karma','egoNP','absorbed','allyDayD','noBB','bb'];   // one master's own story
+  const cwCxOut=()=>{ const c=W().crisis; if(!c) return null; const o={}; for(const k in c) if(!CW_CXME.includes(k)) o[k]=c[k]; return JSON.parse(JSON.stringify(o)); };
+  const cwCxBase=()=>{ const c=W().crisis; return c?Object.fromEntries((c.units||[]).map(u=>[u.i,{hp:u.hp,alive:u.alive}])):{}; };
+  function cwCxIn(x){ const w=W(); if(!x||!x.type) return; const loc=w.crisis, base=w.cw.cxBase||{}, mine={};
+    if(loc&&loc.type===x.type) for(const u of loc.units||[]){ const b=base[u.i]; if(b&&(u.hp<b.hp||(!u.alive&&b.alive))) mine[u.i]={hp:u.hp,alive:u.alive}; }   // hits I landed since the last world
+    const was=loc&&loc.type===x.type?loc.stage:-1, keep={}; if(loc&&loc.type===x.type) for(const k of CW_CXME) if(k in loc) keep[k]=loc[k];
+    w.crisis={...x,...keep}; w.cupPure=false;
+    for(const u of w.crisis.units||[]){ const m=mine[u.i]; if(m){ u.hp=Math.min(u.hp,m.hp); u.alive=u.alive&&m.alive; } }
+    w.cw.cxBase=cwCxBase();
+    if(x.stage>was&&x.stage>=1) log(x.type==='black'?['','Notice from the overseer to every master: the Grail is filling unusually fast.','Notice from the overseer to every master: this Grail is black. The fallen servants come back as shadows.','Notice from the overseer to every master: the black Grail has surfaced. Whatever you fight for, it must not be allowed to descend.'][Math.min(3,x.stage)]:['','Notice from the overseer to every master: something is wrong with one of the pairs. Be careful of the nun.','Notice from the overseer to every master: the city is falling into a sweet sleep. Someone is feeding on its dreams.','Notice from the overseer to every master: Sessyoin Kiara has shown herself. Every master, every servant — stand together, or the city does not wake again.'][Math.min(3,x.stage)],'notice');
+    if(x.type==='black'&&x.stage>=2) cxLearnMe(''); }
+  function cwCxMerge(r){ const c=W().crisis; if(!c||!r) return; if(r.done) c.done=c.done||r.done; if(r.bossDown) c.bossDown=c.bossDown||r.bossDown;
+    for(const x of r.u||[]){ const u=(c.units||[]).find(q=>q.i===x.i); if(u){ u.hp=Math.min(u.hp,+x.hp||0); u.alive=u.alive&&!!x.alive; } } }
+  const cwCxReport=()=>{ const c=W().crisis; if(!c) return null; const b=W().cw.cxBase||{};
+    const u=(c.units||[]).filter(q=>{ const z=b[q.i]; return z&&(q.hp<z.hp||(!q.alive&&z.alive)); }).map(q=>({i:q.i,hp:q.hp,alive:q.alive}));
+    return u.length||c.done||c.bossDown?{u,...(c.done?{done:c.done}:{}),...(c.bossDown?{bossDown:c.bossDown}:{})}:null; };
   function cwWorldIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor(n); if(!x){ npcNight0(); return; }
+    if(x.cx&&!cwHost()) cwCxIn(x.cx);
     cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); w.cw.bouts=Array.isArray(x.bouts)?x.bouts.slice(0,6):[]; w.cw.boutsD=n;
     for(const t of x.notices||[]) log(t,'notice');
     cwPvpQueue(x.pvp,x.miss); }
@@ -16309,7 +16515,7 @@ function makeSim(){
     CW_LOG=[]; let pv=[]; w.cw.bouts=[]; w.cw.boutsD=w.day; try{ npcNight0(); pv=H.coopBoard?cwPair():[]; } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L,pv,pv.miss); }
     cwPvpQueue(pv,pv.miss); }
   function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
-    const r={me,pairs:c.pend}; c.pend={}; c.sent=w.day; if(me.done) c.fin=1; if(H.coopSend) H.coopSend('report',w.day,r); }
+    const cxr=cwCxReport(), r={me,pairs:c.pend,...(cxr?{cx:cxr}:{})}; c.pend={}; c.sent=w.day; c.cxBase=cwCxBase(); if(me.done) c.fin=1; if(H.coopSend) H.coopSend('report',w.day,r); }
   // War end with humans: the last standing pair — me, an NPC pair or another human — wins
   function cwCheckEnd(){ const w=W(), npcs=contracted(), hs=w.cw.humans.filter(h=>h.alive), n=npcs.length+hs.length+(w.heroAlive?1:0);
     if(n>1&&!(w.final&&!w.heroAlive&&npcs.length+hs.length<=1)) return;
@@ -16367,6 +16573,7 @@ function makeSim(){
   // Host: raids first (a hiding target slips away 40% of the time · a defender holds the first round), then scouts meet 35% of the time. One duel per master per night
   function cwPair(){ const w=W(), B=H.coopBoard(w.day,'i')||{}, me=cwMePid(), I={}, used=new Set(), out=[], miss=[];   // miss: raids that found no one, and why (told to the raider)
     for(const [pid,v] of Object.entries(B)) if(v&&typeof v==='object'&&v.alive&&(pid===me||(cwH(pid)&&cwH(pid).alive))) I[pid]=v;
+    if(cxOn()&&cxBoss()){ if(!w.cwTruce){ w.cwTruce=w.day; log(BXW()?'Notice from the overseer: until Sessyoin Kiara falls, no master may raise a hand against another. Every pair fights her together.':'Notice from the overseer: until the black Grail falls, no master may raise a hand against another. Every pair fights it together.','notice'); } for(const k in I) if(I[k].mode==='raid') I[k]={...I[k],mode:'scout'}; }   // co-op crisis: all masters stand together against the boss
     const add=(a,b,kind,atk,def)=>{ used.add(a); used.add(b); out.push({key:`${w.day}.${out.length+1}`,d:w.day,a,b,seed:(R()*2147483647)|0,kind,atk:atk||'',def:def||''}); };
     for(const a of shuffle(Object.keys(I).sort())){ const x=I[a], t=x.target, y=I[t]; if(x.mode==='raid'&&t&&t!==a&&!y) miss.push({a,b:t,why:'gone'}); if(x.mode!=='raid'||used.has(a)||!y||t===a) continue;
       if(used.has(t)){ const o=out.find(q=>q.b===t&&q.kind==='raid'&&(q.al||[]).length<2); if(o){ used.add(a); o.al=[...(o.al||[]),a]; } continue; }   // C4: joins a raid already on that master
@@ -16571,7 +16778,7 @@ function makeSim(){
     w.pairs=JSON.parse(JSON.stringify(o.npcs));
     w.cw={humans:(o.humans||[]).map(h=>({pid:h.pid,name:String(h.name||''),cls:h.cls,hero:h.hero,alive:true,hp:100,dead:false,out:false,done:false})),base:{},pend:{},open:0,wait:null,sent:0};
     w.cw.base=cwBase();
-    w.crisis=null; w.cupPure=true; w.ghostPend=null; w.altarDay=99;   // M4.1: special scenarios · the Grail site event come back in M4.3
+    w.crisis=cwHost()?crisisRoll(hero(),w.pairs):null; w.cupPure=!w.crisis; w.ghostPend=null; w.altarDay=99;   // co-op: the host rolls the crisis (Black Grail · Beast III/R, random as in single player) and sends it with every world (cwCxOut)
     log(`Notice from the overseer: this war has ${w.pairs.length+w.cw.humans.length+1} masters. ${w.cw.humans.length+1} of them know each other.`,'notice');
     w.queue=[()=>dayStart()]; H.save(); H.change(); return true; }
   /* ---------- co-op M5: shared post-war life ----------
@@ -16710,6 +16917,7 @@ function makeSim(){
     if(r==='meet'&&S.phase==='war'){ firstMeeting(true); S.war.queue.push(()=>S.coop?coopHold():dayStart()); return; }
     if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='EP2') return ep2Resume();
     if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='ART') return showArt(S.resumeEv.id);
+    if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='CXA') return cxArtShow(S.resumeEv.id);   // co-op magecraft events
     if(r==='ev'&&S.resumeEv&&S.resumeEv.src==='GIFT') return showGift(S.resumeEv.id);
     if(r==='ev'&&S.resumeEv){ const R0=S.resumeEv; const e=(R0.src==='GROW'?GROW:EV).find(x=>x.id===R0.id); if(e) (R0.src==='GROW'?showGrow:showEv)(e); }
   }

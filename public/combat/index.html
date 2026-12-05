@@ -168,6 +168,8 @@ input[type=range]{accent-color:var(--gold);flex:1}
 .log .dim{color:var(--dim)}
 
 /* reaction window */
+.tguide{position:absolute;left:50%;top:64px;transform:translateX(-50%);width:min(560px,94vw);z-index:8;background:#1a1723f2;border:1px solid #8a7340;border-radius:10px;padding:12px 16px;line-height:1.5;font-size:13px;box-shadow:0 8px 30px #000a}.tguide ol{margin:8px 0 10px;padding-left:20px}.tguide li{margin:0 0 5px}
+#tbattle{position:relative}
 .win{position:fixed;inset:0;background:#0a080fcc;display:flex;align-items:center;justify-content:center;z-index:9;padding:16px;overflow-y:auto}
 .win .box{margin:auto;max-height:none}
 .win .box{background:var(--panel);border:1px solid var(--seal);box-shadow:0 0 0 1px #c03a4555,0 0 40px #c03a4544;border-radius:12px;padding:18px 20px;max-width:520px;width:100%;text-align:center}
@@ -312,12 +314,25 @@ input[type=range]{accent-color:var(--gold);flex:1}
       <span class="dim" id="tTime"></span>
       <div class="sp">
         <button class="btn hidden" id="tSkip">Skip</button>
+        <button class="btn" id="tHelp" title="How a battle works">?</button>
         <button class="btn" id="tSpd" title="Playback speed">×1</button>
         <button class="btn" id="tBack">Setup</button>
         <button class="btn hidden" id="tLiveBack">Back to the night</button>
       </div>
     </div>
     <div class="ttimer hidden" id="tTimer"><b></b></div>
+    <div class="tguide hidden" id="tGuide" role="dialog" aria-label="How a battle works">
+      <b>How a battle works</b>
+      <ol>
+        <li><b>Each turn both sides choose at the same time</b>, then the turn plays out. Pick before the timer ends, or your servant chooses for itself.</li>
+        <li><b>Cards:</b> Quick beats Arts, Arts beats Buster, Buster beats Quick. Quick strikes first, Arts fills the Noble Phantasm gauge, Buster hits hardest but may reveal who your servant is. <b>Guard</b> halves the damage.</li>
+        <li><b>Read the enemy:</b> the panel under your cards shows what they played so far. Servants have habits, by class and by nature.</li>
+        <li><b>Skill + master:</b> on top of the card, use one servant skill and one master action (your magecraft or a Command Seal).</li>
+        <li><b>Noble Phantasm</b> at 100% gauge. If the enemy fires theirs, you get to react only if you know its class (block / dodge) or its true name (answer with your own).</li>
+        <li><b>Distance:</b> melee servants must close in; Archers and Casters like range. Escape only works from far away.</li>
+      </ol>
+      <button class="btn" id="tGuideOk">Got it</button>
+    </div>
     <div class="duo"><div class="unit" id="tA"></div><div class="unit foe" id="tB"></div></div>
     <div class="lane" id="tLane"><div class="dist" id="tDist"></div></div>
     <div class="main">

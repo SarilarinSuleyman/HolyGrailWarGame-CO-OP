@@ -51,7 +51,18 @@ The GitHub repo is **public**: never commit secrets, `.vs/` or `.claude/`. Never
 7. **Connection.**
    - The client reconnects by itself (backoff) and resends what is in the outbox. The game page shows "reconnecting / cannot reach (click to retry) / opened in another tab".
    - **Host leaving:** if the host has been disconnected for 45 s while others are online, the room moves the host role to the connected player with the lowest seat (players still in the war come first). It broadcasts `host_changed`. The new host's page fetches the reports (`war_sync`), and if a night's world is missing, computes it itself.
-   - The lobby host still cannot "leave"; they can only close the room.
+   - **Hand over host:** the host can press "Make host" on any connected seat (`host_give`). Once the war has started the host may also leave; the role then goes to the next player (connected first, then still in the war, then lowest seat). In the lobby the host still cannot leave (`host_cannot_leave`); they can only close the room.
+   - **Rejoin:** the lobby keeps your last 5 seats (3 days, `localStorage` `cupnight.coop.recent.v1`). After a closed tab, "Your recent rooms" → Rejoin returns you to the same seat.
+8. **Spectator mode.** A master who is dead, or whose war is over, gets a spectator bar: with "Follow battles" on, every live battle opens by itself and closes 6 s after it ends.
+9. **Crises in co-op** (random, like single player). At war start the host rolls `crisisRoll` (Black Grail or Beast III/R, same odds as the original). The crisis state goes out in the host's world (`cx`) and comes back in each report (per-player fields kept; hp and boss damage merged: lowest hp, alive only if all agree, done/boss-down if any says so). Stage notices are English. When the crisis boss (Kiara or the Black Grail) is up, a one-time truce notice shows and all raid intents become scouting: all masters stand together against it.
+
+## 3b. Co-op-only content (behind `S.coop`)
+
+- **Arts events** (`CX_ART`, 20 events: Clock Tower, fire, runes, jewels, Atlas, Origin, Executor, king, crow familiar, stars, Bajiquan, puppets, lead, the road, healing, plus 5 follow-ups). About 2 per life, 18% a year, each once.
+- **5 new dispositions:** Ideal of Justice, Way of the King, Devotion, Wanderlust, Awakened Origin (in `AFFN`/`AFFL`, `fitScore`, `ART_AFF`).
+- **War mornings** (`cxBondMore`): "Tending wounds", "A warm meal", "When it is over" (stage ≥ 2, adults only).
+- **Under-18 masters:** no romance. The servant acts as guardian and mentor ("Night guard", "A lesson"). Romance can open only after adulthood (`cx_adult` epilogue scene, from the original `minor` gate).
+- **Epilogue** (`CX_EP` pushed into `EP_REL`): a trip together, growing old together (60+), the adult scene, and family scenes with the child (first word, school, the legend, grown up).
 
 ## 4. Combat (turn core, `public/combat/turn.js`)
 
@@ -76,9 +87,12 @@ The GitHub repo is **public**: never commit secrets, `.vs/` or `.claude/`. Never
   - a read-out of the foe's cards so far and its last card, with a win/lose hint;
   - the foe's spell this turn shown big;
   - a phone layout (≤ 560 px);
-  - spectator and replay modes.
+  - spectator and replay modes;
+  - a short first-battle guide (once, then via the "?" button);
+  - hints "Lancers lean to Quick." / "X favours Arts." once class / name is known.
+- **AI card habits:** each class leans to a card (`HABIT`), each servant has a favourite card, and it likes to repeat its last card. This makes intel useful.
 - **Balance status:**
-  - servants: spread ≈ 7.9 points, class averages 42–54% (`dev/combat/TURN_BALANCE.md`);
+  - servants: spread sd ≈ 5.0 after the habit retune (lowest 39%, highest 70%; `dev/combat/TURN_BALANCE.md`);
   - spells with real 5-spell masters: 45.9–53.5% (`dev/combat/spell_balance.js`). Suggestion, Puppet and Familiar are the lowest; Jewel and Rune are the highest.
 
 ## 5. How to run and test
@@ -106,20 +120,20 @@ Node 22.12+ is needed for wrangler. `dev/coop/node22.js` finds one. On Windows, 
 **Not verified yet**
 - No real multi-person playtest: two humans on two machines through a whole war. Two-tab browser tests and 7-engine automated runs pass.
 - Host move during the war is covered by server tests and the engine takeover code. It has not been tried live with a host closing the tab mid-night.
+- Co-op crises: Black Grail (to stage 3) and Beast III/R (to stage 2) are shared and tested in `m4/war.js --crisis=…`. Kiara's final stage and the truce path were not reached in tests.
+- The new epilogue family scenes passed only code review and syntax checks; no test lives that long with a child.
+- A non-host page may move a crisis one step locally before the host's world arrives; the host's world then overrides it.
 
 **Known gaps**
 - NPC-vs-NPC fight replays are *reconstructions*. The original night uses the old `npcDuel`, and the replay searches turn-core seeds for a fight with the same winner. Draws are often not found (about 122/180 cases match).
 - Suggestion stays the weakest spell against the AI, because the AI picks cards almost at random anyway. It should be re-checked with human players.
-- Explicit "leave" for the host is still refused (`host_cannot_leave`). Only disconnect-based host moves exist. A "hand over host" button could come next.
 - While the host role changes, a page that already has the server's world but has not received it yet may compute a second world. The server keeps the first one (first-world-wins), but that page may show its own night once.
 - `main` does not have the murat work yet. It needs a merge when the user approves.
 
 **Ideas / next steps**
 - A live playtest with friends (quick tunnel or `serve.js --lan`), then tune the turn timer, the spell balance and the bond strength from real games.
-- A "hand host to …" action in the lobby and in the war panel.
 - Record real NPC fights through the turn core, so replays are exact instead of reconstructed.
 - More co-op events between players during the war (alliances, betrayals, shared scouting).
-- A spectator mode for dead players with a full battle feed.
 - Translations: co-op text is English only by rule. The original Korean text and the i18n dictionary stay untouched. Measured: about 98% of co-op war strings pass through `tr()`; the misses are only split chips.
 
 ## 7. Rules for whoever continues

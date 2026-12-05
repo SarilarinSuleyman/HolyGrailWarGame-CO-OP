@@ -89,6 +89,7 @@
     for (const k of Object.keys(SPR)) delete SPR[k];
     $('setup').classList.add('hidden'); $('battle').classList.add('hidden'); $('tbattle').classList.remove('hidden');
     $('end').classList.add('hidden'); $('win').classList.add('hidden');
+    { let seen = true; try { seen = localStorage.getItem('cupnight.tguide.v1') === '1'; } catch (e) {} $('tGuide').classList.toggle('hidden', seen || !!mode.spec || !!mode.replay); }   // the first battle shows how it works
     $('tLog').innerHTML = ''; $('tSpd').textContent = '×1';
     $('tBack').classList.toggle('hidden', !mode.test); $('tLiveBack').classList.add('hidden');
     const L = $('tLane'); L.classList.toggle('day', !!st.day); L.querySelectorAll('.tok,.fx,.banner').forEach(x => x.remove());
@@ -380,6 +381,10 @@
       let r = fh.length ? `Their cards so far: ${['quick', 'arts', 'buster'].map(k => `${nm(k)} ${fh.filter(x => x === k).length}`).join(' · ')} · last turn: <b>${nm(last)}</b>.` : 'They have not shown a card yet.';
       if (pick.cmd && T.BEATS[pick.cmd] && T.BEATS[last]) r += T.BEATS[pick.cmd] === last ? ` <span class="w">Your ${nm(pick.cmd)} wins if they repeat it.</span>` : T.BEATS[last] === pick.cmd ? ` <span class="l">Your ${nm(pick.cmd)} loses if they repeat it.</span>` : '';
       if (T.BEATS[mine]) r += ` <span class="dim">Servants often answer the card you played last (${nm(mine)}) with ${nm(LOSES(mine))}${pick.cmd === T.BEATS[LOSES(mine)] ? ' — your ' + nm(pick.cmd) + ' would catch that' : pick.cmd === mine ? ' — playing it again is a risk' : ''}.</span>`;
+      { const fu = sv(FOE), k = fu ? know(FOE) : 0, hb = fu && T.habitOf ? T.habitOf(st, FOE) : null;   // its habits, as far as you know the servant
+        if (hb && k >= T.KNOW.cls) { const lean = (T.HABIT[fu.cls] && Object.entries(T.HABIT[fu.cls]).sort((a, b) => b[1] - a[1])[0]) || null;
+          if (lean && lean[1] > 1) r += ` <span class="dim">${esc(CLSN[fu.cls] || fu.cls)}s lean to ${nm(lean[0])}.</span>`;
+          if (k >= T.KNOW.name) r += ` <span class="dim">${esc(fu.name)} favours ${nm(hb.fav)}.</span>`; } }
       setHTML($('tRead'), r); }
     const d = dist(ME, FOE);
     $('tReach').textContent = u.ranged ? (d === 'close' ? 'Pressed close — a ranged servant hits a little weaker here.' : '') : d !== 'close' ? `${DISTN[d]} — out of reach for ${esc(u.name)}: advance before attacking.` : '';
@@ -591,6 +596,8 @@
   // ---------------- controls ----------------
   $('tBack').onclick = toSetup;
   $('tSkip').onclick = () => { skip = true; };
+  $('tHelp').onclick = () => $('tGuide').classList.toggle('hidden');
+  $('tGuideOk').onclick = () => { $('tGuide').classList.add('hidden'); try { localStorage.setItem('cupnight.tguide.v1', '1'); } catch (e) {} };
   $('tSpd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('tSpd').textContent = '×' + speed; };
   document.addEventListener('keydown', e => {
     if ($('tbattle').classList.contains('hidden') || !st || SPEC() || playing || st.over || st.win || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;

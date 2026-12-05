@@ -274,6 +274,16 @@
   const waiting = st => st.phase === 'choose' ? st.sides.filter(s => s.human && live(servantOf(st, s.id)) && !st.pick[s.id]).map(s => s.id) : st.win ? st.win.sides.filter(s => !st.win.choice[s]) : [];
 
   // ---- The AI: what a side does on its own (an NPC pair, or a player whose time ran out)
+  // Card habits: every servant leans to some cards (its class, plus one favourite of its own) and tends to repeat a card that just worked,
+  // so a master who reads the battle can predict it (the battle window's read-out shows the cards it played so far).
+  const HABIT = { sword: { buster: 1.15 }, bow: { quick: 1.1, arts: 1.1, buster: 0.85 }, lance: { quick: 1.2 }, rider: { quick: 1.2 },
+    caster: { arts: 1.35, quick: 0.85, buster: 0.85 }, shadow: { quick: 1.4, buster: 0.75 }, berserk: { buster: 1.5, arts: 0.8, quick: 0.8 }, avenger: { buster: 1.25 },
+    judge: { arts: 1.2 }, moon: { arts: 1.3 }, ego: { quick: 1.1, arts: 1.1, buster: 0.9 } };
+  const favOf = h => { let x = 0; for (const c of String(h || '')) x = (x * 31 + c.charCodeAt(0)) >>> 0; return ['quick', 'arts', 'buster'][x % 3]; };
+  function habit(st, u) {
+    const w = { quick: 1, arts: 1, buster: 1, ...(HABIT[u.cls] || {}) }; w[favOf(u.hero)] *= 1.2;
+    const mine = st.last && st.last[u.side]; if (mine && w[mine]) w[mine] *= 1.2;   // a card that was just played comes again more often
+    return w; }
   function ai(st, id) {
     const u = servantOf(st, id), m = masterOf(st, id), o = options(st, id); if (!live(u)) return {};
     const ok = k => (o.cmds.find(x => x.k === k) || {}).ok;
@@ -290,9 +300,9 @@
     else if (hpP < 0.25 && ok('retreat') && r < 0.1) out.cmd = 'retreat';
     else {
       const foeNp = t && t.gauge >= 100, lc = tgt && st.last[tgt];
-      if (lc && rnd(st) < 0.45) out.cmd = Object.keys(BEATS).find(k => BEATS[k] === lc);   // read the enemy: answer the card it played last
+      if (lc && rnd(st) < 0.3) out.cmd = Object.keys(BEATS).find(k => BEATS[k] === lc);   // read the enemy: answer the card it played last
       else {
-        const w = { quick: 1, arts: 1, buster: 1, guard: foeNp ? 1.2 : 0.25 };
+        const w = { ...habit(st, u), guard: foeNp ? 1.2 : 0.25 };
         const sum = Object.values(w).reduce((a, b) => a + b, 0); let x = rnd(st) * sum;
         for (const [k, v] of Object.entries(w)) { x -= v; if (x <= 0) { out.cmd = k; break; } }
       }
@@ -374,6 +384,7 @@
     return st.over ? 'over' : 'turn';
   }
   // A player who did not choose in time: the servant decides (its own judgement, like the AI)
+  function habitOf(st, id) { const u = servantOf(st, id); if (!u) return null; const w = habit(st, u), sum = w.quick + w.arts + w.buster; return { quick: w.quick / sum, arts: w.arts / sum, buster: w.buster / sum, fav: favOf(u.hero) }; }
   function autoPick(st, id) { const p = ai(st, id); p.auto = 1; delete p.master; return p; }
   function plan(st) {
     const q = [], P = st.pick;
@@ -860,5 +871,5 @@
     }
     return st;
   }
-  return { BOND, MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
+  return { BOND, HABIT, habitOf, MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
 });

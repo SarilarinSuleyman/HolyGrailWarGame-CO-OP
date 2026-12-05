@@ -43,8 +43,8 @@ const seen = {};
 // play until a scene with this title is up (then answer it), at most `days` war days
 function until(x, title, days = 4) {
   const S = x.sim.S, d0 = S.war.day;
-  for (let g = 0; g < 200000 && S.war && !S.dead && S.war.day <= d0 + days; g++) {
-    if (S.pending) { const d = S.pending; if (/^(A quiet night|Night watch)$/.test(d.title)) seen[d.title] = 1; if (d.title === title && !d.res && (d.choices || []).length > 1) return d; x.sim.resolve(x.sim.autoChoice(d), 'x'); } else x.sim.tick(1);
+  for (let g = 0; g < 200000 && S.war && !S.dead && S.phase === 'war' && S.war.day <= d0 + days; g++) {   // stop when the war is over (the one-master room has no epilogue clock)
+    if (S.pending) { const d = S.pending; if (/^(A quiet night|Night watch|Tending wounds|A warm meal|When it is over|Night guard|A lesson)$/.test(d.title)) seen[d.title] = 1; if (d.title === title && !d.res && (d.choices || []).length > 1) return d; x.sim.resolve(x.sim.autoChoice(d), 'x'); } else x.sim.tick(1);
   }
   return null;
 }
@@ -74,5 +74,11 @@ for (let k = 0; k < 6 && Object.keys(seen).length < 6; k++) {
 ok(seen['For you'] && seen['Back to back'], 'both "saved" scenes were seen: ' + JSON.stringify(seen));
 ok(seen['A worthy rival'] && seen['Another servant'], 'both rival scenes were seen: ' + JSON.stringify(seen));
 ok(seen['A quiet night'] || seen['Night watch'], 'a quiet-night scene was seen: ' + JSON.stringify(seen));
+ok(seen['Tending wounds'] || seen['A warm meal'] || seen['When it is over'], 'one of the co-op war-morning scenes was seen: ' + JSON.stringify(seen));
+// a master under 18 at the contract: guardian scenes only, never the affection route
+{ const x = toWar(5300); if (x) { const S = x.sim.S, w = S.war; w.rel = { h: S.hero, track: 'friend', why: 'minor', stage: 2, pt: 60, open: 1, pick: 0 };
+  delete seen['Night guard']; delete seen['A lesson']; delete seen['When it is over'];
+  until(x, '-', 10); ok(seen['Night guard'] || seen['A lesson'], 'a guardian scene comes up for a master under 18');
+  ok(!seen['When it is over'], 'no talk of a life together with a master under 18'); } }
 if (fails.length) { console.log('FAIL co-op bond scenes:'); fails.forEach(f => console.log('  ' + f)); process.exit(1); }
 console.log(`PASS co-op bond scenes: ${n}/${n} checks · seen ${Object.keys(seen).join(', ')}`);

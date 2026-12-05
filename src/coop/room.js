@@ -159,7 +159,7 @@ const stubOf = (env, rid) => env.COOP_ROOM.get(env.COOP_ROOM.idFromName(rid));
 // field → type: s string · n finite number · o plain object
 const SHAPE = {
   hello: { token: 's' }, ping: {}, sync: {}, leave: {}, close: {},
-  start_life: {}, kick: { playerId: 's' }, // host only (M3)
+  start_life: {}, kick: { playerId: 's' }, host_give: { playerId: 's' }, // host only (M3)
   life_progress: { age: 'n', year: 'n' }, class_claim: { cls: 's', hero: 's' }, life_ready: { entry: 'o' }, // M3
   war_start: { npcs: 'a' }, war_world: { day: 'n', kind: 's', world: 'o' }, war_cfg: { speed: 'n', timer: 'n' }, // M4.1 host only
   war_report: { day: 'n', report: 'o' }, war_sync: {}, // M4.1
@@ -333,6 +333,7 @@ export class CoopRoom {
     if (m.t === 'close') return this.closeRoom(ws, a.pid, m.id);
     if (m.t === 'start_life') return this.startLife(ws, a.pid, m.id);
     if (m.t === 'kick') return this.kick(ws, a.pid, m.playerId, m.id);
+    if (m.t === 'host_give') return this.hostGive(ws, a.pid, m.playerId, m.id);
     if (m.t === 'act') return this.act(ws, a, m);
     if (m.t === 'life_progress') return this.progress(ws, a.pid, m);
     if (m.t === 'class_claim') return this.claim(ws, a.pid, m);
@@ -373,6 +374,24 @@ export class CoopRoom {
     const room = this.view();
     for (const s of this.state.getWebSockets()) { const sa = att(s); if (sa.st === 'auth' && r.players[sa.pid]) this.send(s, { t: 'life_started', re: sa.pid === pid ? id : undefined, you: this.you(sa.pid), room }); }
     await this.schedule();
+  }
+  // Host: hand the host role to another connected player
+  async hostGive(ws, pid, target, id) {
+    const r = this.room;
+    if (r.phase === 'war') await this.wload();
+    if (r.hostId !== pid) return this.send(ws, { t: 'error', code: 'forbidden', re: id });
+    if (!PID_RE.test(target) || !r.players[target] || target === pid || !this.live(target).length) return this.send(ws, { t: 'error', code: 'bad_player', re: id });
+    r.hostId = target; r.seq++; r.touched = this.now();
+    await this.save();
+    this.broadcast({ t: 'host_changed', playerId: target, from: pid, reason: 'given', re: id, room: this.view() });
+    await this.schedule();
+  }
+  // The next host when the host goes: a connected player first, then players still in the war, then the lowest seat
+  nextHost() {
+    const r = this.room, done = (r.war && r.war.done) || {};
+    const c = Object.entries(r.players).filter(([id]) => id !== r.hostId)
+      .sort((a, b) => (this.live(a[0]).length ? 0 : 1) - (this.live(b[0]).length ? 0 : 1) || (!!done[a[0]] - !!done[b[0]]) || a[1].seat - b[1].seat)[0];
+    return c ? c[0] : null;
   }
   // Host: remove a player (e.g. a friend who left for good while the others wait). Their class becomes free
   async kick(ws, pid, target, id) {
@@ -803,7 +822,11 @@ export class CoopRoom {
   async leave(ws, pid, id) {
     const r = this.room;
     if (r.phase === 'war') await this.wload();
-    if (pid === r.hostId) return this.send(ws, { t: 'error', code: 'host_cannot_leave', re: id }); // No host transfer: the host closes
+    if (pid === r.hostId) {   // once the lives started, a leaving host hands the role to the next player first (in the lobby or alone: close the room instead)
+      const next = r.phase ? this.nextHost() : null; if (!next) return this.send(ws, { t: 'error', code: 'host_cannot_leave', re: id });
+      r.hostId = next; r.seq++;
+      this.broadcast({ t: 'host_changed', playerId: next, from: pid, reason: 'host_left' });
+    }
     const p = r.players[pid];
     const socks = this.live(pid);
     delete r.players[pid]; this.recent.delete(pid); // The token goes away too

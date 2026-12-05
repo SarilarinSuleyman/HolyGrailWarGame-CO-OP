@@ -26,7 +26,7 @@
       ev: {
         player_joined: n => `${n} took a seat`, player_connected: n => `${n} connected`, player_reconnected: n => `${n} reconnected`,
         player_disconnected: n => `${n} disconnected`, player_left: (n, r) => (r === 'expired' ? `${n}'s seat expired (never connected)` : r === 'kicked' ? `${n} was kicked` : r === 'not_started' ? `${n} was dropped (never connected)` : `${n} left`),
-        host_changed: n => `The host was away too long — ${n} is the host now`,
+        host_changed: (n, r) => (r === 'given' ? `The host handed the role to ${n}` : r === 'host_left' ? `The host left — ${n} is the host now` : `The host was away too long — ${n} is the host now`),
         life_started: () => 'Lives started', player_ready: n => `${n} summoned a servant and is READY`, all_ready: () => 'Every master is READY',
       },
       end: {
@@ -53,7 +53,7 @@
   document.title = 'Holy Grail War · ' + S.title;
   for (const el of document.querySelectorAll('[data-t]')) { const v = S[el.dataset.t]; if (typeof v === 'string') el.textContent = v; }
 
-  const client = L.createClient({ base: location.origin, WebSocket, fetch: (u, i) => fetch(u, i), storage: sessionStorage });
+  const client = L.createClient({ base: location.origin, WebSocket, fetch: (u, i) => fetch(u, i), storage: sessionStorage, recent: localStorage });
   window.__coop = client; // For viewing in dev tools (the token is not in state)
 
   // ---- Input
@@ -66,7 +66,7 @@
   $('join').onclick = () => { rememberName(); client.join(codeIn.value, nameIn.value); };
   codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') $('join').click(); });
   nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') (L.codeOk(codeIn.value) ? $('join') : $('create')).click(); });
-  $('leave').onclick = () => { if (confirm(S.confirmLeave)) client.leave(); };
+  $('leave').onclick = () => { const st = client.state, h = st.you && st.you.host; if (confirm(h ? 'Leave the room? The host role passes to the next master, and your seat is freed for good.' : S.confirmLeave)) client.leave(); };
   $('close').onclick = () => { if (confirm(S.confirmClose)) client.close(); };
   $('retry').onclick = () => client.retry();
   $('startLife').onclick = () => { if (confirm(S.confirmStart)) client.startLife(); };
@@ -92,6 +92,15 @@
     $('lobby').hidden = !inRoom;
     $('ended').hidden = st.phase !== 'ended';
     $('create').disabled = $('join').disabled = st.busy;
+    // seats this browser held lately: take one back after a closed tab
+    const rs = !inRoom && st.phase !== 'ended' && client.recentSeats ? client.recentSeats() : [], rl = $('recentList');
+    $('recentBox').hidden = !rs.length; rl.textContent = '';
+    for (const x of rs) {
+      const li = el('li'), b = el('button', null, 'Rejoin'), f = el('button', 'x', 'Forget');
+      li.append(el('span', null, `${x.code} · ${x.name} · ${new Date(x.at).toLocaleString(lang, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`), b, f);
+      b.onclick = () => client.rejoin(x.token); f.onclick = () => { client.forgetSeat(x.token); render(client.state); };
+      rl.appendChild(li);
+    }
 
     const n = $('notice');
     if (st.notice) { n.hidden = false; n.className = 'notice ' + st.notice.kind; n.textContent = S.err[st.notice.code] || S.err._(st.notice.code); } else n.hidden = true;
@@ -137,7 +146,9 @@
         if (room.phase && st.you && st.you.host && !p.host) {
           const k = el('button', 'ghost kick', S.kick); k.type = 'button'; k.disabled = st.phase !== 'open';
           k.onclick = () => { if (confirm(S.confirmKick(p.name))) client.kick(p.playerId); };
-          card.appendChild(who); card.appendChild(k); box.appendChild(card); continue;
+          const g = el('button', 'ghost kick', 'Make host'); g.type = 'button'; g.disabled = st.phase !== 'open' || p.status !== 'connected';
+          g.onclick = () => { if (confirm(`Hand the host role to ${p.name}? They will keep the clock of the war; you play on as a normal master.`)) client.giveHost(p.playerId); };
+          card.appendChild(who); card.appendChild(g); card.appendChild(k); box.appendChild(card); continue;
         }
       } else {
         who.appendChild(el('div', 'nm', S.empty));
@@ -147,7 +158,7 @@
       box.appendChild(card);
     }
     const isHost = !!(st.you && st.you.host), live = st.phase === 'open';
-    $('leave').hidden = !st.you || isHost; $('close').hidden = !isHost;
+    $('leave').hidden = !st.you || (isHost && !(room && room.phase && room.players.length > 1)); $('close').hidden = !isHost;   // once the lives started, a host may leave: the role passes on
     $('leave').disabled = $('close').disabled = !live;
     // M3 life phase
     const ph = room && room.phase;
