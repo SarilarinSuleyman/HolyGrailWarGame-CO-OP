@@ -54,15 +54,66 @@ The GitHub repo is **public**: never commit secrets, `.vs/` or `.claude/`. Never
    - **Hand over host:** the host can press "Make host" on any connected seat (`host_give`). Once the war has started the host may also leave; the role then goes to the next player (connected first, then still in the war, then lowest seat). In the lobby the host still cannot leave (`host_cannot_leave`); they can only close the room.
    - **Rejoin:** the lobby keeps your last 5 seats (3 days, `localStorage` `cupnight.coop.recent.v1`). After a closed tab, "Your recent rooms" → Rejoin returns you to the same seat.
 8. **Spectator mode.** A master who is dead, or whose war is over, gets a spectator bar: with "Follow battles" on, every live battle opens by itself and closes 6 s after it ends.
-9. **Crises in co-op** (random, like single player). At war start the host rolls `crisisRoll` (Black Grail or Beast III/R, same odds as the original). The crisis state goes out in the host's world (`cx`) and comes back in each report (per-player fields kept; hp and boss damage merged: lowest hp, alive only if all agree, done/boss-down if any says so). Stage notices are English. When the crisis boss (Kiara or the Black Grail) is up, a one-time truce notice shows and all raid intents become scouting: all masters stand together against it.
+9. **Away guard.** A master who lets the battle timer run out twice is marked away: the turn stops waiting for them and their servant acts alone, and everyone is told. This lasts until they choose again. After 3 decisions left to the timer, the next ones wait only 3 s.
+10. **War summary.** When a master's war ends, a "War summary" panel (`#coopSum`, `coop/bridge.js`) is built from the war journal (`w.cw.hist`) each engine keeps from the worlds. It lists duels and results, falls, pacts, crisis stages, city news, the overseer's bounties, organisation moves, Spirit Origin records and ally days.
+11. **Crises in co-op** (random, like single player). At war start the host rolls `crisisRoll` (Black Grail or Beast III/R, same odds as the original). The crisis state goes out in the host's world (`cx`) and comes back in each report (per-player fields kept; hp and boss damage merged: lowest hp, alive only if all agree, done/boss-down if any says so). Stage notices are English. When the crisis boss (Kiara or the Black Grail) is up, a one-time truce notice shows and all raid intents become scouting: all masters stand together against it.
 
-## 3b. Co-op-only content (behind `S.coop`)
+## 3b. Co-op war systems (behind `w.cw`, added 2026-12-04/05)
+
+The host draws shared things in `cwPair` and sends them in the world. Every engine applies them in `cwWorldIn`, and the host also applies them in `cwNightHost`. Personal things roll on each master's own engine at the start of a war day (`cwDayActs`).
+- **Alliances** (`cwAllyPick`, `cwAlIn`). If two masters choose each other on the same night, they get a pact for 3 nights: no raids between them, and each learns the other's servant (intel 60).
+  - A raid on an ally is a betrayal: no hiding, no holding ground, and the whole war hears of it.
+  - Allies spend days together (`cwAllyDay`): dinner, a joint patrol, sparring, a shared secret. Both engines draw the same scene from a hash of the pact and the day, so no message is needed.
+  - Servants from the same story have their own lines (`CW_DUO`; a shared `from` in heroes.js also counts).
+  - "Share a base with your ally" is a day action.
+- **Zones** (`CW_ZONE`, 7 zones). The night panel lists them under "Zones". A base is chosen as a day action and sent with the intent (`z`). The host tallies `zn`.
+  - A base held alone gives mana, intel or a safe rest.
+  - An NPC pair in the same zone halves the gift; a rival master takes it away; an ally there raises it (×1.3).
+  - On the host: a raid on a master in their base may be noticed (they hold their ground). Rivals sharing a zone may run into each other.
+- **Day actions:** Train together, Buy supplies, Listen for rumours, Choose / Move your base, Walk the city together, Cook for your servant, Study magecraft.
+- **Magic research** (`CW_RES`, `w.cwRes`). A study day costs wealth 2 and servant mana 5. It moves a project forward, faster when the master's arts suit it.
+  - New battle spells: Snare Circle (trap), Fortress Field (barrier), Mana Transfer Rite (servant boost), Scrying Circle (detection).
+  - New passives: Layered Wards (defence), Circuit Discipline (mana efficiency).
+  - Each goes up to level 3. A master can also refine a known spell (+1 level, at most 4).
+  - They enter the battle card in `pvpMaster`.
+- **World events.** Shared events are rolled by the host (`CW_EV`, `ev`, 1–3 nights):
+  - storm: no chance meetings, hiding works better;
+  - flaring ley lines: more mana;
+  - the winter festival: raids count as fighting in public;
+  - blackout: hiding always works, no base warning;
+  - blood-red moon: servants heal.
+
+  Personal events (`CW_PEV`): a note with intel, a mana gem, being followed, a kind moment, rain, money.
+- **Church overseer** (`cwOvHost` / `cwOvIn`, world `ov`). The violations are:
+  - fighting in public: a raid during the festival, or on a master based in the centre or residential streets;
+  - hunting a master who lost their servant: a co-op choice in that scene;
+  - harming civilians: the original `w.civ`.
+
+  Masters send their counters with the intent (`v`). The first strike is a warning; after that comes a bounty. Everyone learns where that master is (intel 60). Whoever beats that servant gets a Command Seal back, or money. A bounty ends after 4 nights or when the servant is beaten.
+- **Secret organisations** (`CW_ORG`, world `org`):
+  - Clock Tower observer: intel on one master sold to all;
+  - Burial Agency: hunts whoever has a bounty;
+  - Atlas predictions: intel for all;
+  - mage hunters paid to strike a master: a rest-zone base repels them.
+
+  Personal offers (`CW_ORGP`) appear as a day action while they stand: a research grant, favours for information, a paid prediction, guards for the base.
+- **Spirit Origin records** (`w.cwSO`):
+  - the Dream: a night with high trust; gives +6 compatibility;
+  - the Place: walking the zone that echoes the servant's legend (`CW_SOZ` on the heroes.js `from`); gives +3 servant mana every night;
+  - the Bond: relationship stage 2 or trust 78+; gives +3 servant health every night.
+- **Daily life** (`cwLifeEv`, `cwCook`). Random home scenes on war days: the room, a hobby by class, the festival, a birthday, a shared dream.
+  - Cooking uses each famous servant's own tastes (`CW_TASTE`).
+  - Life before the war has co-op events (`cx_l_*`).
+  - The epilogue has dinner at home, a room of your own, the winter festival, a birthday, and a dream of the war.
+- **Lobby:** the host can turn crises off (`#cxSel`, `coopNoCrisis`).
+
+## 3c. Co-op-only content (behind `S.coop`)
 
 - **Arts events** (`CX_ART`, 20 events: Clock Tower, fire, runes, jewels, Atlas, Origin, Executor, king, crow familiar, stars, Bajiquan, puppets, lead, the road, healing, plus 5 follow-ups). About 2 per life, 18% a year, each once.
 - **5 new dispositions:** Ideal of Justice, Way of the King, Devotion, Wanderlust, Awakened Origin (in `AFFN`/`AFFL`, `fitScore`, `ART_AFF`).
 - **War mornings** (`cxBondMore`): "Tending wounds", "A warm meal", "When it is over" (stage ≥ 2, adults only).
 - **Under-18 masters:** no romance. The servant acts as guardian and mentor ("Night guard", "A lesson"). Romance can open only after adulthood (`cx_adult` epilogue scene, from the original `minor` gate).
-- **Epilogue** (`CX_EP` pushed into `EP_REL`): a trip together, growing old together (60+), the adult scene, and family scenes with the child (first word, school, the legend, grown up).
+- **Epilogue** (`CX_EP` pushed into `EP_REL`): a trip together, growing old together (60+), the adult scene, family scenes with the child (first word, school, the legend, grown up), war memories (old comrades, an old ally, a late apology, the broken pact), and daily life (see 3b).
 
 ## 4. Combat (turn core, `public/combat/turn.js`)
 
@@ -77,6 +128,11 @@ The GitHub repo is **public**: never commit secrets, `.vs/` or `.claude/`. Never
   - true name known: also answer with your own NP (NP clash: scale and lore pairs).
   - Buster can leak intel. Releasing an NP reveals the true name.
 - **Class traits:** Caster magecraft strikes; Assassin evasion and crits; Rider speed; Ruler defence; Berserker ×1.2 dealt / ×1.4 taken, plus a class action per class.
+- **Noble Phantasms** (2026-12-05):
+  - every NP type has its own side effect: beam, pierce and multi strip buffs; aoe burns; charge tramples; guard wards; heal charges gauges; buff cleanses;
+  - famous NPs have lore effects (`NP_LORE`: Gáe Bolg, Excalibur, Bellerophon, Nine Lives, Enuma Elish, …);
+  - `npInfo` explains each NP on the button and on the foe card.
+- **Reality Marbles** (`MARBLE`: UBW, UBW Alter, Ionioi Hetairoi, Aestus Domus Aurea, Ramesseum Tentyris, Chaos Labyrinthos, Kur Kigal Irkalla) change the battlefield's rules for 3 turns. A foe's Anti-World NP breaks one at once; any other enemy NP shortens it by a turn.
 - **Master magecraft:** 20+ spells learned in the life (Gandr, Jewel Barrage, Rune Ward, Reinforcement, Bounded Field, Healing, Suggestion, Curse, Familiar Scout, Puppet Decoy, Foresight, Mystic Eyes, Charm Gaze …) and passives (Bajiquan, Executor arts, Regeneration …). An NPC master casts 2–3 spells by its power.
 - **Bond in battle:**
   - love ("For you") saves the servant from a lethal hit once, only if it was above 30% HP;
@@ -92,7 +148,7 @@ The GitHub repo is **public**: never commit secrets, `.vs/` or `.claude/`. Never
   - hints "Lancers lean to Quick." / "X favours Arts." once class / name is known.
 - **AI card habits:** each class leans to a card (`HABIT`), each servant has a favourite card, and it likes to repeat its last card. This makes intel useful.
 - **Balance status:**
-  - servants: spread sd ≈ 5.0 after the habit retune (lowest 39%, highest 70%; `dev/combat/TURN_BALANCE.md`);
+  - servants: spread sd 4.8 after the NP revamp (lowest 40%, highest 62%; `dev/combat/TURN_BALANCE.md`). Takeda Shingen was set by hand: the tuner swung him between 32% and 80%;
   - spells with real 5-spell masters: 45.9–53.5% (`dev/combat/spell_balance.js`). Suggestion, Puppet and Familiar are the lowest; Jewel and Rune are the highest.
 
 ## 5. How to run and test
@@ -121,7 +177,8 @@ Node 22.12+ is needed for wrangler. `dev/coop/node22.js` finds one. On Windows, 
 - No real multi-person playtest: two humans on two machines through a whole war. Two-tab browser tests and 7-engine automated runs pass.
 - Host move during the war is covered by server tests and the engine takeover code. It has not been tried live with a host closing the tab mid-night.
 - Co-op crises: Black Grail (to stage 3) and Beast III/R (to stage 2) are shared and tested in `m4/war.js --crisis=…`. Kiara's final stage and the truce path were not reached in tests.
-- The new epilogue family scenes passed only code review and syntax checks; no test lives that long with a child.
+- Epilogue family scenes are tested by `m5/epi.js 4 3 --family`, which sets survivors up as married with a newborn. Crisis bosses and the truce are tested by `m4/pvp.js 3 3 --boss=beast|black`.
+- The new war systems (zones, research, events, overseer, organisations, Spirit Origin, daily life, ally days) are exercised by `m4/pvp.js`. Its drivers pick the new day actions and it checks each system came up. They were not tried by hand in the browser.
 - A non-host page may move a crisis one step locally before the host's world arrives; the host's world then overrides it.
 
 **Known gaps**
@@ -133,7 +190,7 @@ Node 22.12+ is needed for wrangler. `dev/coop/node22.js` finds one. On Windows, 
 **Ideas / next steps**
 - A live playtest with friends (quick tunnel or `serve.js --lan`), then tune the turn timer, the spell balance and the bond strength from real games.
 - Record real NPC fights through the turn core, so replays are exact instead of reconstructed.
-- More co-op events between players during the war (alliances, betrayals, shared scouting).
+- Tune the new systems from real games: zone gifts, research speed, overseer strictness, event odds.
 - Translations: co-op text is English only by rule. The original Korean text and the i18n dictionary stay untouched. Measured: about 98% of co-op war strings pass through `tr()`; the misses are only split chips.
 
 ## 7. Rules for whoever continues
