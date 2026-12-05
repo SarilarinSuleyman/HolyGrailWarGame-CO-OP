@@ -17,7 +17,7 @@ const { makeSim, ctx } = load(file, { ghostP: 0, crisis: BOSS ? (BOSS === 'beast
 if (BOSS) ctx.__CX_DESC = 4;
 ctx.COOP_ROMANCE = require('../../../public/coop/romance.js');   // the co-op bond scenes' servant lines (the page loads coop/romance.js)
 const BOND_T = ['A quiet night', 'Night watch', 'For you', 'Back to back', 'Another servant', 'A worthy rival'];
-const fails = [], stat = { ev: { city: 0, me: 0 }, res: { study: 0, done: 0, cards: 0 }, zone: { set: 0, st: 0, lists: 0 }, dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fails = [], stat = { ov: { warn: 0, bounty: 0, paid: 0 }, ev: { city: 0, me: 0 }, res: { study: 0, done: 0, cards: 0 }, zone: { set: 0, st: 0, lists: 0 }, dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -106,6 +106,7 @@ function pick(sim) {
   const d = sim.S.pending, cs = d.choices || [];
   const raid = cs.findIndex(c => c.t === 'Raid another master' && !c.off);
   const day = cs.map((c, i) => ['Train together', 'Buy supplies', 'Listen for rumours', 'Study magecraft', 'Study magecraft'].includes(c.t) && !c.off ? i : -1).filter(i => i >= 0);
+  if (d.title === 'Where will you make your base?' && rnd() < 0.5) { const k = cs.findIndex(c => /^(City centre|The residential district)/.test(c.t) && !c.off); if (k >= 0) return k; }   // crowded streets: raids there are public (the overseer)
   if (d.title === 'What will you study?') { const k = cs.findIndex(c => !c.off && c.t !== '그만둔다'); if (k >= 0) return k; }   // one project at a time
   const study = cs.findIndex(c => c.t === 'Study magecraft' && !c.off);
   if (study >= 0 && rnd() < 0.3) return study;
@@ -125,6 +126,7 @@ function pick(sim) {
 function runRoom(ri) {
   const pids = Array.from({ length: P }, (_, k) => 'p' + k);
   const R = makeRoom(pids); R.id = ri;
+  ctx.__CW_OVLIM = ri % 2 ? 1 : 0;   // odd rooms: the overseer's first strike is a bounty (so bounties and their reward come up)
   if (ri % 2 === 1) R.slow = pids[P - 1];
   const E = [], taken = [];
   for (let k = 0; k < P; k++) {
@@ -199,7 +201,7 @@ function runRoom(ri) {
   const win = E.filter(e => ['victor', 'won', 'wish'].includes(e.sim.S.flags && e.sim.S.flags.war));
   if (win.length > 1) fail(ri, 'two Grail winners: ' + win.map(e => e.pid));
   for (const e of E) for (const t of e.r.rec.dec) if (BOND_T.includes(t)) stat.bond[t] = (stat.bond[t] || 0) + 1;
-  for (const e of E) for (const l of e.r.rec.log) { const t = l && (l.t || l.text || l.msg || (typeof l === 'string' ? l : '')); if (typeof t !== 'string') continue; if (/^You trained with/.test(t)) stat.dayAct.train++; else if (/^You went to the market/.test(t)) stat.dayAct.shop++; else if (/^Over coffee you heard/.test(t)) stat.dayAct.rumour++; else if (/^City news: /.test(t)) stat.ev.city++; else if (/^(A folded note was pushed|In an antique shop|Someone followed you home|A child dropped|Caught in a cold rain|An old debt of your family)/.test(t)) stat.ev.me++; else if (/^You spent the day (on|reworking)/.test(t)) stat.res.study++; else if (/^Your research bears fruit|^You reworked a spell/.test(t)) stat.res.done++; else if (/^You set up your base in|^You moved your base/.test(t)) stat.zone.set++; else if (/Another master has moved into|share a base|is yours alone tonight|keeps a workshop in/.test(t)) stat.zone.st++; }
+  for (const e of E) for (const l of e.r.rec.log) { const t = l && (l.t || l.text || l.msg || (typeof l === 'string' ? l : '')); if (typeof t !== 'string') continue; if (/^You trained with/.test(t)) stat.dayAct.train++; else if (/^You went to the market/.test(t)) stat.dayAct.shop++; else if (/^Over coffee you heard/.test(t)) stat.dayAct.rumour++; else if (/This is your one warning|has been warned for/.test(t)) stat.ov.warn++; else if (/put a bounty on your head|Notice from the overseer: a bounty on/.test(t)) stat.ov.bounty++; else if (/^The overseer kept his word/.test(t)) stat.ov.paid++; else if (/^City news: /.test(t)) stat.ev.city++; else if (/^(A folded note was pushed|In an antique shop|Someone followed you home|A child dropped|Caught in a cold rain|An old debt of your family)/.test(t)) stat.ev.me++; else if (/^You spent the day (on|reworking)/.test(t)) stat.res.study++; else if (/^Your research bears fruit|^You reworked a spell/.test(t)) stat.res.done++; else if (/^You set up your base in|^You moved your base/.test(t)) stat.zone.set++; else if (/Another master has moved into|share a base|is yours alone tonight|keeps a workshop in/.test(t)) stat.zone.st++; }
   for (const e of E) { const z = e.sim.cwZones && e.sim.cwZones(); if (z) { stat.zone.lists++; if (z.length !== 7) fails.push('zone list is not 7 zones'); } }   // the co-op bond scenes that came up
   if (BOSS) { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b), up = W => W && W.cx && (W.cx.units || []).some(u => u.cx === 'boss' && u.alive);
     let seen = 0; for (const n of ns) { const W = R.worlds[n]; if (up(W)) seen = 1; if (up(R.worlds[n - 1]) && up(W)) for (const d of W.pvp || []) if (d.kind === 'raid') fail(ri, 'a raid on night ' + n + ' while the crisis boss stands'); }
@@ -212,7 +214,7 @@ function runRoom(ri) {
       prev = al.pacts || []; }
     for (const e of E) { const S = e.sim.S, got = e.pid === R.host ? ns : (R.got[e.pid] || []); if (!S.war || !S.war.cw || !got.length) continue;   // the war journal (summary): every duel of the worlds it applied, with the result once known
       const hist = S.war.cw.hist || [], wantK = got.flatMap(n => (R.worlds[n] && R.worlds[n].pvp) || []).map(d => d.key); stat.hist += hist.length; stat.histWin += hist.filter(h => h.k === 'duel' && h.win).length;
-      for (const k of wantK) if (!hist.some(h => h.k === 'duel' && h.key === k)) fail(ri, `${e.pid}: duel ${k} missing from the war journal`); const last = R.worlds[got[got.length - 1]], want = JSON.stringify(((last && last.al && last.al.pacts) || []).map(p => p.a + p.b + p.u).sort()), have = JSON.stringify((S.war.cw.pacts || []).map(p => p.a + p.b + p.u).sort()); if (e.pid !== R.host && want !== have) fail(ri, `${e.pid}: pacts ${have} but the last world it applied says ${want}`); } }
+      for (const k of wantK) if (!hist.some(h => h.k === 'duel' && h.key === k)) fail(ri, `${e.pid}: duel ${k} missing from the war journal`); const last = R.worlds[got[got.length - 1]], ld = +String(got[got.length - 1]).replace('F', '') || 0, want = JSON.stringify(((last && last.al && last.al.pacts) || []).filter(p => p.u >= ld).map(p => p.a + p.b + p.u).sort()), have = JSON.stringify((S.war.cw.pacts || []).filter(p => p.u >= ld).map(p => p.a + p.b + p.u).sort()); if (e.pid !== R.host && want !== have) fail(ri, `${e.pid}: pacts ${have} but the last world it applied says ${want}`); } }
   stat.days.push(Math.max(...E.map(e => e.maxDay)));
   stat.rooms++;
 }
@@ -230,6 +232,8 @@ if (!BOSS && !(stat.res.study && stat.res.done && stat.res.cards)) fails.push('c
 console.log('research: ' + JSON.stringify(stat.res));
 if (!BOSS && !(stat.ev.city && stat.ev.me)) fails.push('co-op world events never came up: ' + JSON.stringify(stat.ev));
 console.log('world events: ' + JSON.stringify(stat.ev));
+if (!BOSS && !(stat.ov.warn && stat.ov.bounty)) fails.push('the co-op overseer never warned or put a bounty: ' + JSON.stringify(stat.ov));
+console.log('overseer: ' + JSON.stringify(stat.ov));
 if (!BOSS && !(stat.dayAct.train + stat.dayAct.shop + stat.dayAct.rumour)) fails.push('no co-op day activity ever played out');
 console.log('day activities: ' + JSON.stringify(stat.dayAct));
 console.log(`war journals: ${stat.hist} entries · ${stat.histWin} duel results`);

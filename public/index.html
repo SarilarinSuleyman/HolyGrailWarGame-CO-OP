@@ -13067,6 +13067,7 @@ function makeSim(){
         if(chkp('관계',.45+S.st.bond/300)){ revealPair(t,`${e.mname}${J(e.mname,이)} 입을 열었다. `); revealArt(t,`그는 ${cn(t)} 조와 싸우다 그 보구를 직접 보았다고 했다. `); add({will:-1}); return '“이걸로 목숨값은 된 거지?” 그는 성당교회 쪽으로 절뚝이며 걸어갔다.'; }
         addIntel(t,25); return `${e.mname}${J(e.mname,은)} 아는 게 많지 않았다. ${cn(t)} 조의 거처 근처 이야기를 조금 들었을 뿐이다.`; }},
       {t:'성당교회로 데려간다',f:()=>{ add({bond:3}); lean('judge',1); return `${e.mname}${J(e.mname,은)} 감독관에게 보호를 요청했다. 고개를 숙이고 당신에게 고맙다고 했다.`; }},
+      ...(S.coop&&W().cw?[{t:'Make sure they never talk',d:'They have seen too much of this war. The overseer forbids hunting a master without a servant',f:()=>{ const w=W(); w.cwHunt=(w.cwHunt|0)+1; add({will:-2}); return 'It was over quickly. Somewhere in the dark, a bell of the church began to ring.'; }}]:[]),
       {t:'그냥 보낸다',f:()=>{ add({will:1}); return '그는 한참 당신을 보다가, 아무 말 없이 어둠 속으로 사라졌다.'; }}]});
   }
   // Days a masterless servant can hold out: base 1 day + mana rank + Independent Action rank
@@ -16508,7 +16509,7 @@ function makeSim(){
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
   function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(pvp&&pvp.ev?{ev:pvp.ev}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length||(W().cw.alSent|0))?(W().cw.alSent=pvp.al.pacts.length?1:0,{al:pvp.al}):{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(pvp&&pvp.ev?{ev:pvp.ev}:{}),...(pvp&&pvp.ov&&(pvp.ov.w.length||pvp.ov.b.length||pvp.ov.on.length)?{ov:pvp.ov}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length||pvp.alHad)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
   // ---- co-op crises: the host's crisis is the room's; every engine plays its own scenes on it, damage to its units comes back in the reports
   const CW_CXME=['learned','holdAsk','cullAsk','deny','called','kamaHint','bbAsk','bbAlly','kpMe','meUsed','meFell','meDefect','nunKnown','clues','revealHow','sentSeen','keyTrust','ignored','claimed','unsealGo','soloBoss','karma','egoNP','absorbed','allyDayD','noBB','bb'];   // one master's own story
   const cwCxOut=()=>{ const c=W().crisis; if(!c) return null; const o={}; for(const k in c) if(!CW_CXME.includes(k)) o[k]=c[k]; return JSON.parse(JSON.stringify(o)); };
@@ -16533,6 +16534,7 @@ function makeSim(){
     if(x.al) cwAlIn(x.al);
     if(x.zn) cwZnIn(x.zn);
     if(x.pairs) cwEvIn(x.ev);
+    if(x.pairs) cwOvIn(x.ov||{});
     cwHistIn(n,x);
     cwPvpQueue(x.pvp,x.miss); }
   // co-op war journal for the summary at the end (coop/bridge.js): duels and their results, who fell, alliances, the crisis. Each engine keeps it from the worlds it applied
@@ -16544,7 +16546,7 @@ function makeSim(){
     for(const p of w.pairs||[]) if(!p.alive&&!fell['n'+p.i]){ fell['n'+p.i]=1; const h=H_BY[p.hero]; if(h) H_.push({d:n,k:'fall',n:`${cwC(h)} (${cwN(h)})`}); }
     for(const h of c.humans||[]) if(h.alive===false&&!fell[h.pid]){ fell[h.pid]=1; H_.push({d:n,k:'out',pid:h.pid}); }
     const cx=w.crisis, L=cx&&CX_HIST[cx.type]; if(L&&(cx.stage|0)>(c.histCx|0)){ for(let s=(c.histCx|0)+1;s<=Math.min(3,cx.stage|0);s++) if(L[s]) H_.push({d:n,k:'cx',n:L[s]}); c.histCx=cx.stage|0; }
-    for(const e of H_) if(e.k==='duel'&&!e.win){ const r=pvpB(e.d,'r:'+e.key)._; if(r&&typeof r==='object'&&typeof r.win==='string'){ e.win=r.win; if(Array.isArray(r.winners)) e.ws=r.winners.filter(p=>typeof p==='string').slice(0,4); } } }
+    for(const e of H_) if(e.k==='duel'&&!e.win){ const r=pvpB(e.d,'r:'+e.key)._; if(r&&typeof r==='object'&&typeof r.win==='string'){ e.win=r.win; if(Array.isArray(r.winners)) e.ws=r.winners.filter(p=>typeof p==='string').slice(0,4); cwOvPay(e); } } }
   // Host: tonight's NPC night + the duels between masters, drawn from everyone's intent (M4.2). A replayed night gets the world already sent
   function cwNightHost(){ const w=W();
     if(H.coopWorldFor&&H.coopWorldFor(w.day)){ cwWorldIn(w.day); return; }
@@ -16553,6 +16555,7 @@ function makeSim(){
     if(pv.al) cwAlIn(pv.al);
     if(pv.zn) cwZnIn(pv.zn);
     if(H.coopBoard) cwEvIn(pv.ev);
+    if(H.coopBoard) cwOvIn(pv.ov||{});
     cwHistIn(w.day,{pvp:pv,al:pv.al});
     cwPvpQueue(pv,pv.miss); }
   function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
@@ -16695,6 +16698,31 @@ function makeSim(){
     {k:'coin',f:w=>{ add({wealth:2}); return 'An old debt of your family’s was repaid, out of nowhere, in an envelope with no name. (wealth +2)'; }}];
   function cwPersonalEv(){ const w=W(); if(w.cwEvP===w.day||w.day<2) return; w.cwEvP=w.day; if(!ch(.18)) return;
     const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid()), e=pick(CW_PEV), t=e.f(w,hs); if(t) log(t,'war'); }
+  // ---- co-op: the Church overseer watches the masters. Fighting in public (a raid during the festival or in the crowded centre or
+  // residential streets), hunting a master who lost their servant, harming civilians: the first time a warning, after that a bounty —
+  // everyone learns where that master sleeps, and whoever beats their servant is paid. The host keeps the tally (w.cw.ovs) from the
+  // raids it draws and the counters every master sends with their intent (v), and sends the verdicts in the world's 'ov'
+  const CW_OVW={pub:'fighting in public',civ:'harming civilians',hunt:'hunting a master who had lost their servant'};
+  function cwOvHost(I,raids,evK,zn){ const w=W(), c=w.cw, O_=c.ovs||(c.ovs={}), out={w:[],b:[],on:[]};
+    const lim=(typeof globalThis!=='undefined'&&globalThis.__CW_OVLIM)|0||2;   // strikes before a bounty (a test may lower it)
+    const strike=(p,why)=>{ const o=O_[p]; o.n=(o.n|0)+1; if(o.n<lim) out.w.push({p,why}); else { const nw=!(o.b>=w.day); o.b=w.day+4; o.bs=nw?w.day:o.bs; if(nw) out.b.push({p,why,u:o.b}); } };
+    for(const [p,x] of Object.entries(I)){ const v=x.v&&typeof x.v==='object'?x.v:{}, o=O_[p]||(O_[p]={c:v.c|0,h:v.h|0});
+      for(const [k,why] of [['c','civ'],['h','hunt']]){ const n=Math.max(0,Math.min(3,(v[k]|0)-(o[k]|0))); o[k]=Math.max(o[k]|0,v[k]|0); for(let i=0;i<n;i++) strike(p,why); } }
+    for(const r of raids){ const t=I[r.b], k=t&&t.z; if(O_[r.a]&&(evK==='festival'||k==='centre'||k==='res')) strike(r.a,'pub'); }
+    for(const [p,o] of Object.entries(O_)){ if(!(o.b>=w.day)) continue;   // a bounty ends when that master's servant is beaten, or after 4 nights
+      if((c.hist||[]).some(e=>e.k==='duel'&&e.d>=o.bs&&e.win&&e.win!==p&&(e.a===p||e.b===p||(e.al||[]).includes(p)))){ o.b=0; continue; }
+      out.on.push(p); }
+    return out; }
+  function cwOvIn(ov){ const w=W(), c=w.cw, me=cwMePid(); if(!ov||typeof ov!=='object') return; const L=a=>Array.isArray(a)?a.filter(x=>x&&typeof x==='object'&&typeof x.p==='string'&&CW_OVW[x.why]).slice(0,8):[];
+    if(c.ovD===w.day) return; c.ovD=w.day;
+    c.bounty=Array.isArray(ov.on)?ov.on.filter(p=>typeof p==='string').slice(0,8):[]; const kn=c.kn||(c.kn={}), H_=c.hist||(c.hist=[]);
+    for(const x of L(ov.w)){ if(x.p===me) log(`The overseer’s messenger found you at dawn: “You were seen ${CW_OVW[x.why]}. This is your one warning. Next time, there will be a bounty on your head.”`,'loss'); else log(`Notice from the overseer: ${cwHName(x.p)} has been warned for ${CW_OVW[x.why]}.`,'notice'); }
+    for(const x of L(ov.b)){ if(H_.length<300) H_.push({d:w.day,k:'ovs',n:`The overseer put a bounty on ${x.p===me?'you':cwHName(x.p)} for ${CW_OVW[x.why]}`});
+      if(x.p===me) log(`The overseer has put a bounty on your head for ${CW_OVW[x.why]}. Every master in the city now knows where you sleep.`,'loss');
+      else { kn[x.p]=Math.max(kn[x.p]|0,60); log(`Notice from the overseer: a bounty on ${cwHName(x.p)} for ${CW_OVW[x.why]}. Their hideout is known to all, and whoever beats their servant will be rewarded.`,'notice'); } } }
+  function cwOvPay(e){ const w=W(), c=w.cw, me=cwMePid(); if(!e||!me||e.k!=='duel'||!(e.win===me||(e.ws||[]).includes(me))) return; const paid=c.ovPaid||(c.ovPaid={}); if(paid[e.key]) return;
+    const foe=[e.a,e.b,...(e.al||[])].find(p=>p!==me&&(c.bounty||[]).includes(p)); if(!foe) return; paid[e.key]=1;
+    if((w.seals|0)<3){ w.seals=(w.seals|0)+1; log(`The overseer kept his word: for beating ${cwHName(foe)}'s servant, a Command Seal was restored to your hand.`,'war'); } else { add({wealth:6}); log(`The overseer kept his word: for beating ${cwHName(foe)}'s servant, an envelope of money was waiting at your door.`,'war'); } }
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters
@@ -16719,10 +16747,10 @@ function makeSim(){
     for(const b of bet){ if(b.b===me) log(`Betrayal! ${N(b.a)}, your ally, struck at you in the night. There was no time to hide or to hold your ground.`,'war'); else if(b.a===me) log(`You broke your alliance with ${N(b.b)} and struck first.`,'war'); else log(`Word spreads through the war: ${N(b.a)} turned on their ally ${N(b.b)}.`,'notice'); }
     for(const p of old) if(!cwPactsOn().includes(p)&&!w.cw.pacts.some(q=>q.a===p.a&&q.b===p.b)&&!bet.some(b=>(b.a===p.a&&b.b===p.b)||(b.a===p.b&&b.b===p.a))&&cwH(cwPactO(p))&&cwH(cwPactO(p)).alive) log(`Your alliance with ${N(cwPactO(p))} has run its course.`,'war'); }
   function cwRaidPick(){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
-    decide({title:'Which master will you strike?',body:w.cwRaidSeen?'Whom do you raid tonight?':(w.cwRaidSeen=1,'The other side is a person too. In battle, both of you give orders at the same time.'),war:true,choices:[...hs.map(h=>({t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:cwAllyOf(h.pid)?'Your ally — striking them is a betrayal':cwHp(h.hp==null?100:h.hp),auto:!cwAllyOf(h.pid),f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
+    decide({title:'Which master will you strike?',body:w.cwRaidSeen?'Whom do you raid tonight?':(w.cwRaidSeen=1,'The other side is a person too. In battle, both of you give orders at the same time.'),war:true,choices:[...hs.map(h=>({t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:cwAllyOf(h.pid)?'Your ally — striking them is a betrayal':(((w.cw.bounty||[]).includes(h.pid)?'Bounty: the overseer pays for their servant · ':'')+(cwEvNow('festival')?'The festival crowds: the overseer will call this fighting in public · ':'')+cwHp(h.hp==null?100:h.hp)),auto:!cwAllyOf(h.pid),f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
   // My intent for tonight (every engine still in the war sends one; the host draws the duels from them)
   function cwIntentSend(){ const w=W(); if(!H.coopPut||!cwMePid()) return; const i=w.cwIntent&&w.cwIntent.d===w.day?w.cwIntent:{mode:'other',target:''}, up=!!(w.heroAlive&&!S.dead&&!w.out);
-    H.coopPut(w.day,'i',{mode:up?i.mode:'out',target:up&&i.target||'',alive:up,...(up&&w.cwZ?{z:w.cwZ}:{})}); }
+    H.coopPut(w.day,'i',{mode:up?i.mode:'out',target:up&&i.target||'',alive:up,...(up&&w.cwZ?{z:w.cwZ}:{}),v:{c:w.civ|0,h:w.cwHunt|0}}); }
   // Host: raids first (a hiding target slips away 40% of the time · a defender holds the first round), then scouts meet 35% of the time. One duel per master per night
   function cwPair(){ const w=W(), B=H.coopBoard(w.day,'i')||{}, me=cwMePid(), I={}, used=new Set(), out=[], miss=[];   // miss: raids that found no one, and why (told to the raider)
     for(const [pid,v] of Object.entries(B)) if(v&&typeof v==='object'&&v.alive&&(pid===me||(cwH(pid)&&cwH(pid).alive))) I[pid]=v;
@@ -16733,6 +16761,7 @@ function makeSim(){
     for(const a of Object.keys(I).sort()){ const x=I[a], t=x.target, y=I[t]; if(x.mode!=='ally'||!t||t===a||!y) continue;
       if(y.mode==='ally'&&y.target===a){ if(a<t){ const p=pk(a,t); if(p) p.u=w.day+3; else { const q={a,b:t,u:w.day+3}; P.push(q); al.new.push(q); } } }
       else al.off.push({a,b:t}); }
+    out.alHad=(w.cw.pacts||[]).length>0;   // pacts ran out tonight: the others must hear it too (also after a change of host)
     out.al=al; w.cw.pacts=P;
     const ev=cwEvRoll(); out.ev=ev;   // co-op world events (shared)
     const evK=ev&&ev.u>=w.day?ev.k:'';
@@ -16747,6 +16776,7 @@ function makeSim(){
       if(y.mode==='hide'&&(evK==='blackout'||ch(evK==='storm'?.6:.4))){ miss.push({a,b:t,why:'hid'}); continue; }
       add(a,t,'raid',a,y.mode==='defend'||(evK!=='blackout'&&ch(zDef(t)))?t:''); if(evK==='festival') out[out.length-1].pub=1; }
     const sc=shuffle(Object.keys(I).sort().filter(p=>!used.has(p)&&I[p].mode==='scout'));
+    out.ov=cwOvHost(I,out.filter(q=>q.kind==='raid'),evK,zn);   // the overseer
     if(evK!=='storm') for(let k=0;k+1<sc.length;k+=2) if(ch(.35)) add(sc[k],sc[k+1],'meet');
     for(const z of CW_ZONE){ const hs=zn[z.k].h.filter(p=>!used.has(p)&&I[p].mode!=='hide'&&I[p].mode!=='ally'); for(let k=0;k+1<hs.length;k++) if(!used.has(hs[k])&&!used.has(hs[k+1])&&!pk(hs[k],hs[k+1])&&ch(.2)) add(hs[k],hs[k+1],'meet'); }   // rivals in one zone
     out.miss=miss; return out; }
