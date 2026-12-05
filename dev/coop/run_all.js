@@ -43,6 +43,7 @@ function suite(file, fx) {
     ['co-op M3 life-core (dry run, class races)', () => node('m3/life.js', [file, QUICK ? '12' : '30'])],
     ['co-op M4.1 shared war (engines on one room clock)', () => node('m4/war.js', [file, QUICK ? '6' : '10', '3'])],
     ['co-op crises shared by the room (Black Grail, Beast III/R)', () => { const a = node('m4/war.js', [file, '3', '3', '--crisis=black']), b = node('m4/war.js', [file, '3', '3', '--crisis=beast']); return { code: a.code || b.code, out: a.out + ' · ' + b.out, secs: String(+a.secs + +b.secs) }; }],
+    ['co-op crisis boss: all masters stand together (truce: no raids while Kiara or the black Grail stands)', () => { const a = node('m4/pvp.js', [file, '3', '3', '--boss=beast']), b = node('m4/pvp.js', [file, '3', '3', '--boss=black']); return { code: a.code || b.code, out: a.out + ' · ' + b.out, secs: String(+a.secs + +b.secs) }; }],
     ['co-op M4.2 · C2 live battles (server battles on the night board, final bracket)', () => node('m4/pvp.js', [file, QUICK ? '6' : '8', '4'])],
     ['co-op M5 shared post-war life (engines on one year clock)', () => node('m5/epi.js', [file, QUICK ? '3' : '6', '3'])],
     ['combat core (dev/combat/core_test.js)', () => node('dev/combat/core_test.js', [])],

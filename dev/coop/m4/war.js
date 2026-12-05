@@ -16,8 +16,6 @@ const TC = require('../../../public/combat/turn.js');
 function coreRun(setup) { if (process.env.DUMP_NPC) require('fs').appendFileSync(process.env.DUMP_NPC, JSON.stringify(setup) + '\n'); const st = TC.create(setup); TC.auto(st); return TC.summary(st); }
 const CX = process.argv.some(a => a.startsWith('--crisis'));   // co-op crises: every room gets one (Black Grail or Beast III/R); all engines must share the host's
 const CXT = (process.argv.find(a => a.startsWith('--crisis=')) || '').slice(9), CXF = CXT === 'beast' ? 'beast3R' : CXT === 'black' ? 'black' : true;
-const BOSS = process.argv.includes('--boss');   // with --crisis: the crisis boss (Kiara / the black Grail) rises on day 4, to check the truce: no raids while it stands
-if (BOSS) globalThis.__CX_DESC = 4;
 const { makeSim } = load(file, { ghostP: 0, crisis: CX || CXT ? CXF : false });
 const fails = [], stat = { rooms: 0, days: [], ends: {}, worlds: 0, reports: 0, fallback: 0, npcBt: 0, npcRes: {} };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
@@ -126,9 +124,6 @@ function runRoom(ri) {
     else { (stat.cx = stat.cx || {})[hc.type] = ((stat.cx || {})[hc.type] || 0) + 1; stat.cxStage = Math.max(stat.cxStage || 0, hc.stage | 0);
       for (const e of E) { if (e === H0 || !(R.got[e.pid] || []).length) continue; const c = e.sim.S.war && e.sim.S.war.crisis; if (!c || c.type !== hc.type) fail(ri, `${e.pid}: crisis ${c && c.type} but the host has ${hc.type}`); }
       for (const n of Object.keys(R.worlds)) { const W = R.worlds[n]; if (!W.cx || W.cx.type !== hc.type) fail(ri, `world ${n} carries no crisis`); if (JSON.stringify(W).length > 16000) fail(ri, `world ${n} too big for the room (${JSON.stringify(W).length})`); } } }
-  if (BOSS) { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b), up = W => W && W.cx && (W.cx.units || []).some(u => u.cx === 'boss' && u.alive);
-    let seen = 0; for (const n of ns) { const W = R.worlds[n]; if (up(W)) seen = 1; if (up(R.worlds[n - 1]) && up(W)) for (const d of W.pvp || []) if (d.kind === 'raid') fail(ri, 'a raid on night ' + n + ' while the crisis boss stands'); }
-    if (seen) { stat.boss = (stat.boss || 0) + 1; const H0 = E.find(e => e.pid === R.host); if (H0 && H0.sim.S.war && H0.sim.S.war.cwTruce) stat.truce = (stat.truce || 0) + 1; } }
   stat.days.push(Math.max(...E.map(e => e.maxDay)));
   stat.rooms++;
 }
@@ -137,7 +132,6 @@ for (let ri = 0; ri < ROOMS; ri++) {
   try { runRoom(ri); } catch (e) { fail(ri, 'threw ' + String(e && e.stack || e).split('\n').slice(0, 4).join(' / ')); }
 }
 if (CX) console.log('crises', JSON.stringify(stat.cx), 'highest stage', stat.cxStage);
-if (BOSS) { console.log('crisis boss up in', stat.boss | 0, 'rooms · truce called in', stat.truce | 0); if (!stat.boss) fail('-', 'the crisis boss never rose'); if ((stat.truce | 0) < (stat.boss | 0)) fail('-', 'a boss rose but the host called no truce'); }
 console.log(`co-op war${RT ? ' (C11/C12: NPC battles in the turn core: ' + stat.npcBt + ' ' + JSON.stringify(stat.npcRes) + ')' : ''}: rooms ${stat.rooms}/${ROOMS} × ${P} players · last day ${stat.days.join(',')} · worlds ${stat.worlds} · reports ${stat.reports} · ends ${JSON.stringify(stat.ends)}`);
 if (RT && stat.npcBt < ROOMS) fail('-', `only ${stat.npcBt} NPC battles went to the combat core`);
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }

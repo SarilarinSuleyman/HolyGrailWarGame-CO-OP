@@ -12,7 +12,9 @@ const { load, recorder } = require('../simload');
 const TC = require('../../../public/combat/turn.js'), Core = TC.CORE;   // C12: battles in the turn core, as the room server runs them
 const file = process.argv[2] || path.join(__dirname, '../../../public/index.html');
 const ROOMS = +(process.argv[3] || 6), P = +(process.argv[4] || 4);
-const { makeSim, ctx } = load(file, { ghostP: 0, crisis: false });
+const BOSS = (process.argv.find(a => a.startsWith('--boss=')) || '').slice(7);   // --boss=black|beast: the room's crisis boss (the black Grail / Kiara) rises on day 4: checks the truce (no raids while it stands)
+const { makeSim, ctx } = load(file, { ghostP: 0, crisis: BOSS ? (BOSS === 'beast' ? 'beast3R' : 'black') : false });
+if (BOSS) ctx.__CX_DESC = 4;
 ctx.COOP_ROMANCE = require('../../../public/coop/romance.js');   // the co-op bond scenes' servant lines (the page loads coop/romance.js)
 const BOND_T = ['A quiet night', 'Night watch', 'For you', 'Back to back', 'Another servant', 'A worthy rival'];
 const fails = [], stat = { bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
@@ -187,6 +189,9 @@ function runRoom(ri) {
   const win = E.filter(e => ['victor', 'won', 'wish'].includes(e.sim.S.flags && e.sim.S.flags.war));
   if (win.length > 1) fail(ri, 'two Grail winners: ' + win.map(e => e.pid));
   for (const e of E) for (const t of e.r.rec.dec) if (BOND_T.includes(t)) stat.bond[t] = (stat.bond[t] || 0) + 1;   // the co-op bond scenes that came up
+  if (BOSS) { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b), up = W => W && W.cx && (W.cx.units || []).some(u => u.cx === 'boss' && u.alive);
+    let seen = 0; for (const n of ns) { const W = R.worlds[n]; if (up(W)) seen = 1; if (up(R.worlds[n - 1]) && up(W)) for (const d of W.pvp || []) if (d.kind === 'raid') fail(ri, 'a raid on night ' + n + ' while the crisis boss stands'); }
+    if (seen) { stat.boss = (stat.boss || 0) + 1; const H0 = E.find(e => e.pid === R.host), tr = H0 && H0.sim.S.war && H0.sim.S.war.cwTruce; if (tr) stat.truce = (stat.truce || 0) + 1; } }
   stat.days.push(Math.max(...E.map(e => e.maxDay)));
   stat.rooms++;
 }
@@ -197,6 +202,8 @@ for (let ri = 0; ri < ROOMS; ri++) {
 console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.days.join(',')} · duels ${stat.duels} (raids ${stat.raids} · meets ${stat.meets} · final ${stat.finals}) · ko ${stat.ko} · no winner ${stat.flee} · down ${stat.down} · auto fills ${stat.autos} · group battles ${stat.groups} (raids with allies ${stat.allies}) · cards ${stat.cards} (mages ${stat.mages} · martial ${stat.fighters}) · masters fallen ${stat.mdead} · trust kept ${stat.trust} · battle ${stat.secs.length ? (stat.secs.reduce((a, b) => a + b, 0) / stat.secs.length).toFixed(1) : 0} turns avg`);
 if (stat.noKnow) fails.push(`C12: ${stat.noKnow} duel cards carried no intel (know)`);
 console.log('bond scenes: ' + JSON.stringify(stat.bond));
+if (BOSS) { console.log('crisis boss up in', stat.boss | 0, 'rooms · truce called in', stat.truce | 0); if (!stat.boss) fails.push('the crisis boss never rose'); if ((stat.truce | 0) < (stat.boss | 0)) fails.push('a crisis boss rose but the host called no truce'); }
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
-if (!stat.duels || !stat.finals) { console.log('FAIL: the run had no duels or no final bracket (the test would be idle)'); process.exit(1); }
+if (!stat.duels || (!stat.finals && !BOSS)) {   // with a crisis boss the last fight is often against it, not a final bracket
+  console.log('FAIL: the run had no duels or no final bracket (the test would be idle)'); process.exit(1); }
 console.log('PASS');
