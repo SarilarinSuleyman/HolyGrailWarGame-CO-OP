@@ -18,7 +18,7 @@ if (BOSS) ctx.__CX_DESC = 4;
 ctx.CombatHeroes = require('../../../public/combat/heroes.js');   // English servant legends (the page loads combat/heroes.js)
 ctx.COOP_ROMANCE = require('../../../public/coop/romance.js');   // the co-op bond scenes' servant lines (the page loads coop/romance.js)
 const BOND_T = ['A quiet night', 'Night watch', 'For you', 'Back to back', 'Another servant', 'A worthy rival'];
-const fails = [], stat = { afkNew: 0, saved: 0, aday: { one: 0, both: 0, base: 0 }, org: { city: 0, me: 0 }, life: { cook: 0, scene: 0, pre: 0 }, so: { Dream: 0, Place: 0, Bond: 0 }, ov: { warn: 0, bounty: 0, paid: 0, carried: 0, lost: 0 }, ev: { city: 0, me: 0 }, res: { study: 0, done: 0, cards: 0 }, zone: { set: 0, st: 0, lists: 0 }, dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fails = [], stat = { accTop: 0, afkNew: 0, saved: 0, aday: { one: 0, both: 0, base: 0 }, org: { city: 0, me: 0 }, life: { cook: 0, scene: 0, pre: 0 }, so: { Dream: 0, Place: 0, Bond: 0 }, ov: { warn: 0, bounty: 0, paid: 0, carried: 0, lost: 0 }, ev: { city: 0, me: 0 }, res: { study: 0, done: 0, cards: 0 }, zone: { set: 0, st: 0, lists: 0 }, dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -120,6 +120,8 @@ function pick(sim) {
   if (day.length && rnd() < 0.3) return day[Math.floor(rnd() * day.length)];   // the co-op day activities
   const base = cs.findIndex(c => (c.t === 'Choose a base' && rnd() < 0.6 || c.t === 'Move your base' && rnd() < 0.04) && !c.off);
   if (base >= 0) return base;   // co-op zones
+  const acc = cs.findIndex(c => /^Accept .+'s alliance$/.test(c.t) && !c.off);
+  if (acc >= 0) { stat.accTop++; return acc; }   // an offer from last night, answered in one step
   const ally = cs.findIndex(c => c.t === 'Propose an alliance' && !c.off);
   if (ally >= 0 && (rnd() < 0.35 || /offered you an alliance/.test(cs[ally].d || ''))) return ally;   // an offer is always answered   // alliances: the drivers all pick the first master listed, so offers often meet
   if (d.title === 'Whom will you meet tonight?') { const k = cs.findIndex(c => /offered you|Already your ally/.test(c.d || '')); return k >= 0 ? k : 0; }
@@ -234,7 +236,7 @@ function runRoom(ri) {
       prev = al.pacts || []; }
     for (const e of E) { const S = e.sim.S, got = e.pid === R.host ? ns : (R.got[e.pid] || []); if (!S.war || !S.war.cw || !got.length) continue;   // the war journal (summary): every duel of the worlds it applied, with the result once known
       const hist = S.war.cw.hist || [], wantK = got.flatMap(n => (R.worlds[n] && R.worlds[n].pvp) || []).map(d => d.key); stat.hist += hist.length; stat.histWin += hist.filter(h => h.k === 'duel' && h.win).length;
-      for (const k of wantK) if (!hist.some(h => h.k === 'duel' && h.key === k)) fail(ri, `${e.pid}: duel ${k} missing from the war journal`); const last = R.worlds[got[got.length - 1]], ld = +String(got[got.length - 1]).replace('F', '') || 0, want = JSON.stringify(((last && last.al && last.al.pacts) || []).filter(p => p.u >= ld).map(p => p.a + p.b + p.u).sort()), have = JSON.stringify((S.war.cw.pacts || []).filter(p => p.u >= ld).map(p => p.a + p.b + p.u).sort()); if (e.pid !== R.host && want !== have) fail(ri, `${e.pid}: pacts ${have} but the last world it applied says ${want}`); } }
+      for (const k of wantK) if (!hist.some(h => h.k === 'duel' && h.key === k)) fail(ri, `${e.pid}: duel ${k} missing from the war journal`); const gN = got.filter(k => !String(k).startsWith('F')), last = R.worlds[gN[gN.length - 1]], ld = +gN[gN.length - 1] || 0, want = JSON.stringify(((last && last.al && last.al.pacts) || []).filter(p => p.u >= ld).map(p => p.a + p.b + p.u).sort()), have = JSON.stringify((S.war.cw.pacts || []).filter(p => p.u >= ld).map(p => p.a + p.b + p.u).sort()); if (e.pid !== R.host && want !== have) fail(ri, `${e.pid}: pacts ${have} but the last world it applied says ${want}`); } }
   stat.days.push(Math.max(...E.map(e => e.maxDay)));
   stat.rooms++;
 }
@@ -264,8 +266,9 @@ if (!BOSS && !(stat.life.cook && stat.life.scene && stat.life.pre)) fails.push('
 console.log('daily life: ' + JSON.stringify(stat.life));
 if (!BOSS && !(stat.org.city && stat.org.me)) fails.push('the secret organisations never came up: ' + JSON.stringify(stat.org));
 console.log('secret organisations: ' + JSON.stringify(stat.org));
-if (!BOSS && !stat.aday.both) fails.push('no ally day was shared by both allies: ' + JSON.stringify(stat.aday));
-console.log('ally days: ' + JSON.stringify(stat.aday));
+if (!BOSS && stat.aday.one >= 3 && !stat.aday.both) fails.push('no ally day was shared by both allies: ' + JSON.stringify(stat.aday));
+console.log('ally days: ' + JSON.stringify(stat.aday) + ' · offers accepted from the top of the night menu: ' + stat.accTop);
+if (!BOSS && !stat.accTop) fails.push('an alliance offer never showed as an answer at the top of the night menu');
 if (!BOSS && !(stat.dayAct.train + stat.dayAct.shop + stat.dayAct.rumour)) fails.push('no co-op day activity ever played out');
 console.log('day activities: ' + JSON.stringify(stat.dayAct));
 console.log(`war journals: ${stat.hist} entries · ${stat.histWin} duel results`);

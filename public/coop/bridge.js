@@ -90,6 +90,7 @@
     coopBoard: (n, slot) => { const w = W(), B = w && w.boards[n] && w.boards[n][slot]; return B ? JSON.parse(JSON.stringify(B)) : null; },
     coopPut: (n, slot, val) => { if (!W() || !myPid()) return; outbox.push({ t: 'put', n, x: { slot, val } }); saveQ(); flush(); },
     coopNpcBattle: true,    // C11 + C12: NPC pairs are fought in the battle window (npcView), turn by turn (TurnArena)
+    coopToast: t => { try { flash(String(t).slice(0, 120)); } catch (e) {} },   // a short note on the co-op panel (an alliance offer)
   };
   // Players still on the shared clock: in the roster, still in the room, not out of the war
   function livePids() { const w = W(), r = client.state.room; if (!w || !w.roster || !r) return []; return w.roster.humans.map(h => h.pid).filter(p => r.players.some(x => x.playerId === p) && !w.done.includes(p)); }

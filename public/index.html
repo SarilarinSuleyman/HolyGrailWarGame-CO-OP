@@ -16886,7 +16886,7 @@ function makeSim(){
     return ''; }
   function cwAllyDay(){ const w=W(), me=cwMePid(), h=hero(); if(!h||!w.heroAlive) return; const seen=w.cwAlD||(w.cwAlD={});
     for(const p of cwPactsOn()){ const o=cwPactO(p), x=cwH(o), oh=x&&H_BY[x.hero], key=w.day+':'+o; if(!oh||seen[key]) continue; seen[key]=1;
-      const r=cwHash(`${p.a}|${p.b}|${w.day}`); if(r%100>=40) continue;
+      const r=cwHash(`${p.a}|${p.b}|${w.day}`); if(r%100>=55) continue;
       const N=cwN(h), oN=cwN(oh), on=x.name||'your ally', duo=cwDuoLine(h,oh), say=()=>{ try{ return cxV(h,CW_DUO_L); }catch(e){ return ''; } };
       const k=duo&&r%5===0?'talk':['dinner','patrol','spar','secret'][r%4];
       if(k==='talk'){ w.trust=clamp(w.trust+2); log(`An evening at ${on}'s base. ${duo}`,'war'); }
@@ -16899,6 +16899,8 @@ function makeSim(){
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters
       ch_.push({t:'Propose an alliance',d:oe.length?`${oe.map(cwHName).join(', ')} offered you an alliance last night`:on.length?`Allied with ${on.map(p=>cwHName(cwPactO(p))).join(', ')}`:'Meet another master tonight. If they also choose you, neither of you may raid the other for 3 nights',f:()=>cwAllyPick()}); }
+    for(const o of [...new Set((w.cw.alOff||[]).filter(x=>x.d===w.day-1).map(x=>x.a))].reverse()){ const x=cwH(o); if(!x||!x.alive||cwAllyOf(o)) continue;   // an offer from last night: answer it in one step
+      ch_.unshift({t:`Accept ${cwHName(o)}'s alliance`,d:'They sent word last night. Answer tonight and the pact is sealed: no raids between you for 3 nights, and your servants are no secret to each other',f:()=>{ w.cwIntent={d:w.day,mode:'ally',target:o}; return `You sent word back to ${cwHName(o)}: yes.`; }}); }
     ch_.push({t:'Raid another master',d:w.sm<20?`Servant mana ${Math.round(w.sm)} · not enough strength to fight`:w.halt>0?'Bound by the overseer\'s Command Seal':'Strike another master of this war. If they are hiding, it may come to nothing',off:w.sm<20||w.halt>0,f:()=>cwRaidPick()}); }
   // ---- co-op alliances: both masters choose each other on the same night → a pact for 3 nights (no raids between them, their servants' true names shared).
   // A raid on an ally is a betrayal: the pact breaks, the victim can neither hide nor hold their ground, and the whole war hears of it. Pacts live in w.cw.pacts
@@ -16915,7 +16917,8 @@ function makeSim(){
     for(const p of nw) if(p.a===me||p.b===me){ const o=p.a===me?p.b:p.a; log(`You and ${N(o)} sealed an alliance: no raids between you until night ${p.u}. Your servants' true names are no longer a secret between you.`,'war'); }
     for(const p of cwPactsOn()) kn[cwPactO(p)]=Math.max(kn[cwPactO(p)]|0,60);
     w.cw.alOff=(w.cw.alOff||[]).filter(o=>o.d>=w.day-1);
-    for(const o of off){ if(o.b===me){ w.cw.alOff.push({a:o.a,d:w.day}); log(`${N(o.a)} sent word in the night, offering an alliance. To accept, choose them under 'Propose an alliance' tomorrow night.`,'war'); } else if(o.a===me) log(`${N(o.b)} did not answer your offer tonight.`,'war'); }
+    w.cw.alOffAll=off.filter(o=>o&&typeof o.a==='string'&&typeof o.b==='string').slice(0,24).map(o=>({a:o.a,b:o.b,d:w.day}));   // every offer of tonight (the host seals an answer tomorrow, even after a change of host)
+    for(const o of off){ if(o.b===me){ w.cw.alOff.push({a:o.a,d:w.day}); log(`Alliance offer: ${N(o.a)} sent word in the night, offering an alliance. Tonight, choose “Accept ${N(o.a)}'s alliance” at the top of the night menu to seal it.`,'loss'); if(H.coopToast) try{ H.coopToast(`${N(o.a)} offers you an alliance`); }catch(e){} } else if(o.a===me) log(`${N(o.b)} has not answered yet. They will hear of your offer at dawn; if they choose you tomorrow night, the pact is sealed.`,'war'); }
     for(const b of bet){ if(b.b===me) log(`Betrayal! ${N(b.a)}, your ally, struck at you in the night. There was no time to hide or to hold your ground.`,'war'); else if(b.a===me) log(`You broke your alliance with ${N(b.b)} and struck first.`,'war'); else log(`Word spreads through the war: ${N(b.a)} turned on their ally ${N(b.b)}.`,'notice'); }
     for(const p of old) if(!cwPactsOn().includes(p)&&!w.cw.pacts.some(q=>q.a===p.a&&q.b===p.b)&&!bet.some(b=>(b.a===p.a&&b.b===p.b)||(b.a===p.b&&b.b===p.a))&&cwH(cwPactO(p))&&cwH(cwPactO(p)).alive) log(`Your alliance with ${N(cwPactO(p))} has run its course.`,'war'); }
   function cwRaidPick(){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
@@ -16931,8 +16934,10 @@ function makeSim(){
     // alliances: mutual offers tonight seal (or renew) a pact for 3 nights; a one-sided offer is passed on; pacts of a master out of the war end
     const lv=pid=>pid===me?!!(w.heroAlive&&!S.dead):!!(cwH(pid)&&cwH(pid).alive), P=(w.cw.pacts||[]).filter(p=>p.u>=w.day&&lv(p.a)&&lv(p.b)), al={new:[],off:[],bet:[],pacts:P}, pk=(a,b)=>P.find(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a));
     for(const a of Object.keys(I).sort()){ const x=I[a], t=x.target, y=I[t]; if(x.mode!=='ally'||!t||t===a||!y) continue;
-      if(y.mode==='ally'&&y.target===a){ if(a<t){ const p=pk(a,t); if(p) p.u=w.day+3; else { const q={a,b:t,u:w.day+3}; P.push(q); al.new.push(q); } } }
-      else al.off.push({a,b:t}); }
+      const ans=(w.cw.alOffAll||[]).some(o=>o.d===w.day-1&&o.a===t&&o.b===a)&&!(y.mode==='raid'&&y.target===a);   // answering last night's offer: they already said yes
+      const mutual=y.mode==='ally'&&y.target===a;   // both chose each other tonight (sealed once, by the lower id)
+      if(mutual?a<t:ans){ const [p1,p2]=a<t?[a,t]:[t,a], p=pk(p1,p2); if(p) p.u=w.day+3; else { const q={a:p1,b:p2,u:w.day+3}; P.push(q); al.new.push(q); } }
+      else if(!mutual) al.off.push({a,b:t}); }
     out.alHad=(w.cw.pacts||[]).length>0;   // pacts ran out tonight: the others must hear it too (also after a change of host)
     out.al=al; w.cw.pacts=P;
     const ev=cwEvRoll(); out.ev=ev;   // co-op world events (shared)
