@@ -184,7 +184,7 @@
         case 'bt_cmd': { const b = W().bts[m.key]; if (b && !b.cmds.some(c => c[0] === m.n && JSON.stringify(c[1]) === JSON.stringify(m.cmd))) { b.cmds.push([m.n, m.cmd]); b.off = m.now - now(); } break; }
         case 'bt_end': { const b = W().bts[m.key]; if (b) b.end = m.res; break; }
         // ---- C12 turn battles: the inputs of each resolved step (in order) · who has chosen this turn (never what)
-        case 'bt_turn': { const b = W().bts[m.key]; if (b && Array.isArray(m.inputs)) { const ins = b.inputs || (b.inputs = []); if (!ins.length || JSON.stringify(ins.slice(-m.inputs.length)) !== JSON.stringify(m.inputs)) ins.push(...m.inputs); b.dl = m.dl; b.chosen = []; b.off = m.now - now(); } break; }
+        case 'bt_turn': { const b = W().bts[m.key]; if (b && Array.isArray(m.inputs)) { const ins = b.inputs || (b.inputs = []); if (!ins.length || JSON.stringify(ins.slice(-m.inputs.length)) !== JSON.stringify(m.inputs)) ins.push(...m.inputs); b.dl = m.dl; b.chosen = []; b.away = Array.isArray(m.away) ? m.away : []; b.off = m.now - now(); } break; }
         case 'bt_cast': { const b = W().bts[m.key]; if (b && Array.isArray(m.input)) { const ins = b.inputs || (b.inputs = []), j = JSON.stringify(m.input); if (!ins.some(x => JSON.stringify(x) === j)) ins.push(m.input); b.off = m.now - now(); } break; }   // a spell cast at once
         case 'bt_chosen': { const b = W().bts[m.key]; if (b) { b.chosen = b.chosen || []; if (!b.chosen.includes(m.side)) b.chosen.push(m.side); } break; }
         // ---- co-op M5 shared post-war life

@@ -17,6 +17,7 @@ const MUTANTS = [
   ['a choice may be changed', "if (b.pend[side] !== undefined) return this.send(ws, { t: 'ack', re: m.id, dup: true });", ''],
   ['the turn resolves at the first choice', 'if (!this.btWaiting(b, st).length) await this.btCommit(b, st);', 'await this.btCommit(b, st);'],
   ['reactions outside the window', "if (st.phase !== 'window' || !w || m.win !== w.id || !w.sides.includes(side) || !(w.opts[side] || []).includes(m.choice))", 'if (!w)'],
+  ['an away master is still waited for', ' && (m[s] | 0) < 2);', ');'],
   ['intel from the card dropped', 'sd.know = Object.fromEntries(', 'sd.know0 = Object.fromEntries('],
 ];
 if (process.argv.includes('--selftest')) {
@@ -119,6 +120,24 @@ test('03 time is up: the servants decide for the masters who did not choose', as
   const tt = x.host.c.of('bt_turn').pop();
   assert.ok(tt && tt.inputs.length === 2, 'my choice and the resolve; the other side was chosen by its servant');
   assert.ok(pageState(b, x.host).t >= 2 || pageState(b, x.host).over);
+});
+
+test('03b a master who lets the time run out twice is away: the turn no longer waits for them, until they choose again', async () => {
+  const x = await warOn(1);
+  const b = await duel(x);
+  const turns = () => x.host.c.of('bt_turn').filter(m => m.key === b.key);
+  const next = async (max) => { const n = turns().length; let s = 0; for (; s < max && turns().length === n; s++) await x.w.advance(1000); return s; };
+  await x.w.advance(3500);
+  for (let k = 0; k < 2; k++) { await pickM(x.host, b.key, { cmd: 'guard' }); const s = await next(40); assert.ok(s >= 14, 'turn ' + (k + 1) + ': waited for the other master (' + s + ' s)'); }
+  assert.deepEqual(turns().pop().away, [sideOf(b, x.ps[0].playerId)], 'the room tells everyone the other master is away');
+  await x.w.advance(6500);
+  const n0 = turns().length; await pickM(x.host, b.key, { cmd: 'guard' });
+  const s = turns().length > n0 ? 0 : await next(5); assert.ok(s <= 1, 'the turn resolves as soon as the present master chose (' + s + ' s)');
+  await x.w.advance(6500);
+  const n1 = turns().length; await pickM(x.ps[0], b.key, { cmd: 'arts' }); await pickM(x.host, b.key, { cmd: 'guard' });
+  if (turns().length === n1) await next(3);
+  assert.ok(!turns().pop().away, 'the away master chose again: back to normal');
+  assert.ok(turns().pop().dl - turns().pop().now > 15000, 'and the room waits for them again');
 });
 
 // A master's choice in these tests: the Noble Phantasm when it is ready, otherwise what the servant would do (it closes the distance)

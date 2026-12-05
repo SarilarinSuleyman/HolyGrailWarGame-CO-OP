@@ -673,7 +673,8 @@ export class CoopRoom {
     return st;
   }
   // The sides still to answer: this turn's human sides with a servant able to act · the sides in an open reaction window
-  btWaiting(b, st) { return CombatTurn.waiting(st).filter(s => b.pend[s] === undefined); }
+  // A side that let the time run out on 2 turns in a row is away: nobody waits for it any more (its servant acts alone) until it chooses again
+  btWaiting(b, st) { const m = b.miss || {}; return CombatTurn.waiting(st).filter(s => b.pend[s] === undefined && (m[s] | 0) < 2); }
   async btPick(ws, pid, m, react) {
     const W = this.warOf(ws, pid, m.id); if (!W) return;
     const d = await this.wload(), b = d.bts[m.key];
@@ -724,6 +725,8 @@ export class CoopRoom {
   // Every choice is in (or the time ran out): the inputs of this step go into the record, the turn core resolves, everyone gets them
   async btCommit(b, st) {
     const t = st.t, add = [];
+    const miss = b.miss || (b.miss = {});   // away tracking: a side that did not answer in time misses a turn, any answer clears it
+    for (const sd of CombatTurn.waiting(st)) miss[sd] = b.pend[sd] === undefined ? (miss[sd] | 0) + 1 : 0;
     if (st.phase === 'choose') {
       for (const s of Object.keys(b.pend).sort()) { add.push([t, 'c', s, b.pend[s]]); CombatTurn.choose(st, s, b.pend[s]); }
       add.push([t, 'done', 0]);
@@ -734,9 +737,11 @@ export class CoopRoom {
     } else return;
     const r = CombatTurn.resolve(st);
     b.inputs.push(...add); b.pend = {};
-    b.dl = this.now() + this.btSpan(BT_PLAY_MS + (r === 'window' ? BT_WIN_MS : BT_TURN_MS));
+    const left = st.over ? [] : this.btWaiting(b, st);   // nobody left to wait for (every side still to answer is away): play the turn out and go on
+    b.dl = this.now() + this.btSpan(BT_PLAY_MS + (left.length ? (r === 'window' ? BT_WIN_MS : BT_TURN_MS) : 1000));
+    const away = Object.keys(b.miss).filter(sd => b.miss[sd] >= 2);
     await this.state.storage.put('war:bt:' + b.key, b);
-    this.broadcast({ t: 'bt_turn', key: b.key, inputs: add, dl: b.dl, now: this.now() });
+    this.broadcast({ t: 'bt_turn', key: b.key, inputs: add, dl: b.dl, ...(away.length ? { away } : {}), now: this.now() });
   }
   btSim(b) { // the server's core state of a battle, advanced to now (null after the end)
     if (b.end) return null;

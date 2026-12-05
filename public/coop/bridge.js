@@ -34,7 +34,7 @@
       waitDay: n => `Day ${n} — waiting for the other masters' nights to end`, waitWorld: "The host's world is passing the night…", waitFinal: "Final night — waiting for the host's world…",
       act: { event: 'in an event', battle: 'in battle', npc: 'in battle', wait: 'waiting' }, watch: 'Watch', watchT: 'Watch this battle (you are not in it)',
       bout: (d, a, b) => `Night ${d}: ${a} vs ${b}`, boutT: 'Watch a replay of this fight between two NPC pairs', boutNo: 'That fight could not be shown.',
-      timer: s => `⏱ auto-pick in ${s}s`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
+      timer: s => `⏱ auto-pick in ${s}s`, away: s => `⏱ you seem away — auto-pick in ${s}s (choose anything to come back)`, cfg: 'Decision time', speedHost: 'The host sets the time speed', pending: n => `unsent ${n}`,
     },
   }[lang];
   const CLS_N = Sim.CLS || {};
@@ -245,6 +245,9 @@
     else flash(T.speedHost);
   }, true);
   let tDec = null, tAt = 0, hidAt = 0, lastFrame = performance.now();
+  // Away: after 3 decisions in a row left to the timer, the next ones wait only 3 s, so one absent player does not hold the room up. Any choice of your own ends it
+  let tMiss = 0; const AWAY_N = 3, AWAY_MS = 3000;
+  const decLim = base => tMiss >= AWAY_N ? Math.min(base, AWAY_MS) : base, decTxt = s => (tMiss >= AWAY_N ? T.away : T.timer)(Math.max(0, s));
   // M4.2: this page waits on a board slot it already filled; a player who never fills theirs gets 'auto' (the room checks the time too)
   const seenAt = {}, askedAt = {};
   function absentFill() {
@@ -275,13 +278,13 @@
     absentFill();
     if (inWar() && w && w.cfg && Sim.S.speed !== w.cfg.speed) { Sim.S.speed = w.cfg.speed; try { window.__coopUI.syncCtrl(); } catch (e) {} }
     const d = inWar() && Sim.S.pending;
-    if (!d || life.st.busy) { tDec = null; timerEl.hidden = true; return; }
-    const lim = ((w && w.cfg && w.cfg.timer) || 15) * 1000, now = Date.now();
-    if (d !== tDec) { tDec = d; tAt = now; }
+    if (!d || life.st.busy) { if (tDec && !d) tMiss = 0; tDec = null; timerEl.hidden = true; return; }   // a decision gone before its time ran out: the player chose
+    const lim = decLim(((w && w.cfg && w.cfg.timer) || 15) * 1000), now = Date.now();
+    if (d !== tDec) { if (tDec) tMiss = 0; tDec = d; tAt = now; }
     const left = Math.ceil((lim - (now - tAt)) / 1000);
-    timerEl.hidden = false; timerEl.textContent = T.timer(Math.max(0, left));
+    timerEl.hidden = false; timerEl.textContent = decTxt(left);
     if (now - tAt >= lim) {
-      tDec = null;
+      tDec = null; tMiss++;
       try { window.__coopUI.choose(Sim.autoChoice(d)); } catch (e) { try { Sim.resolve(Sim.autoChoice(d), ''); } catch (e2) {} }
     }
   }
@@ -460,11 +463,11 @@
     } else eHid = 0;
     if (live && ep && ep.cfg && Sim.S.speed !== ep.cfg.speed) { Sim.S.speed = ep.cfg.speed; try { window.__coopUI.syncCtrl(); } catch (e) {} }
     const d = live && !(v && v.done) && Sim.S.pending;
-    if (!d) { eDec = null; if (!inWar()) timerEl.hidden = true; return; }
-    const lim = ((ep && ep.cfg && ep.cfg.timer) || 15) * 1000, now = Date.now();
-    if (d !== eDec) { eDec = d; eAt = now; }
-    timerEl.hidden = false; timerEl.textContent = T.timer(Math.max(0, Math.ceil((lim - (now - eAt)) / 1000)));
-    if (now - eAt >= lim) { eDec = null; try { window.__coopUI.choose(Sim.autoChoice(d)); } catch (e) { try { Sim.resolve(Sim.autoChoice(d), ''); } catch (e2) {} } }
+    if (!d) { if (eDec) tMiss = 0; eDec = null; if (!inWar()) timerEl.hidden = true; return; }
+    const lim = decLim(((ep && ep.cfg && ep.cfg.timer) || 15) * 1000), now = Date.now();
+    if (d !== eDec) { if (eDec) tMiss = 0; eDec = d; eAt = now; }
+    timerEl.hidden = false; timerEl.textContent = decTxt(Math.ceil((lim - (now - eAt)) / 1000));
+    if (now - eAt >= lim) { eDec = null; tMiss++; try { window.__coopUI.choose(Sim.autoChoice(d)); } catch (e) { try { Sim.resolve(Sim.autoChoice(d), ''); } catch (e2) {} } }
   }
 
   client.subscribe(st => {

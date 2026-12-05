@@ -417,7 +417,7 @@
       pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.k === 'kill' ? (o.kill ? o.kill.n : '') : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
     const foeIn = MODE.live && MODE.rec && (MODE.rec.chosen || []).some(x => x !== ME);
     $('tSum').innerHTML = playing ? '<span class="dim">The turn is playing out…</span>' : early ? '<span class="dim">The battle is about to begin…</span>'
-      : sent ? `<b>Your choice is in.</b> <span class="dim">${foeIn ? 'The other side has chosen too — resolving…' : 'Waiting for the other master…'}</span>`
+      : sent ? `<b>Your choice is in.</b> <span class="dim">${foeIn ? 'The other side has chosen too — resolving…' : MODE.live && MODE.rec && (MODE.rec.away || []).includes(FOE) ? 'The other master is away — their servant acts alone.' : 'Waiting for the other master…'}</span>`
       : !u.alive || u.gone ? '<span class="dim">Your servant is out of the fight.</span>'
       : foeIn && !parts.length ? '<span class="dim">The other master has chosen. Choose your command, skill and master action, then end the turn.</span>' : parts.length ? 'This turn: <b>' + parts.map(esc).join(' · ') + '</b>' + (pick.cmd ? '' : ' <span class="dim">(no command: Guard)</span>') : '<span class="dim">Choose a command (keys Q · A · B · G · N), a skill and a master action, then end the turn.</span>';
     $('tGo').disabled = lock;   // nothing chosen = Guard (a bound servant, a turn of only a spell): the turn can always be ended
@@ -467,7 +467,9 @@
     { const open = !!MODE.live && !MODE.replay && !playing && !st.over && st.phase === 'choose', ch = open ? (MODE.rec && MODE.rec.chosen) || [] : [];
       const meIn = open && (ch.includes(ME) || (!SPEC() && MODE.sent === st.t)), foeIn = open && ch.includes(FOE);
       $('tA').classList.toggle('chosen', meIn); $('tB').classList.toggle('chosen', foeIn);
-      if (foeIn && !SPEC() && MODE.foeSeen !== st.t) { MODE.foeSeen = st.t; if (MODE.sent !== st.t) banner('The other master has chosen', 'chose'); } }
+      if (foeIn && !SPEC() && MODE.foeSeen !== st.t) { MODE.foeSeen = st.t; if (MODE.sent !== st.t) banner('The other master has chosen', 'chose'); }
+      const away = open && (MODE.rec && MODE.rec.away || []).includes(FOE);   // the room stopped waiting for a master who let the time run out twice
+      if (away !== !!MODE.awayShown && !SPEC()) { MODE.awayShown = away; if (away) banner('The other master is away — the turn no longer waits for them', 'chose'); } }
     const d = dist(ME, FOE); $('tDist').textContent = DISTN[d];
     for (const u of st.units) { const el = tok(u.uid); if (!el) continue; const x = D(u.uid) || u;
       el.style.left = laneX(xOf(u.uid));
