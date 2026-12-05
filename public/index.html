@@ -204,6 +204,12 @@ button.pair:hover{border-color:var(--gold)}
 .info .unk{color:var(--faint)}
 .info .frag{font-family:var(--f-story);color:var(--gold2);font-size:14.5px;margin:6px 0 0}
 .entry.seal .b,.sub.seal{color:#ff8c95}
+.cnews{position:fixed;z-index:2;left:max(12px,calc((100vw - 1180px)/2 - 300px));width:min(270px,calc((100vw - 1180px)/2 - 28px));top:120px;max-height:calc(100vh - 150px);overflow:auto;padding:10px 12px;border:1px solid rgba(196,164,104,.22);border-radius:8px;background:rgba(14,12,22,.72)}
+.cnews h3{margin:0 0 6px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold2,#d8bd7c)}
+.cnews .cn-e{display:grid;gap:2px;padding:6px 0;border-top:1px solid rgba(46,42,59,.6);font-size:13px;line-height:1.55}
+.cnews .cn-e .t{font-size:11px;color:var(--dim)}.cnews .cn-e.news .b{color:#c9c2d8}.cnews .cn-e.notice .b{color:var(--dusk)}
+@media (max-width:1479px){.cnews{display:none}}
+.entry.news .b,.sub.news{font-size:14px;color:#c9c2d8}
 .entry.notice .b,.sub.notice{font-family:var(--f-mono);font-size:12.5px;color:var(--dusk)}
 .entry.loss .b,.sub.loss{color:#b9b0d6}
 .entry.joy .b,.sub.joy{color:var(--moss)}
@@ -2237,6 +2243,7 @@ play();
     </div>
     <div class="prog"><i id="gProg"></i></div>
   </div>
+  <div class="cnews hidden" id="cityNews" aria-label="City news"><h3>City news</h3><div id="cnFeed"></div></div>
   <div class="wrap">
     <div class="board">
       <main>
@@ -16981,7 +16988,7 @@ function makeSim(){
     const who=p=>{ const x=cwH(p), ch=x&&H_BY[x.hero], k=kn(p); if(!x||!ch||k<45) return 'an unknown master';
       return k>=80?`${x.name}'s ${cwN(ch)}`:`${x.name}'s ${cwC(ch)}`; };
     const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
-    const say=t=>{ log(t); return true; };
+    const say=t=>{ log(t,'news'); return true; };
     if(d.stage==='start'){ if(box[d.key]) return false; box[d.key]={t:-1,lo:{},at:w.day};
       for(const k of Object.keys(box)) if(box[k].at!=null&&box[k].at<w.day-2) delete box[k];   // keep the last few nights only
       if(top<45) return say(pick(['Far off, a bounded field snaps shut over a city block. Somewhere, masters are fighting.',
@@ -19165,7 +19172,7 @@ function showIntro(){ achFresh=null; PLAY_TOK=null;
 /* ---- Game screen ---- */
 function enterGame(fresh){
   $('#intro').classList.add('hidden'); $('#ending').classList.add('hidden'); $('#game').classList.remove('hidden');
-  $('#feed').innerHTML=''; shown=120; group=null;
+  $('#feed').innerHTML=''; shown=120; group=null; cnReset();
   const S=Sim.S; S.paused=false;
   if(!fresh){ S.log.slice(-shown).forEach(e=>addEntry(e,false)); const l=S.log[S.log.length-1]; if(l) setNow(l); }
   buildFocus(); syncCtrl(); render();
@@ -19194,7 +19201,18 @@ function chipBox(e){
 }
 // The action the opponent chose (ea) is attached after the choice record is logged: attach it beside that choice line when the next line comes in (uiwar 11-25)
 let feedQ=null; function feedEa(){ const q=feedQ; if(!q||!q.e.ea||q.done) return; q.done=1; const vs=document.createElement('span'); vs.className='vs'; vs.textContent='↔'; const k=document.createElement('span'); k.className='kg en'; k.textContent='상대'; const ev=document.createElement('span'); ev.className='ev'; ev.textContent=q.e.ea; q.pk.append(vs,k,ev); }
+// Co-op: general news of the war (overseer notices, city news, battles heard from afar) go to the City news column on the left, not the life record (wide screens only)
+const CN_MQ=window.matchMedia?matchMedia('(min-width:1480px)'):null;
+function cnOn(){ const S=Sim.S; return !!(S&&S.coop&&CN_MQ&&CN_MQ.matches); }
+function cnReset(){ const b=$('#cityNews'); if(!b) return; $('#cnFeed').innerHTML=''; b.classList.add('hidden'); }
+function cnAdd(e){ const b=$('#cityNews'), f=$('#cnFeed'); b.classList.remove('hidden');
+  const d=document.createElement('div'); d.className='cn-e '+e.k; d.innerHTML='<span class="t mono"></span><span class="b"></span>';
+  d.querySelector('.t').textContent=e.n?`${e.n}일${e.tod?' '+e.tod:''}`:'';
+  userLine(d.querySelector('.b'),e.t); f.prepend(d); while(f.children.length>60) f.lastChild.remove(); }
+function cnIs(e){ return (e.k==='news'||(e.k==='notice'&&e.tod))&&cnOn(); }
+if(CN_MQ&&CN_MQ.addEventListener) CN_MQ.addEventListener('change',()=>{ try{ if(!Sim.S||!Sim.S.coop||$('#game').classList.contains('hidden')) return; cnReset(); $('#feed').innerHTML=''; group=null; Sim.S.log.slice(-shown).forEach(x=>addEntry(x)); }catch(_){} });
 function addEntry(e){ feedEa();
+  if(cnIs(e)){ cnAdd(e); return; }
   const f=$('#feed');
   if(e.k==='check'||e.k==='delta'){
     const host=f.firstChild&&f.firstChild.querySelector('.b'); if(!host) return;
@@ -19219,7 +19237,7 @@ function addEntry(e){ feedEa();
   while(f.children.length>shown) f.lastChild.remove();
   $('#moreBtn').classList.toggle('hidden',Sim.S.log.length<=f.children.length);
 }
-$('#moreBtn').onclick=()=>{ shown+=150; $('#feed').innerHTML=''; group=null; Sim.S.log.slice(-shown).forEach(e=>addEntry(e)); };
+$('#moreBtn').onclick=()=>{ shown+=150; $('#feed').innerHTML=''; group=null; cnReset(); Sim.S.log.slice(-shown).forEach(e=>addEntry(e)); };
 function setNow(e){ $('#nowWhen').textContent=stamp(e); $('#nowTxt').textContent=e.t; }
 
 function buildFocus(){
