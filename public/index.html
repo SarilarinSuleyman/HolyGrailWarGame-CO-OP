@@ -16654,7 +16654,9 @@ function makeSim(){
     shop:{p:'“A market in the middle of a war. People go on living — it is a comforting thing to see.”',c:'“Oh, look at this place! …Right, right, supplies first. But after that?”',r:'“The goods of this age are curious. Buy the finest — a king’s master should not make do.”',k:'“Can we get that? And that? …Fine, just the mana stones. But I’m remembering this.”',m:'({N} carried every bag, and looked at the stalls with quiet curiosity.)'},
     rumour:{p:'“Every whisper is a thread. Pull enough of them and the others’ plans come loose.”',c:'“Gossip’s half lies — but the other half’s gold. Let’s see what sticks.”',r:'“Let the commoners talk. A wise ruler listens to all of it.”',k:'“Ooh, secrets! Did you hear the one about the master with the red coat?”',m:'({N} listened from the corner of the café, and tapped your hand once whenever a name came up twice.)'}};
   function cwDayActs(ch_){ const w=W(); if(!S.coop||!w.cw||!w.heroAlive) return; const h=hero(), say=k=>{ try{ return cxV(h,CW_DAY_L[k]); }catch(e){ return ''; } };
-    cwPersonalEv(); cwLifeEv(); cwOrgOffer(); cwOrgAct(ch_);
+    cwPersonalEv(); cwLifeEv(); cwOrgOffer(); cwOrgAct(ch_); cwAllyDay();
+    { const zs=w.cw.zn||{}, al=cwPactsOn().map(cwPactO), az=CW_ZONE.find(z=>(zs[z.k]&&zs[z.k].h||[]).some(p=>al.includes(p))&&z.k!==w.cwZ);   // a shared base with an ally
+      if(az) ch_.push({t:'Share a base with your ally',d:`Move into ${az.n} beside your ally: a shared base gives more, and two masters guard it better`,f:()=>w.queue.push(()=>{ w.cwZ=az.k; w.cw.znS=''; log(`You moved your things into ${az.n}, next door to your ally. Two sets of wards on one street.`,'war'); })}); }
     ch_.push({t:'Train together',d:'Spar with your servant all afternoon',chips:[{l:'Trust +3',c:'up'},{l:'Servant mana −6',c:'dn'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+3); w.sm=clamp(w.sm-6); add({health:-1,will:1}); log(`You trained with ${cwN(h)} until the light went. ${say('train')}`,'war'); })});
     ch_.push({t:'Buy supplies',d:'Mana stones, bandages, a meal on the way',chips:[{l:'Servant mana +12',c:'up'},{l:'Wealth −3',c:'dn'}],off:S.st.wealth<3,f:()=>w.queue.push(()=>{ add({wealth:-3}); w.sm=clamp(w.sm+12); if(ch(.25)){ w.hp=clamp(w.hp+5); log('A jeweller sold you a stone with a little mana still in it — your servant’s wounds ease.','war'); } log(`You went to the market with ${cwN(h)}. ${say('shop')}`,'war'); })});
     const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid());
@@ -16846,6 +16848,45 @@ function makeSim(){
   function cwOrgOffer(){ const w=W(); if(w.cwOrgP&&w.cwOrgP.d>=w.day-1) return; if(ch(.12)) w.cwOrgP={k:pick(Object.keys(CW_ORGP)),d:w.day}; }
   function cwOrgAct(ch_){ const w=W(), o=w.cwOrgP; if(!o||o.d<w.day-1||o.used||!CW_ORGP[o.k]) return; const X=CW_ORGP[o.k];
     ch_.unshift({t:X.t,d:X.d,f:()=>decide({title:X.t,body:X.body,war:true,choices:[...X.ch.map(c=>({t:c.t,d:c.d,auto:false,f:()=>w.queue.push(()=>{ o.used=1; const r=c.f(w); if(r) log(r,'war'); const H_=w.cw.hist||(w.cw.hist=[]); if(H_.length<300) H_.push({d:w.day,k:'org',n:`${X.t}: ${c.t.toLowerCase()}`}); })})),{...BACK}]})}); }
+  // ---- co-op alliances, part two: days spent with an ally. Both allies' engines draw the same scene on the same day (from the pact and
+  // the day, no message needed): dinner together, a joint patrol, a sparring match between the servants, a secret shared, and the two
+  // servants talking — servants from the same legend or region have their own lines
+  const CW_DUO={'artoria|gilgamesh':'“You again, King of Knights.” “We are allies tonight. Do not make me regret it.” Neither of them looked away first.',
+    'cuchulainn|scathach':'“Master.” “Setanta. You have grown lazy.” Cú Chulainn sighed the sigh of a man who had been a student for a very long time.',
+    'artoria|emiya':'They did not speak much. But when the meal came, EMIYA served her first, and she let him, as if it were an old habit.',
+    'arjuna|karna':'“Of all the servants in this war, it had to be you beside me.” “Then let us see which of us shoots truer, brother.”',
+    'enkidu|gilgamesh':'Gilgamesh laughed — a real laugh, the first anyone had heard from him. “Friend. So the Grail has a sense of humour after all.”',
+    'gilles|jeanne':'“Jeanne… my saint…” “Gilles. Please — sit down. We are allies. Only allies.”',
+    'artoria|lancelot':'Lancelot knelt. Artoria let him stay there a long moment before she said, quietly, “Rise, Sir Lancelot. Tonight we fight on the same side.”',
+    'artoria|mordred':'“Father.” “…Mordred.” The rest of the evening was very, very quiet.',
+    'gawain|tristan':'Tristan played the harp. Gawain told him it was sad. Tristan said that was the point. It sounded like an argument they had been having for centuries.',
+    'achilles|hector':'“Hector.” “Achilles.” Two old enemies shared a table and, to everyone’s surprise, a joke about Troy.',
+    'achilles|chiron':'Chiron corrected Achilles’ stance once, without thinking. Achilles corrected it, without complaining.',
+    'diarmuid|fionn':'Fionn smiled too warmly. Diarmuid smiled back, carefully. Old debts sat between them like a third guest.',
+    'gawain|lancelot':'Gawain said nothing about the past. Lancelot was grateful, and said nothing either.',
+    'hijikata|okita':'“Okita.” “Vice-Commander!” For a moment the Shinsengumi was together again, two of them, in a city far from Kyoto.',
+    'nobunaga|okita':'Nobunaga and Okita argued about which era was better until the sun came up. Neither won.',
+    'tamamo|tamamocat':'Tamamo looked at Tamamo Cat. Tamamo Cat looked at Tamamo. “…We do not talk about this,” said Tamamo.',
+    'bb|meltryllis':'“Mother.” “Meltryllis, sweetie! Be nice!” Meltryllis did not, in fact, be nice.',
+    'bb|passionlip':'Passionlip hid behind her ally’s master. BB laughed and laughed.',
+    'emiya|emiya_alter':'Two versions of the same man refused to look at each other for an entire evening.',
+    'cuchulainn|emiya':'“Archer.” “Lancer.” “…Allies, huh.” “Don’t get used to it.”'};
+  const CW_DUO_L={p:'“It is good to have someone at our side for once.”',c:'“Your servant’s alright. Let’s keep this alliance going a bit.”',r:'“A worthy ally. I shall remember this pact.”',k:'“They’re fun! Can we keep them?”',m:'({N} nodded once at your ally’s servant — high praise.)'};
+  const cwHash=s=>{ let x=7; for(const c of String(s)) x=(x*31+c.charCodeAt(0))|0; return Math.abs(x); };
+  function cwDuoLine(a,b){ const k=[a.id,b.id].sort().join('|'); if(CW_DUO[k]) return CW_DUO[k]; const ha=soH(a.id), hb=soH(b.id);
+    if(ha&&hb&&ha.from&&ha.from===hb.from) return `${ha.name} and ${hb.name} found they came out of the same story — ${ha.from}. They talked of old names nobody else at the table knew.`;
+    return ''; }
+  function cwAllyDay(){ const w=W(), me=cwMePid(), h=hero(); if(!h||!w.heroAlive) return; const seen=w.cwAlD||(w.cwAlD={});
+    for(const p of cwPactsOn()){ const o=cwPactO(p), x=cwH(o), oh=x&&H_BY[x.hero], key=w.day+':'+o; if(!oh||seen[key]) continue; seen[key]=1;
+      const r=cwHash(`${p.a}|${p.b}|${w.day}`); if(r%100>=40) continue;
+      const N=cwN(h), oN=cwN(oh), on=x.name||'your ally', duo=cwDuoLine(h,oh), say=()=>{ try{ return cxV(h,CW_DUO_L); }catch(e){ return ''; } };
+      const k=duo&&r%5===0?'talk':['dinner','patrol','spar','secret'][r%4];
+      if(k==='talk'){ w.trust=clamp(w.trust+2); log(`An evening at ${on}'s base. ${duo}`,'war'); }
+      else if(k==='dinner'){ w.trust=clamp(w.trust+1); add({will:1}); log(`You and ${on} had dinner together, servants and all. ${duo||`${N} and ${oN} sized each other up across the table, then got along better than either of you expected.`} ${say()}`,'war'); }
+      else if(k==='patrol'){ const hs=(w.cw.humans||[]).filter(q=>q.alive&&q.pid!==me&&q.pid!==o); if(hs.length){ const q=pick(hs), kn=w.cw.kn||(w.cw.kn={}); kn[q.pid]=Math.min(100,(kn[q.pid]|0)+8); } log(`You patrolled the city with ${on} after dark. Two pairs see twice as much. (intel +8)`,'war'); }
+      else if(k==='spar'){ w.trust=clamp(w.trust+2); w.sm=clamp(w.sm-4); log(`${N} and ${on}'s ${oN} sparred in an empty lot until dawn. Neither would admit the other had won. ${say()}`,'war'); }
+      else { const kn=w.cw.kn||(w.cw.kn={}); kn[o]=Math.max(kn[o]|0,85); log(`Late at night, ${on} told you something about their servant that no one else knows. You told them something too.`,'war'); }
+      const H_=w.cw.hist||(w.cw.hist=[]); if(H_.length<300) H_.push({d:w.day,k:'aday',a:me,b:o,n:k}); } }
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters
