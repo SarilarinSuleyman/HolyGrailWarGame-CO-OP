@@ -1343,7 +1343,11 @@ const G = {};
     if (u.cls === 'judge') def += 0.1;   // a Ruler's authority
     const spd = agiOf(u) + (bsum(u, 'spd') + bsum(u, 'all') * 0.5) * 3 - (u.cls === 'berserk' ? 0.3 : 0) + (u.cls === 'rider' ? 1 : 0);   // Riding
     // class traits in turns: an Assassin is hard to pin down (Presence Concealment), a Rider on its mount a little
-    const eva = bsum(u, 'eva') - bsum(u, 'blind') + (u.cls === 'shadow' ? 0.12 : u.cls === 'rider' ? 0.06 : 0);
+    let eva = bsum(u, 'eva') - bsum(u, 'blind') + (u.cls === 'shadow' ? 0.12 : u.cls === 'rider' ? 0.06 : 0);
+    if (st.marble && u.type === 'sv') { const M = MARBLE[st.marble.hero], own = st.marble.team === u.team;   // inside a Reality Marble
+      if (M.atk) atk += own ? (st.marble.by === u.uid ? M.atk[0] : 0) : M.atk[1];
+      if (M.def && own && st.marble.by === u.uid) def += M.def[0];
+      if (M.noEva && !own) eva = -1; }
     return { atk: Math.max(0.2, atk) * lowSm * u.bal, def: clamp(def, -0.6, 0.85), spd, eva, crit: bsum(u, 'crit'), low: lowSm };
   }
 
@@ -1382,6 +1386,7 @@ const G = {};
       if (ok && c === 'retreat' && out.targets.every(t => distOf(st, id, t) === 'far')) { ok = false; why = 'Already at the far end'; }
       if (ok && c === 'escape' && st.noEscape) { ok = false; why = 'There is no retreat from this battle'; }
       if (ok && c === 'escape' && out.targets.some(t => distOf(st, id, t) !== 'far')) { ok = false; why = 'Only from far away'; }
+      if (ok && foeMarble(st, u) && (c === 'escape' || (foeMarble(st, u).maze && (c === 'advance' || c === 'retreat')))) { ok = false; why = c === 'escape' ? `Trapped inside ${foeMarble(st, u).n}` : 'Lost in the labyrinth'; }
       if (ok && u.cls === 'berserk' && (c === 'guard' || c === 'retreat')) { ok = false; why = 'Mad Enhancement: it will not hold back'; }
       out.cmds.push({ k: c, ok, why, ...(isCard(c) ? { beats: BEATS[c] } : {}) });
     }
@@ -1701,6 +1706,7 @@ const G = {};
     if (hasB(u, 'pin')) { emit(st, { e: 'pinned', unit: u.uid }); return; }   // Shadow Pin
     if (as && P.ab && ABIL[u.cls] && ABIL[u.cls].act) abUse(st, u);   // Charge · Parting shot
     const cmd = as || P.cmd;
+    { const M = foeMarble(st, u); if (M && (cmd === 'escape' || (M.maze && (cmd === 'advance' || cmd === 'retreat')))) { emit(st, { e: 'marble_block', unit: u.uid, n: M.n, how: cmd }); return; } }
     const tgts = foeSides(st, u.side).map(s => s.id);
     if (cmd === 'escape') {
       const p = clamp(0.35 + (agiOf(u) - 3) * 0.1 + u.P.luck * 0.04, 0.15, 0.85);
@@ -1731,6 +1737,7 @@ const G = {};
       res[id] = r; }
     for (const id of ids) { const p = P[id], u = sv(id);   // Riposte (Saber) · Judgment (Ruler): its lost clash becomes a draw
       if (res[id] === 'lose' && (u.cls === 'sword' || u.cls === 'judge') && abReady(st, u)) { res[id] = 'even'; if (res[p.tgt] === 'win' && P[p.tgt].tgt === id) res[p.tgt] = 'even'; abUse(st, u); }
+      else if (res[id] === 'lose' && ownMarble(st, u) && ownMarble(st, u).even) { res[id] = 'even'; if (res[p.tgt] === 'win' && P[p.tgt].tgt === id) res[p.tgt] = 'even'; }   // Unlimited Blade Works: a sword for every sword
       else if (res[id] === 'lose' && hasB(u, 'foresee')) { res[id] = 'even'; if (res[p.tgt] === 'win' && P[p.tgt].tgt === id) res[p.tgt] = 'even'; u.buffs = u.buffs.filter(b => b.k !== 'foresee'); emit(st, { e: 'foresee', unit: u.uid }); } }   // Foresight
     for (const id of ids) { const p = P[id], u = sv(id);
       if (p.ab && (u.cls === 'caster' || u.cls === 'ego')) abUse(st, u, u.cls === 'ego' ? { card: card[id] } : {});
@@ -1902,10 +1909,71 @@ const G = {};
     }
     fireNP(st, u, P, s.react, mul, s.hit);
   }
+  // ---- Reality Marbles: a Noble Phantasm that rewrites the battlefield's rules for 3 turns (counting the turn it opens). While it stands,
+  // a foe's Anti-World Noble Phantasm tears it apart at once; any other foe Noble Phantasm shortens it by a turn. Nobody escapes a Marble.
+  const MARBLE_T = 3;
+  const MARBLE = {
+    emiya: { n: 'Unlimited Blade Works', hit: 'falling swords', info: 'A wasteland of countless swords: at the end of each turn, blades fall on every enemy servant, and EMIYA’s losing cards become draws.', tick: (st, o) => 14 + o.np.r * 4, even: 1 },
+    emiya_alter: { n: 'Unlimited Blade Works (Alter)', hit: 'swords and bullets', info: 'A wasteland of rusted blades: at the end of each turn, swords and bullets tear into every enemy servant and strip its evasion.', tick: (st, o, x) => { x.buffs = x.buffs.filter(b => b.k !== 'eva' && b.k !== 'evaR'); return 18 + o.np.r * 4; } },
+    alexander: { n: 'Ionioi Hetairoi', hit: 'the charge of the Companions', info: 'The King’s Army: a desert where his Companions answer across time. They charge every enemy at the end of each turn, and Iskandar strikes harder.', tick: (st, o) => 20 + o.np.r * 3, atk: [0.15, 0] },
+    nero: { n: 'Aestus Domus Aurea', info: 'The emperor’s golden theatre: Nero strikes harder, her enemies weaker, and her gauge rises every turn — the encore.', atk: [0.25, -0.2], self: (st, o) => { o.gauge = clamp(o.gauge + 15, 0, 100); } },
+    ozymandias: { n: 'Ramesseum Tentyris', info: 'The temple complex of the sun king: Ozymandias heals and charges every turn, and Noble Phantasms hurt him less.', def: [0.15, 0], npRes: 0.7, self: (st, o) => { if (!hasB(o, 'noheal')) o.hp = Math.min(o.hpMax, o.hp + Math.round(o.hpMax * 0.08)); o.gauge = clamp(o.gauge + 15, 0, 100); } },
+    asterios: { n: 'Chaos Labyrinthos', info: 'The eternal labyrinth: enemies can neither advance, retreat nor escape, and cannot dodge.', maze: 1, noEva: 1 },
+    ereshkigal: { n: 'Kur Kigal Irkalla', hit: 'the cold of the underworld', info: 'The underworld itself: enemies cannot heal and freeze at the end of each turn; Ereshkigal is harder to hurt.', tick: (st, o, x) => { buff(st, x, 'noheal', 1, 2, 'irkalla'); return 12 + o.np.r * 3; }, def: [0.2, 0] },
+  };
+  const foeMarble = (st, u) => st.marble && u && st.marble.team !== u.team ? MARBLE[st.marble.hero] : null;
+  const ownMarble = (st, u) => st.marble && u && st.marble.by === u.uid ? MARBLE[st.marble.hero] : null;
+  function marbleOpen(st, u) {
+    const M = MARBLE[u.hero]; if (st.marble) marbleEnd(st, 'overwritten', u);
+    st.marble = { by: u.uid, team: u.team, side: u.side, hero: u.hero, n: M.n, left: MARBLE_T };
+    emit(st, { e: 'marble', unit: u.uid, n: M.n, info: M.info, left: MARBLE_T });
+  }
+  function marbleEnd(st, how, by) { const mb = st.marble; if (!mb) return; st.marble = null; emit(st, { e: 'marble_end', unit: mb.by, n: mb.n, how, ...(by ? { by: by.uid } : {}) }); }
+  function marbleTick(st) {
+    const mb = st.marble; if (!mb) return; const o = U(st, mb.by), M = MARBLE[mb.hero];
+    if (!live(o)) { marbleEnd(st, 'fades'); return; }
+    if (M.tick) for (const x of st.units.filter(x => x.type === 'sv' && x.team !== mb.team && live(x))) { const v = M.tick(st, o, x); if (v > 0) { const ev = { e: 'marble_hit', unit: o.uid, tgt: x.uid, n: M.hit || M.n, v: 0 }; emit(st, ev); ev.v = hurt(st, o, x, v * DMG, { raw: 1 }); } }
+    if (st.over || !st.marble) return;
+    if (M.self && live(o)) M.self(st, o);
+    mb.left--; if (mb.left <= 0) marbleEnd(st, 'fades'); else emit(st, { e: 'marble_left', unit: mb.by, n: mb.n, left: mb.left });
+  }
+  // a bind that a ward (Guard Noble Phantasms) turns aside
+  function stunOn(st, x, turns, src) { if (hasB(x, 'ward')) { x.buffs = x.buffs.filter(b => b.k !== 'ward'); emit(st, { e: 'ward', unit: x.uid }); return false; } buff(st, x, 'stun', 1, turns, src); return true; }
+  function deathOn(st, u, x) { if (!live(x)) return; if (hasB(x, 'ward')) { x.buffs = x.buffs.filter(b => b.k !== 'ward'); emit(st, { e: 'ward', unit: x.uid }); return; } if (hasB(x, 'endure')) return; emit(st, { e: 'deathblow', unit: x.uid, by: u.uid }); hurt(st, u, x, x.hp + 999, { raw: 1 }); }
+  // ---- Famous Noble Phantasms: their legend on top of their type
+  const NP_LORE = {
+    cuchulainn: { info: 'Gae Bolg reverses cause and effect — the spear has already pierced the heart: a foe under 35 % may die outright, unless its luck saves it.', after: (st, u, x) => { if (x.hp < x.hpMax * 0.35 && rnd(st) < clamp(0.45 - x.P.luck * 0.06, 0.05, 0.4)) deathOn(st, u, x); } },
+    scathach: { info: 'Gae Bolg Alternative: the cursed spear of the Land of Shadows — a foe under 35 % may die outright, unless its luck saves it.', after: (st, u, x) => { if (x.hp < x.hpMax * 0.35 && rnd(st) < clamp(0.4 - x.P.luck * 0.06, 0.05, 0.35)) deathOn(st, u, x); } },
+    artoria: { info: 'The Sword of Promised Victory burns hardest against the dark: stronger against Avengers, Berserkers and Beasts.', vs: [['avenger', 'berserk', 'beast'], 1.2] },
+    medusa: { info: 'Bellerophon tramples, and her gaze may turn the foe to stone (bound for a turn).', after: (st, u, x) => { if (rnd(st) < 0.35 - x.mr * 0.03) stunOn(st, x, 1, 'petrify'); } },
+    tesla: { info: 'The lightning of a planet: the shock may leave the foe unable to act for a turn.', after: (st, u, x) => { if (rnd(st) < 0.3 - x.mr * 0.03) stunOn(st, x, 1, 'shock'); } },
+    heracles: { info: 'Nine Lives: nine strikes as one — Guard does not soften them.', noGuard: 1 },
+    nobunaga: { info: 'Three Thousand Worlds: the gun line that broke the cavalry — stronger against Riders and the divine.', vs: [['rider'], 1.3] },
+    gilgamesh: { info: 'Enuma Elish, the star of creation: as an Anti-World Noble Phantasm it tears any Reality Marble apart and burns away shields.' },
+    jack: { info: 'Maria the Ripper: night, fog and a woman make it deadlier — stronger at night.', night: 1.2 },
+    lancelot: { info: 'Knight of Owner: whatever he grasps becomes his — he seizes part of the foe’s Noble Phantasm gauge.', team: (st, u, P) => { const t = live(servantOf(st, P.tgt)) ? servantOf(st, P.tgt) : (foeSides(st, u.side)[0] && servantOf(st, foeSides(st, u.side)[0].id)); if (t) { const v = Math.min(30, t.gauge); t.gauge -= v; u.gauge = clamp(u.gauge + v, 0, 100); emit(st, { e: 'np_steal', unit: u.uid, tgt: t.uid, v }); } } },
+    jeanne: { info: 'Luminosité Eternelle: the flag of the saint also washes every curse and bind from her side.', team: (st, u) => { for (const x of st.units.filter(x => x.type === 'sv' && x.team === u.team && live(x))) x.buffs = x.buffs.filter(b => !['weaken', 'weakenAtk', 'poison', 'noheal', 'blind', 'stun', 'confuse', 'agiDown'].includes(b.k)); } },
+    karna: { info: 'Vasavi Shakti: Karna gives up his golden armour for one spear of Indra that slays a god.' },
+    arash: { info: 'Stella: one arrow that splits the earth — and takes the archer’s life with it.' },
+    solomon: { info: 'Ars Nova: returning the rings to heaven, an Anti-World act that erases everything — including himself.' },
+  };
+  // ---- What a Noble Phantasm does, in words (the battle screen shows it)
+  const NP_DO = { beam: 'A torrent of light — heavy damage that burns away shields', pierce: 'One strike at the heart — heavy damage through shields and guts, then lowers the foe’s defence', multi: 'A storm of blows — many hits that strip evasion', charge: 'A charging assault — heavy damage, knocks the foe back to mid range and may trample it (bound a turn)', aoe: 'An explosion — damage around the target that leaves it burning', bind: 'Binds the foe — light damage, may stop it acting next turn', curse: 'A curse — lowers the foe’s attack and defence for 3 turns', kill: 'An assassination — may kill outright, otherwise solid damage', revenge: 'Revenge — the more it was hurt, the harder it strikes back', field: 'A bounded field — allies hit harder and take less, foes weaken for 4 turns', guard: 'A great shield — the team takes far less damage for 2 turns and is warded against one bind or killing blow', heal: 'Restoration — heals the team, clears curses, poison and binds, and charges their gauges', buff: 'Empowerment — every stat up for 4 turns, its own curses washed away' };
+  const NP_FLAG = { sure: 'cannot be fully dodged', ignore: 'ignores defence', noheal: 'wounds do not close', dispel: 'strips buffs', poison: 'poisons', selfKO: 'costs the user’s life', selfHit: 'hurts the user', female: 'stronger against women', divine: 'stronger against the divine', dragon: 'stronger against dragons', drain: 'drains health', heal: 'heals allies each turn', lastStand: 'the user cannot fall for a while' };
+  function npInfo(np, hero, short) {
+    if (!np) return ''; const reach = np.k === 'army' ? 'enemies near the target' : np.k === 'fort' || np.k === 'world' ? 'every enemy' : ''; const fl = (np.f || []).map(x => NP_FLAG[x]).filter(Boolean), M = MARBLE[hero], L = NP_LORE[hero];
+    const base = (NP_DO[np.t] || 'A Noble Phantasm') + (reach && !['field', 'guard', 'heal', 'buff'].includes(np.t) ? ` · hits ${reach}` : '') + (fl.length ? ' · ' + fl.join(', ') : '') + '.';
+    if (short) return M ? `Reality Marble «${M.n}» — rewrites the battlefield for 3 turns.` : base;
+    return base + (L ? ' ' + L.info : '') + (M ? ` Reality Marble «${M.n}»: ${M.info} It lasts ${MARBLE_T} turns; an enemy Anti-World Noble Phantasm breaks it at once, any other shortens it by a turn. Nobody escapes it.` : '');
+  }
   function fireNP(st, u, P, react, mul, hitIds) {
     const np = u.np, r = np.r, K = NP_KIND[np.k] || NP_KIND.unit, f = np.f, e = eff(st, u);
     const hit = (hitIds ? hitIds.map(id => U(st, id)) : npTargets(st, u, P)).filter(live);
     emit(st, { e: 'np', unit: u.uid, n: np.name, type: np.t, kind: np.k, tgt: hit[0] ? hit[0].uid : null });
+    if (st.marble && st.marble.team !== u.team) { const mb = st.marble; if (np.k === 'world') marbleEnd(st, 'broken', u); else { mb.left--; if (mb.left <= 0) marbleEnd(st, 'broken', u); else emit(st, { e: 'marble_short', unit: u.uid, n: mb.n, left: mb.left }); } }
+    const L = NP_LORE[u.hero] || null;
+    const strip = { beam: ['shield'], pierce: ['shield', 'endure'], multi: ['eva', 'evaR'] }[np.t];   // what the type tears away before it lands
+    if (strip) for (const x of hit) if (x.buffs.some(b => strip.includes(b.k))) { x.buffs = x.buffs.filter(b => !strip.includes(b.k)); emit(st, { e: 'np_strip', unit: u.uid, tgt: x.uid, k: np.t }); }
     const pw = 1.15 * (1 + bsum(u, 'npUp') + (u.sealNp === st.t ? 0.3 : 0)) * (e.atk / e.low) * mul;
     const dmgTo = (x, base, after) => {
       if (!live(x)) return;
@@ -1918,14 +1986,18 @@ const G = {};
       if (re === 'block' && (x.hero === 'emiya' || x.hero === 'emiya_alter') && !x.rhoUsed && ['beam', 'pierce', 'multi', 'charge'].includes(np.t)) { x.rhoUsed = 1; d *= 0.4; emit(st, { e: 'lore', what: 'rhoaias', unit: x.uid }); }
       if (f.includes('divine') && x.P && x.cls !== 'berserk' && (HER.HEROES[x.hero].traits || []).includes('divine')) d *= 1.3;
       if (f.includes('female') && x.fem) d *= 1.3;
+      if (L && L.vs && L.vs[0].includes(x.cls)) d *= L.vs[1];
+      if (L && L.night && !st.day) d *= L.night;
+      if (ownMarble(st, x) && ownMarble(st, x).npRes) d *= ownMarble(st, x).npRes;
       if (re === 'block') d *= f.includes('sure') ? 0.65 : 0.5;
       else if (re === 'seal') { d *= np.k === 'world' ? 0.3 : 0; const m = masterOf(st, x.side); if (m && m.seals > 0 && !x.sealUsed) { m.seals--; x.sealUsed = st.t; emit(st, { e: 'seal', unit: x.uid, seal: 'evade', n: 'Evade', left: m.seals }); } }
       else if (re === 'dodge') { const wide = np.k === 'fort' || np.k === 'world' || np.t === 'aoe';
         const p = f.includes('sure') ? clamp((x.P.luck - 2) * 0.1, 0, 0.4) : clamp(0.3 + (agiOf(x) - agiOf(u)) * 0.1 + eff(st, x).eva * 0.5, 0.05, 0.8);
         if (rnd(st) < p) { d *= wide ? 0.4 : 0; emit(st, { e: 'dodge', unit: x.uid, np: 1 }); } }
-      else if (dP && (dP.cmd === 'guard' || (dP.ab && x.cls === 'caster')) && !hasB(x, 'stun')) d *= GUARD.np;   // no window: the turn's Guard still helps
+      else if (dP && (dP.cmd === 'guard' || (dP.ab && x.cls === 'caster')) && !hasB(x, 'stun') && !(L && L.noGuard)) d *= GUARD.np;   // no window: the turn's Guard still helps
       if (d > 0) { const ev = { e: 'np_hit', unit: u.uid, tgt: x.uid, v: 0, re }; emit(st, ev); ev.v = hurt(st, u, x, d, { raw: 0, np: 1 }); }
       if (live(x)) { x.gauge = clamp(x.gauge + 10, 0, 100); if (after) after(x); }
+      if (live(x) && L && L.after) L.after(st, u, x);
       if (live(x) && f.includes('noheal')) buff(st, x, 'noheal', 1, 3, 'np');
       if (live(x) && f.includes('dispel')) x.buffs = x.buffs.filter(b => !['atk', 'def', 'eva', 'all', 'shield', 'endure', 'npUp'].includes(b.k));
       if (live(x) && f.includes('poison')) buff(st, x, 'poison', 15, 3, 'np');
@@ -1935,30 +2007,35 @@ const G = {};
       case 'beam': for (const x of hit) dmgTo(x, 110 + r * 30 + u.P.mana * 6); break;
       case 'pierce': for (const x of hit) dmgTo(x, 120 + r * 32, x2 => buff(st, x2, 'weaken', 0.15, 3, 'np')); break;
       case 'multi': for (const x of hit) dmgTo(x, (26 + r * 8) * 5 * (np.k === 'unit' ? 1 : 0.8)); break;
-      case 'charge': for (const x of hit) dmgTo(x, 105 + r * 30, x2 => { st.dist[dk(u.side, x2.side)] = 'mid'; }); break;
-      case 'aoe': for (const x of hit) dmgTo(x, 95 + r * 26 + u.P.mana * 4); break;
-      case 'bind': for (const x of hit) dmgTo(x, 50 + r * 15, x2 => { if (rnd(st) > x2.mr * 0.05) buff(st, x2, 'stun', 1, 1, 'np'); }); break;
+      case 'charge': for (const x of hit) dmgTo(x, 105 + r * 30, x2 => { st.dist[dk(u.side, x2.side)] = 'mid'; if (rnd(st) < 0.3 - x2.mr * 0.03) stunOn(st, x2, 1, 'trample'); }); break;
+      case 'aoe': for (const x of hit) dmgTo(x, 95 + r * 26 + u.P.mana * 4, x2 => buff(st, x2, 'poison', 10, 2, 'burn')); break;
+      case 'bind': for (const x of hit) dmgTo(x, 50 + r * 15, x2 => { if (rnd(st) > x2.mr * 0.05) stunOn(st, x2, 1, 'np'); }); break;
       case 'curse': for (const x of hit) dmgTo(x, f.includes('pig') ? 40 : 60 + r * 20, x2 => { buff(st, x2, 'weaken', 0.3, 3, 'npc'); buff(st, x2, 'weakenAtk', f.includes('pig') ? 0.5 : 0.2, 3, 'npc'); if (f.includes('drain')) u.hp = Math.min(u.hpMax, u.hp + 40); }); break;
       case 'kill': for (const x of hit) { const re = react[x.uid];
         let p = 0.12 + r * 0.05 - x.P.luck * 0.03 - x.mr * 0.02 + (f.includes('female') && x.fem ? 0.15 : 0);
         if (re === 'block') p *= 0.6; if (re === 'seal') p = 0; if (re === 'dodge' && !f.includes('sure')) p *= 0.4; p *= mul;
-        if (rnd(st) < clamp(p, 0, 0.5) && !hasB(x, 'endure')) { emit(st, { e: 'deathblow', unit: x.uid, by: u.uid }); hurt(st, u, x, x.hp + 999, { raw: 1 }); }
+        if (rnd(st) < clamp(p, 0, 0.5) && !hasB(x, 'endure') && !hasB(x, 'ward')) { emit(st, { e: 'deathblow', unit: x.uid, by: u.uid }); hurt(st, u, x, x.hp + 999, { raw: 1 }); }
+        else if (hasB(x, 'ward')) { x.buffs = x.buffs.filter(b => b.k !== 'ward'); emit(st, { e: 'ward', unit: x.uid }); dmgTo(x, 70 + r * 20); }
         else dmgTo(x, 70 + r * 20); } break;
       case 'revenge': for (const x of hit) dmgTo(x, 50 + Math.min(300, u.dmgTaken * 0.6)); u.dmgTaken = 0; break;
       case 'field': {
         for (const x of team) { buff(st, x, 'atk', 0.3, 4, 'field'); buff(st, x, 'def', 0.15, 4, 'fieldD'); if (f.includes('heal')) buff(st, x, 'regen', 20, 4, 'fieldH'); }
         for (const x of hit) { buff(st, x, 'weakenAtk', 0.15, 4, 'field'); if (f.includes('curse') || f.includes('labyrinth')) buff(st, x, 'weaken', 0.25, 4, 'field'); if (f.includes('ubw') || f.includes('curse')) dmgTo(x, 45 + r * 12); }
         break; }
-      case 'guard': for (const x of team) { buff(st, x, 'def', 0.6, 2, 'guard'); buff(st, x, 'shield', 60 + r * 10, 2, 'guardS'); } { const ms = masterOf(st, u.side); if (live(ms)) ms.shield = Math.max(ms.shield, 30); } break;
-      case 'heal': for (const x of team) { x.buffs = x.buffs.filter(b => !['weaken', 'weakenAtk', 'poison', 'noheal', 'blind', 'stun'].includes(b.k)); x.hp = Math.min(x.hpMax, x.hp + 100 + r * 20); } break;
-      case 'buff': { const on = np.k === 'army' ? team : [u]; for (const x of on) buff(st, x, 'all', 0.35, 4, 'npb'); if (f.includes('lastStand')) buff(st, u, 'endure', 1, 4, 'npe'); break; }
+      case 'guard': for (const x of team) { buff(st, x, 'def', 0.6, 2, 'guard'); buff(st, x, 'shield', 60 + r * 10, 2, 'guardS'); buff(st, x, 'ward', 1, 2, 'ward'); } { const ms = masterOf(st, u.side); if (live(ms)) ms.shield = Math.max(ms.shield, 30); } break;
+      case 'heal': for (const x of team) { x.buffs = x.buffs.filter(b => !['weaken', 'weakenAtk', 'poison', 'noheal', 'blind', 'stun'].includes(b.k)); x.hp = Math.min(x.hpMax, x.hp + 100 + r * 20); if (x !== u) x.gauge = clamp(x.gauge + 20, 0, 100); } break;
+      case 'buff': { const on = np.k === 'army' ? team : [u]; u.buffs = u.buffs.filter(b => !['weaken', 'weakenAtk', 'poison', 'blind', 'agiDown', 'confuse'].includes(b.k)); for (const x of on) buff(st, x, 'all', 0.35, 4, 'npb'); if (f.includes('lastStand')) buff(st, u, 'endure', 1, 4, 'npe'); break; }
     }
     if (f.includes('selfKO')) { emit(st, { e: 'sacrifice', unit: u.uid }); u.hp = 0; u.alive = false; emit(st, { e: 'down', unit: u.uid }); checkOver(st); }
     if (f.includes('selfHit') && live(u)) u.hp = Math.max(1, u.hp - Math.round(u.hpMax * 0.3));
+    if (L && L.team && live(u)) L.team(st, u, P || {});
+    if (MARBLE[u.hero] && live(u) && !st.over) marbleOpen(st, u);
   }
 
   // ---- End of turn
   function endTurn(st) {
+    marbleTick(st);
+    if (st.over) return;
     for (const u of st.units) {
       if (!live(u)) continue;
       if (u.type === 'sv') {
@@ -1992,7 +2069,7 @@ const G = {};
   // ---- For the screen and the engines
   function view(st) {
     return { t: st.t, maxTurns: st.maxTurns, phase: st.phase, over: st.over, win: st.win && { id: st.win.id, by: st.win.by, n: st.win.n, kind: st.win.kind, rank: st.win.rank, sides: st.win.sides.slice(), opts: { ...st.win.opts }, choice: { ...st.win.choice } },
-      dist: { ...st.dist }, env: st.env, sides: st.sides.map(s => ({ ...s, know: { ...s.know } })), units: st.units.map(u => ({ ...u, buffs: u.buffs.map(b => ({ ...b })) })) };
+      dist: { ...st.dist }, env: st.env, marble: st.marble ? { ...st.marble } : null, sides: st.sides.map(s => ({ ...s, know: { ...s.know } })), units: st.units.map(u => ({ ...u, buffs: u.buffs.map(b => ({ ...b })) })) };
   }
   function summary(st) {
     const out = { winner: st.over ? st.over.winner : null, team: st.over ? st.over.team : null, t: st.t, turns: st.t, timeout: !!(st.over && st.over.timeout), sides: {} };
@@ -2028,7 +2105,7 @@ const G = {};
     }
     return st;
   }
-  return { BOND, HABIT, habitOf, MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
+  return { MARBLE, NP_LORE, npInfo, BOND, HABIT, habitOf, MAX_SPELLS, SPELLS, PASSIVE, cast, RANGES, MAX_TURNS, RAID_TURNS, CMDS, CARD, BEATS, ABIL, KILL, GUARD, SCALE, KNOW, SEALS, affinity, skillText, news, create, options, choose, chosen, waiting, ai, aiReact, react, resolve, view, summary, auto, replay, eff, rivals, HER, KIT, CORE };
 });
 
 }).call(G);

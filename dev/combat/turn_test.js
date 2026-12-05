@@ -331,5 +331,25 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
     ok(g({ t: 'friend', s: 2 }) > g(null), 'Best friends: the gauge fills faster'); }
 }
 
+// Reality Marbles: 3 turns of new rules; a foe's Anti-World NP breaks one at once, any other foe NP shortens it by a turn; no escape inside
+{
+  const open = (hero, foe, seed = 3) => { const st = duel(seed, hero, foe, { a: { human: 1 }, b: { human: 1 } }); U(st, 'a:0').gauge = 100; turn(st, { cmd: 'np', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); return st; };
+  { const st = open('emiya', 'cuchulainn'); ok(st.marble && st.marble.n === 'Unlimited Blade Works', 'UBW: releasing it opens the Reality Marble');
+    ok(evs(st, 'marble_hit').length >= 1, 'UBW: swords fall on the enemy at the end of the turn');
+    const o = T.options(st, 'b'); ok(!o.cmds.find(c => c.k === 'escape').ok, 'nobody escapes a Reality Marble');
+    let g = 0; while (st.marble && g++ < 5 && !st.over) turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
+    ok(!st.marble && evs(st, 'marble_end').some(e => e.how === 'fades') && g === 2, 'the Marble lasts 3 turns counting the one it opened (' + (g + 1) + ')'); }
+  { const st = open('emiya', 'gilgamesh'); U(st, 'b:0').gauge = 100; U(st, 'a:0').hp = U(st, 'a:0').hpMax; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'np', tgt: 'a' });
+    ok(evs(st, 'marble_end').some(e => e.how === 'broken'), 'an Anti-World Noble Phantasm (Enuma Elish) breaks the Marble at once'); }
+  { const st = open('emiya', 'artoria'); const left = st.marble.left; U(st, 'b:0').gauge = 100; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'np', tgt: 'a' });
+    ok(evs(st, 'marble_short').length === 1 || evs(st, 'marble_end').some(e => e.how === 'broken'), 'any other enemy Noble Phantasm shortens it by a turn (from ' + left + ')'); }
+  { const st = open('asterios', 'cuchulainn'); const o = T.options(st, 'b'); ok(st.marble && !o.cmds.find(c => c.k === 'advance').ok && !o.cmds.find(c => c.k === 'retreat').ok, 'Chaos Labyrinthos: the enemy can neither advance nor retreat'); }
+  { const st = open('nero', 'cuchulainn'); const g0 = U(st, 'a:0').gauge; ok(st.marble && T.eff(st, U(st, 'b:0')).atk < T.eff(T.create({ seed: 1, sides: [side('a', 'nero'), side('b', 'cuchulainn')] }), T.create({ seed: 1, sides: [side('a', 'nero'), side('b', 'cuchulainn')] }).units.find(u => u.uid === 'b:0')).atk, 'Aestus Domus Aurea weakens the enemy (gauge ' + g0 + ')'); }
+  for (const h of Object.keys(T.MARBLE)) { const st = open(h, 'cuchulainn', 9); ok(!!st.marble || evs(st, 'marble').length > 0, h + ': its Noble Phantasm opens ' + T.MARBLE[h].n); }
+  ok(/Reality Marble/.test(T.npInfo({ t: 'field', k: 'army', f: [] }, 'emiya')) && /Gae Bolg/.test(T.npInfo({ t: 'pierce', k: 'unit', f: [] }, 'cuchulainn')), 'the battle screen can describe what a Noble Phantasm does (Marbles and legends included)');
+  // a Guard Noble Phantasm wards against one bind
+  { const st = duel(4, 'leonidas', 'enkidu', { a: { human: 1 }, b: { human: 1 } }); U(st, 'a:0').gauge = 100; turn(st, { cmd: 'np', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); ok(U(st, 'a:0').buffs.some(b => b.k === 'ward'), 'a Guard Noble Phantasm leaves a ward'); }
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  turn combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);

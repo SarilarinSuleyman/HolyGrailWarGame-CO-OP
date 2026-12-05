@@ -15,11 +15,6 @@
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
   const portrait = (id, cls = '') => `<span class="pf ${cls}" style="--img:url(../assets/portraits/${id}.webp)" aria-hidden="true"><i></i></span>`;
   const npKind = k => ({ unit: 'Anti-Unit', army: 'Anti-Army', fort: 'Anti-Fortress', world: 'Anti-World' }[k] || '');
-  // What a Noble Phantasm does, in one short line (from its type, reach and traits in public/combat/kits.js, as turn.js resolves it)
-  const NP_DO = { beam: 'A torrent of light — heavy damage, stronger with more mana', pierce: 'One strike at the heart — heavy damage, then lowers the foe’s defence', multi: 'A rain of blows — many hits', charge: 'A charging assault — heavy damage and knocks the foe back to mid range', aoe: 'An explosion — damage around the target, hard to dodge', bind: 'Binds the foe — light damage, may stop it acting next turn', curse: 'A curse — lowers the foe’s attack and defence for 3 turns', kill: 'An assassination — may kill outright, otherwise solid damage', revenge: 'Revenge — the more it was hurt, the harder it strikes back', field: 'A bounded field — allies hit harder and take less, foes weaken for 4 turns', guard: 'A great shield — the team takes far less damage for 2 turns', heal: 'Restoration — heals the team and clears curses, poison and binds', buff: 'Empowerment — every stat up for 4 turns' };
-  const NP_FLAG = { sure: 'cannot be fully dodged', ignore: 'ignores defence', noheal: 'wounds do not close', dispel: 'strips buffs', poison: 'poisons', selfKO: 'costs the user’s life', selfHit: 'hurts the user', female: 'stronger against women', divine: 'stronger against the divine', dragon: 'stronger against dragons', drain: 'drains health', heal: 'heals allies each turn', lastStand: 'the user cannot fall for a while' };
-  const npDo = np => { if (!np) return ''; const reach = np.k === 'army' ? 'enemies near the target' : np.k === 'fort' || np.k === 'world' ? 'every enemy' : ''; const fl = (np.f || []).map(x => NP_FLAG[x]).filter(Boolean);
-    return (NP_DO[np.t] || 'A Noble Phantasm') + (reach && !['field', 'guard', 'heal', 'buff'].includes(np.t) ? ` · hits ${reach}` : '') + (fl.length ? ' · ' + fl.join(', ') : '') + '.'; };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const CHANT = AR.CHANT || {};
 
@@ -276,6 +271,8 @@
     else if (e.e === 'kill') floater(e.ok ? e.tgt : e.cover || e.tgt, e.v ? String(e.v) : 'blocked', e.ok ? 'crit' : 'miss');
     else if (e.e === 'dodge') { sprite(e.unit, 'dodge'); floater(e.unit, 'dodged', 'miss'); }
     else if (e.e === 'np_start') { sprite(e.unit, 'ultimate'); U(e.unit) && tok(e.unit).classList.add('charging'); }
+    else if (e.e === 'marble') banner(`Reality Marble — ${e.n}`);
+    else if (e.e === 'marble_end' && e.how === 'broken') banner(`${e.n} shatters`);
     else if (e.e === 'np') { sprite(e.unit, 'ultimate'); if (npName(e.unit, e.n)[0] === '「') cutIn(e.unit, e.n, e.kind); banner(npName(e.unit, e.n)); }
     else if (e.e === 'clash') { sprite(e.unit, 'ultimate'); if (npName(e.unit, e.n)[0] === '「') cutIn(e.unit, e.n, e.kind, 'The answer · '); }
     else if (e.e === 'np_hit') { const t = U(e.tgt); if (t && t.type === 'sv') sprite(e.tgt, e.re === 'block' ? 'guard' : 'hit'); floater(e.tgt, e.v, 'big'); }
@@ -340,7 +337,7 @@
     $('tCmd').innerHTML = `
       <div class="grp"><h3>COMMAND <span class="dim">— one per turn</span></h3><div class="bts" id="tCards">
         ${['quick', 'arts', 'buster', 'guard'].map(k => btn('data-c', k, CMD[k][0], T.BEATS[k] ? `beats ${CMD[T.BEATS[k]][0]} · loses to ${CMD[LOSES(k)][0]}` : 'halves the damage', CMD[k][1], 'card ' + k)).join('')}
-        <button class="btn np card" data-c="np" title="${esc(npDo(u.np))}">「${esc(u.np.name)}」<small id="tGauge"></small><small class="npdo">${esc(npDo(u.np))}</small></button></div>
+        <button class="btn np card" data-c="np" title="${esc(T.npInfo(u.np, u.hero))}">「${esc(u.np.name)}」<small id="tGauge"></small><small class="npdo">${esc(T.npInfo(u.np, u.hero, 1))}</small></button></div>
         <div class="hint" id="tReach"></div><div class="hint read" id="tRead"></div></div>
       <div class="grp"><h3>MOVE <span class="dim">— instead of attacking</span></h3><div class="bts" id="tMoves">${['advance', 'retreat', 'escape'].map(k => btn('data-c', k, CMD[k][0], '', CMD[k][1])).join('')}</div></div>
       <div class="grp" id="tTgtG"><h3>TARGET</h3><div class="bts" id="tTgt"></div></div>
@@ -451,7 +448,7 @@
     const d = D(u.uid), hp = d ? d.hp : u.hp, alive = d ? d.alive : u.alive, gauge = d ? d.gauge : u.gauge, mhp = D(m.uid) ? D(m.uid).hp : m.hp;
     return `${portrait(u.hero, (foe ? 'foe ' : '') + (named ? '' : 'unk ') + (!alive ? 'dead' : u.gone ? 'gone' : ''))}
       <div class="info"><div class="nm">${esc(named ? u.name : cls ? (CLSN[u.cls] || u.cls) + ' — true name unknown' : 'Unknown servant')}</div>
-        <div class="cls">${cls ? esc(CLSN[u.cls] || u.cls) : 'Class unknown'}${foe ? ` · intel ${k}%` : ''}${named ? ` · 「${esc(u.np.name)}」 ${esc(npKind(u.np.k))}` : ''}</div>${named && foe ? `<div class="npdo">${esc(npDo(u.np))}</div>` : ''}
+        <div class="cls">${cls ? esc(CLSN[u.cls] || u.cls) : 'Class unknown'}${foe ? ` · intel ${k}%` : ''}${named ? ` · 「${esc(u.np.name)}」 ${esc(npKind(u.np.k))}` : ''}</div>${named && foe ? `<div class="npdo" title="${esc(T.npInfo(u.np, u.hero))}">${esc(T.npInfo(u.np, u.hero, 1))}</div>` : ''}
         ${bar('hp', hp, u.hpMax, `HP ${Math.max(0, Math.round(hp))}/${u.hpMax}`)}
         ${bar('np', gauge, 100, `NP ${Math.floor(gauge)}%`)}
         ${bar('sm', u.sm, 100, `Mana ${Math.round(u.sm)}`)}
@@ -475,7 +472,8 @@
       if (foeIn && !SPEC() && MODE.foeSeen !== st.t) { MODE.foeSeen = st.t; if (MODE.sent !== st.t) banner('The other master has chosen', 'chose'); }
       const away = open && (MODE.rec && MODE.rec.away || []).includes(FOE);   // the room stopped waiting for a master who let the time run out twice
       if (away !== !!MODE.awayShown && !SPEC()) { MODE.awayShown = away; if (away) banner('The other master is away — the turn no longer waits for them', 'chose'); } }
-    const d = dist(ME, FOE); $('tDist').textContent = DISTN[d];
+    const d = dist(ME, FOE); $('tDist').textContent = DISTN[d] + (st.marble ? ` · Reality Marble 「${st.marble.n}」 · ${st.marble.left} turn${st.marble.left > 1 ? 's' : ''}` : '');
+    $('tLane').classList.toggle('marble', !!st.marble);
     for (const u of st.units) { const el = tok(u.uid); if (!el) continue; const x = D(u.uid) || u;
       el.style.left = laneX(xOf(u.uid));
       el.style.display = (u.type === 'sv' ? ((x.alive || SPR[u.uid]) && !x.gone) : x.alive) ? '' : 'none';
@@ -587,6 +585,15 @@
           : e.res === 'answer' ? `<span class="${tone(e.unit)}">${esc(n)}’s Noble Phantasm breaks through and swallows ${esc(N(e.by))}’s!</span>`
           : `<span class="${tone(e.by)}">${esc(NC(e.by))}’s Noble Phantasm overpowers ${esc(N(e.unit))}’s — it still lands, weakened.</span>`); break;
       case 'np': line(`<span class="np">${esc(npName(e.unit, e.n))} — released!</span>`); break;
+      case 'marble': line(`<span class="np">Reality Marble — 「${esc(e.n)}」. The world is rewritten around ${esc(n)}.</span> <span class="dim">${esc(e.info)} (${e.left} turns)</span>`); break;
+      case 'marble_hit': line(`${esc(cap(t))} ${e.tgt === ms(ME).uid && !SPEC() ? 'are' : 'is'} struck by ${esc(e.n)} — <b>${e.v}</b>`, tone(e.unit)); break;
+      case 'marble_left': line(`<span class="dim">「${esc(e.n)}」 holds — ${e.left} turn${e.left > 1 ? 's' : ''} left.</span>`); break;
+      case 'marble_short': line(`<span class="np">The Noble Phantasm shakes 「${esc(e.n)}」 — ${e.left} turn${e.left > 1 ? 's' : ''} left.</span>`); break;
+      case 'marble_end': line(e.how === 'broken' ? `<span class="np">「${esc(e.n)}」 shatters — the real world returns.</span>` : e.how === 'overwritten' ? `<span class="np">「${esc(e.n)}」 is overwritten by another world.</span>` : `<span class="dim">「${esc(e.n)}」 fades — the real world returns.</span>`); break;
+      case 'marble_block': line(`${esc(n)} cannot ${e.how === 'escape' ? 'escape' : e.how === 'advance' ? 'close in' : 'fall back'} — trapped inside 「${esc(e.n)}」.`, 'dim'); break;
+      case 'ward': line(`A ward around ${esc(n)} turns the blow aside.`, tone(e.unit)); break;
+      case 'np_strip': line(`<span class="dim">${esc(N(e.tgt))}’s ${e.k === 'multi' ? 'footing is gone — too many blows to dodge' : e.k === 'pierce' ? 'protections are pierced' : 'shield burns away'}.</span>`); break;
+      case 'np_steal': line(`<span class="np">${esc(n)} seizes ${esc(N(e.tgt))}’s power — Noble Phantasm gauge ${e.v}.</span>`); break;
       case 'np_hit': line(`${esc(cap(t))} ${e.tgt === ms(ME).uid && !SPEC() ? 'are' : 'is'} hit by the Noble Phantasm — <b>${e.v}</b>${e.re === 'block' ? ' <span class="dim">(blocked)</span>' : e.re === 'dodge' ? ' <span class="dim">(grazed)</span>' : ''}`, mine(e.tgt) ? 'bad' : 'good'); break;
       case 'deathblow': line(`<span class="bad">A killing blow — it pierces ${esc(n)}’s heart.</span>`); break;
       case 'endure': line(`${esc(n)} survives a fatal wound.`, tone(e.unit)); break;
