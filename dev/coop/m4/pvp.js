@@ -18,7 +18,7 @@ if (BOSS) ctx.__CX_DESC = 4;
 ctx.CombatHeroes = require('../../../public/combat/heroes.js');   // English servant legends (the page loads combat/heroes.js)
 ctx.COOP_ROMANCE = require('../../../public/coop/romance.js');   // the co-op bond scenes' servant lines (the page loads coop/romance.js)
 const BOND_T = ['A quiet night', 'Night watch', 'For you', 'Back to back', 'Another servant', 'A worthy rival'];
-const fails = [], stat = { aday: { one: 0, both: 0, base: 0 }, org: { city: 0, me: 0 }, life: { cook: 0, scene: 0, pre: 0 }, so: { Dream: 0, Place: 0, Bond: 0 }, ov: { warn: 0, bounty: 0, paid: 0, carried: 0, lost: 0 }, ev: { city: 0, me: 0 }, res: { study: 0, done: 0, cards: 0 }, zone: { set: 0, st: 0, lists: 0 }, dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fails = [], stat = { afkNew: 0, saved: 0, aday: { one: 0, both: 0, base: 0 }, org: { city: 0, me: 0 }, life: { cook: 0, scene: 0, pre: 0 }, so: { Dream: 0, Place: 0, Bond: 0 }, ov: { warn: 0, bounty: 0, paid: 0, carried: 0, lost: 0 }, ev: { city: 0, me: 0 }, res: { study: 0, done: 0, cards: 0 }, zone: { set: 0, st: 0, lists: 0 }, dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -126,8 +126,10 @@ function pick(sim) {
   const scout = cs.findIndex(c => c.t === '정찰을 나간다' && !c.off);
   if (raid >= 0 && scout >= 0 && rnd() < 0.5) return scout;   // two scouts may run into each other
   if (d.title === 'Which master will you strike?') { const k = cs.findIndex(c => c.t !== '그만둔다'); if (k >= 0) return k; }
-  return sim.autoChoice(d);
+  const a = sim.autoChoice(d); if (NEW_DAY.includes((cs[a] || {}).t) && cs.some(c => c.auto && !c.off)) stat.afkNew++;   // an absent master (the timer) never spends the day on the new co-op actions
+  return a;
 }
+const NEW_DAY = ['Train together', 'Buy supplies', 'Listen for rumours', 'Choose a base', 'Move your base', 'Walk the city together', 'Cook for your servant', 'Study magecraft', 'Share a base with your ally', 'A day in the city', 'A letter from the Clock Tower', 'An executor at your door', 'An Atlas alchemist', 'A mage hunter’s offer'];
 
 function runRoom(ri) {
   const pids = Array.from({ length: P }, (_, k) => 'p' + k);
@@ -214,6 +216,10 @@ function runRoom(ri) {
   { const H0 = E.find(e => e.pid === R.host), hn = o => JSON.stringify(Object.fromEntries(Object.entries(o || {}).map(([p, x]) => [p, x.n | 0]).filter(([, n]) => n).sort()));   // the overseer's tally travels with the world (a new host carries it on)
     const want = H0 && hn(H0.sim.S.war && H0.sim.S.war.cw && H0.sim.S.war.cw.ovs);
     if (want && want !== '{}') for (const e of E) if (e !== H0 && e.sim.S.war && !e.sim.S.dead && e.sim.S.war.cw && e.sim.S.war.cw.ovD) { const have = hn(e.sim.S.war.cw.ovs); if (have === want) stat.ov.carried++; else stat.ov.lost++; } }
+  for (const e of E) { const s1 = e.sim.snapshot && e.sim.snapshot(), w1 = s1 && (s1.war || (s1.S && s1.S.war)); if (!w1 || !w1.cw) continue;   // the new co-op state survives a save and a load (save point → load → save point)
+    const K = w => JSON.stringify([w.cwZ, w.cwRes, w.cwSO, w.cwLife, w.cwOrgP, w.cwEvP, w.cw.zn, w.cw.ovs, w.cw.ev, w.cw.bounty, w.cw.pacts, w.cw.hist && w.cw.hist.length]);
+    const d = makeSim(); d.setHooks({ ...e.r.hooks }); d.load(JSON.parse(JSON.stringify(s1))); const s2 = d.snapshot(), w2 = s2 && (s2.war || (s2.S && s2.S.war));
+    if (!w2 || K(w2) !== K(w1)) fail(ri, e.pid + ': the co-op war state changed through a load: ' + (w2 ? K(w1).slice(0, 200) + ' → ' + K(w2).slice(0, 200) : 'no war after the load')); else stat.saved++; }
   for (const e of E) { const z = e.sim.cwZones && e.sim.cwZones(); if (z) { stat.zone.lists++; if (z.length !== 7) fails.push('zone list is not 7 zones'); } }   // the co-op bond scenes that came up
   if (BOSS) { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b), up = W => W && W.cx && (W.cx.units || []).some(u => u.cx === 'boss' && u.alive);
     let seen = 0; for (const n of ns) { const W = R.worlds[n]; if (up(W)) seen = 1; if (up(R.worlds[n - 1]) && up(W)) for (const d of W.pvp || []) if (d.kind === 'raid') fail(ri, 'a raid on night ' + n + ' while the crisis boss stands'); }
@@ -246,6 +252,9 @@ if (!BOSS && !(stat.ev.city && stat.ev.me)) fails.push('co-op world events never
 console.log('world events: ' + JSON.stringify(stat.ev));
 if (!BOSS && !(stat.ov.warn + stat.ov.bounty)) fails.push('the co-op overseer never warned or put a bounty: ' + JSON.stringify(stat.ov));
 console.log('overseer: ' + JSON.stringify(stat.ov));
+if (stat.afkNew) fails.push(stat.afkNew + ' timer picks fell on the new co-op day actions');
+if (!stat.saved) fails.push('no co-op war state went through a save and a load');
+console.log('save/load: ' + stat.saved + ' engines · timer picks on new actions: ' + stat.afkNew);
 if (!BOSS && !stat.ov.carried) fails.push('no engine but the host held the overseer tally (a new host would forget it): ' + JSON.stringify(stat.ov));
 if (!BOSS && !(stat.so.Dream && stat.so.Place && stat.so.Bond)) fails.push('a kind of Spirit Origin record never came up: ' + JSON.stringify(stat.so));
 console.log('spirit origin records: ' + JSON.stringify(stat.so));
