@@ -16508,7 +16508,7 @@ function makeSim(){
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
   function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
   // ---- co-op crises: the host's crisis is the room's; every engine plays its own scenes on it, damage to its units comes back in the reports
   const CW_CXME=['learned','holdAsk','cullAsk','deny','called','kamaHint','bbAsk','bbAlly','kpMe','meUsed','meFell','meDefect','nunKnown','clues','revealHow','sentSeen','keyTrust','ignored','claimed','unsealGo','soloBoss','karma','egoNP','absorbed','allyDayD','noBB','bb'];   // one master's own story
   const cwCxOut=()=>{ const c=W().crisis; if(!c) return null; const o={}; for(const k in c) if(!CW_CXME.includes(k)) o[k]=c[k]; return JSON.parse(JSON.stringify(o)); };
@@ -16531,6 +16531,7 @@ function makeSim(){
     cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); w.cw.bouts=Array.isArray(x.bouts)?x.bouts.slice(0,6):[]; w.cw.boutsD=n;
     for(const t of x.notices||[]) log(t,'notice');
     if(x.al) cwAlIn(x.al);
+    if(x.zn) cwZnIn(x.zn);
     cwHistIn(n,x);
     cwPvpQueue(x.pvp,x.miss); }
   // co-op war journal for the summary at the end (coop/bridge.js): duels and their results, who fell, alliances, the crisis. Each engine keeps it from the worlds it applied
@@ -16549,6 +16550,7 @@ function makeSim(){
     if(H.coopBoard&&H.coopGate&&!H.coopGate('intents',w.day)){ w.cw.wait={k:'intents',n:w.day,slot:'i'}; return; }
     CW_LOG=[]; let pv=[]; w.cw.bouts=[]; w.cw.boutsD=w.day; try{ npcNight0(); pv=H.coopBoard?cwPair():[]; } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L,pv,pv.miss); }
     if(pv.al) cwAlIn(pv.al);
+    if(pv.zn) cwZnIn(pv.zn);
     cwHistIn(w.day,{pvp:pv,al:pv.al});
     cwPvpQueue(pv,pv.miss); }
   function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
@@ -16608,7 +16610,38 @@ function makeSim(){
     ch_.push({t:'Train together',d:'Spar with your servant all afternoon',chips:[{l:'Trust +3',c:'up'},{l:'Servant mana −6',c:'dn'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+3); w.sm=clamp(w.sm-6); add({health:-1,will:1}); log(`You trained with ${h.name} until the light went. ${say('train')}`,'war'); })});
     ch_.push({t:'Buy supplies',d:'Mana stones, bandages, a meal on the way',chips:[{l:'Servant mana +12',c:'up'},{l:'Wealth −3',c:'dn'}],off:S.st.wealth<3,f:()=>w.queue.push(()=>{ add({wealth:-3}); w.sm=clamp(w.sm+12); if(ch(.25)){ w.hp=clamp(w.hp+5); log('A jeweller sold you a stone with a little mana still in it — your servant’s wounds ease.','war'); } log(`You went to the market with ${h.name}. ${say('shop')}`,'war'); })});
     const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid());
+    { const z=cwZ(w.cwZ), st=z&&cwZState(z.k); ch_.push({t:z?'Move your base':'Choose a base',d:z?`Your base: ${z.n}${st?st.s==='rival'?' · a rival master is there':st.s==='npc'?' · shared with another pair':st.s==='shared'?' · shared with your ally':' · yours alone':''}`:'Pick a part of the city to hold: mana, intel or a safe rest every night',f:()=>cwBasePick()}); }
     if(hs.length) ch_.push({t:'Listen for rumours',d:'A café near the station hears everything',chips:[{l:'Intel on other masters ↑',c:'up'}],f:()=>w.queue.push(()=>{ const kn=w.cw.kn||(w.cw.kn={}); const x=pick(hs), v=ri(6,12)+Math.round(S.st.lore/20); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+v); log(`Over coffee you heard talk of ${x.name} — where they were seen, what they carried. (intel +${v}) ${say('rumour')}`,'war'); })}); }
+  // ---- co-op zones: seven parts of the city. A master picks a base (a day action); every night the host tells everyone who sits where
+  // (w.cw.zn = {zone: {h:[player ids], n:NPC pairs}}). A zone held alone gives its gift: mana for the servant, intel on the other masters,
+  // or a safe rest. An NPC pair in it halves that, another master who is not an ally takes it away. Allies sharing a base get more (a shared base).
+  // The host's side: a raid on a master in their base may be noticed (they hold their ground) · two rival masters in one zone may run into each other
+  const CW_ZONE=[
+    {k:'centre',n:'City centre',g:'intel',d:'Crowds, cameras and rumours: every move in the city passes through here'},
+    {k:'school',n:'The school',g:'rest',d:'Thick walls and a bounded field the students never notice'},
+    {k:'church',n:'The church',g:'mana',d:'Holy ground. The overseer frowns, but a ley line runs under the nave'},
+    {k:'harbour',n:'The harbour',g:'intel',d:'Ships, warehouses and smugglers who sell what they see'},
+    {k:'forest',n:'The forest',g:'mana',d:'An old spirit vein under the trees: mana pools here at night'},
+    {k:'bridge',n:'The great bridge',g:'rest',d:'The one road between the two halves of the city, hard to reach unseen'},
+    {k:'res',n:'The residential district',g:'rest',d:'Quiet streets. Nobody fights openly among sleeping families'}];
+  const CW_ZG={mana:'servant mana',intel:'intel on other masters',rest:'a safe rest (servant health)'};
+  const cwZ=k=>CW_ZONE.find(z=>z.k===k)||null;
+  const cwNpcZ=p=>CW_ZONE[((p.i|0)*5+2)%CW_ZONE.length].k;   // where an NPC pair has its workshop (the host only)
+  function cwZState(k,pid){ const z=((W().cw||{}).zn||{})[k]; if(!z) return null; pid=pid||cwMePid();
+    const o=(z.h||[]).filter(p=>p!==pid), riv=o.filter(p=>!(pid===cwMePid()?cwAllyOf(p):0)), al=o.filter(p=>pid===cwMePid()&&cwAllyOf(p));
+    const s=riv.length?'rival':z.n?'npc':al.length?'shared':'held'; return {s,m:{held:1,shared:1.3,npc:.5,rival:0}[s],riv,al,n:z.n|0}; }
+  function cwZnIn(zn){ const w=W(), c=w.cw; if(!zn||typeof zn!=='object') return; const ok={};
+    for(const z of CW_ZONE){ const v=zn[z.k]; ok[z.k]={h:v&&Array.isArray(v.h)?v.h.filter(p=>typeof p==='string').slice(0,8):[],n:v&&Number.isInteger(v.n)?Math.max(0,Math.min(9,v.n)):0}; }
+    c.zn=ok; if(c.znD===w.day||!w.cwZ||!w.heroAlive||S.dead) return; c.znD=w.day;
+    const z=cwZ(w.cwZ), st=cwZState(w.cwZ); if(!z||!st) return;
+    if(st.s!==c.znS){ c.znS=st.s; log(st.s==='rival'?`Another master has moved into ${z.n}. Your base there gives you nothing while they stay.`:st.s==='npc'?`Another pair keeps a workshop in ${z.n}. You share what it gives.`:st.s==='shared'?`You and your ally share a base in ${z.n}. Two masters guard it better than one.`:`${z.n} is yours alone tonight.`,'war'); }
+    if(!st.m) return;
+    if(z.g==='mana') w.sm=clamp(w.sm+Math.round(6*st.m));
+    else if(z.g==='rest') w.hp=clamp(w.hp+Math.round(3*st.m));
+    else { const hs=(c.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid()); if(hs.length){ const kn=c.kn||(c.kn={}), x=pick(hs); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+Math.round(4*st.m)); } } }
+  function cwBasePick(){ const w=W(), me=cwMePid();
+    decide({title:'Where will you make your base?',body:'Your base gives its gift every night it is yours alone. Another pair there halves it, a rival master takes it away. An ally in the same zone makes it stronger.',war:true,choices:[...CW_ZONE.map(z=>{ const v=((w.cw.zn||{})[z.k])||{h:[],n:0}, o=v.h.filter(p=>p!==me), riv=o.filter(p=>!cwAllyOf(p)).length, al=o.length-riv;
+      return {t:z.n+(w.cwZ===z.k?' (your base)':''),d:`${z.d}. Gives ${CW_ZG[z.g]}.${riv?' A rival master is there.':''}${al?' Your ally is there.':''}${v.n?' Another pair keeps a workshop there.':''}`,off:w.cwZ===z.k,auto:!riv,f:()=>w.queue.push(()=>{ const was=w.cwZ; w.cwZ=z.k; w.cw.znS=''; log(was?`You moved your base to ${z.n}.`:`You set up your base in ${z.n}: wards on the doors, a circle on the floor.`,'war'); })}; }),{...BACK}]}); }
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters
@@ -16636,7 +16669,7 @@ function makeSim(){
     decide({title:'Which master will you strike?',body:w.cwRaidSeen?'Whom do you raid tonight?':(w.cwRaidSeen=1,'The other side is a person too. In battle, both of you give orders at the same time.'),war:true,choices:[...hs.map(h=>({t:`${h.name}'s ${cwC(H_BY[h.hero])}`,d:cwAllyOf(h.pid)?'Your ally — striking them is a betrayal':cwHp(h.hp==null?100:h.hp),auto:!cwAllyOf(h.pid),f:()=>{ w.cwIntent={d:w.day,mode:'raid',target:h.pid}; }})),{...BACK}]}); }
   // My intent for tonight (every engine still in the war sends one; the host draws the duels from them)
   function cwIntentSend(){ const w=W(); if(!H.coopPut||!cwMePid()) return; const i=w.cwIntent&&w.cwIntent.d===w.day?w.cwIntent:{mode:'other',target:''}, up=!!(w.heroAlive&&!S.dead&&!w.out);
-    H.coopPut(w.day,'i',{mode:up?i.mode:'out',target:up&&i.target||'',alive:up}); }
+    H.coopPut(w.day,'i',{mode:up?i.mode:'out',target:up&&i.target||'',alive:up,...(up&&w.cwZ?{z:w.cwZ}:{})}); }
   // Host: raids first (a hiding target slips away 40% of the time · a defender holds the first round), then scouts meet 35% of the time. One duel per master per night
   function cwPair(){ const w=W(), B=H.coopBoard(w.day,'i')||{}, me=cwMePid(), I={}, used=new Set(), out=[], miss=[];   // miss: raids that found no one, and why (told to the raider)
     for(const [pid,v] of Object.entries(B)) if(v&&typeof v==='object'&&v.alive&&(pid===me||(cwH(pid)&&cwH(pid).alive))) I[pid]=v;
@@ -16648,13 +16681,19 @@ function makeSim(){
       if(y.mode==='ally'&&y.target===a){ if(a<t){ const p=pk(a,t); if(p) p.u=w.day+3; else { const q={a,b:t,u:w.day+3}; P.push(q); al.new.push(q); } } }
       else al.off.push({a,b:t}); }
     out.al=al; w.cw.pacts=P;
+    const zn={}; for(const z of CW_ZONE) zn[z.k]={h:[],n:0};   // co-op zones: who sits where tonight
+    for(const [pid,v] of Object.entries(I)) if(typeof v.z==='string'&&zn[v.z]) zn[v.z].h.push(pid);
+    for(const p of contracted()) zn[cwNpcZ(p)].n++;
+    out.zn=zn;
+    const zDef=t=>{ const k=I[t]&&I[t].z, v=k&&zn[k]; if(!v||v.h.some(p=>p!==t&&!pk(p,t))) return 0; return (cwZ(k).g==='rest'?.3:.12)*(v.n?.5:1)*(v.h.length>1?1.5:1); };
     for(const a of shuffle(Object.keys(I).sort())){ const x=I[a], t=x.target, y=I[t]; if(x.mode==='raid'&&t&&t!==a&&!y) miss.push({a,b:t,why:'gone'}); if(x.mode!=='raid'||used.has(a)||!y||t===a) continue;
       if(used.has(t)){ const o=out.find(q=>q.b===t&&q.kind==='raid'&&(q.al||[]).length<2); if(o){ used.add(a); o.al=[...(o.al||[]),a]; } continue; }   // C4: joins a raid already on that master
       { const p=pk(a,t); if(p){ P.splice(P.indexOf(p),1); al.bet.push({a,b:t}); add(a,t,'raid',a,''); out[out.length-1].bet=1; continue; } }   // betrayal: no hiding, no holding ground
       if(y.mode==='hide'&&ch(.4)){ miss.push({a,b:t,why:'hid'}); continue; }
-      add(a,t,'raid',a,y.mode==='defend'?t:''); }
+      add(a,t,'raid',a,y.mode==='defend'||ch(zDef(t))?t:''); }
     const sc=shuffle(Object.keys(I).sort().filter(p=>!used.has(p)&&I[p].mode==='scout'));
     for(let k=0;k+1<sc.length;k+=2) if(ch(.35)) add(sc[k],sc[k+1],'meet');
+    for(const z of CW_ZONE){ const hs=zn[z.k].h.filter(p=>!used.has(p)&&I[p].mode!=='hide'&&I[p].mode!=='ally'); for(let k=0;k+1<hs.length;k++) if(!used.has(hs[k])&&!used.has(hs[k+1])&&!pk(hs[k],hs[k+1])&&ch(.2)) add(hs[k],hs[k+1],'meet'); }   // rivals in one zone
     out.miss=miss; return out; }
   /* Co-op: news of a battle I am not in (coop/bridge.js replays the room's battle record and sends a digest). The detail follows
      my intel on the fighters: under 45 only that a fight is going on somewhere; 45+ who fights, Noble Phantasms, a bad wound, the result;
@@ -17026,7 +17065,7 @@ function makeSim(){
     get S(){return S}, relLoveOk:id=>!REL_CHILD.includes(id)&&!REL_NOLOVE.includes(id)&&!!H_BY[id], STYLE:()=>STYLE, AR, seal:()=>S&&S.sealId!=null?SEALS[S.sealId]:SEALS[0], skillsOf, CLS,GR,HEROES,H_BY,ORIGINS,FOCUS,LEN,pName,artOf,ARCHE,myParams,npcParams,TIER_TXT,npInfo,npCompare,hpWord,hero:()=>S&&S.hero?H_BY[S.hero]:null,
     alName:id=>alName(id), logAll:()=>!S?[]:LOGALL_S===S&&LOGALL?LOGALL:(S.log||[]), logSeed:a=>{ if(S&&Array.isArray(a)){ LOGALL_S=S; LOGALL=a.slice(); } }, kView:p=>S&&S.war?kView(p):null, iView:p=>S&&S.war?iView(p):null, kTop:()=>S&&S.war?kTop():null, fameGr:id=>fameGr(id), fameTxt:id=>FAME_TXT[fameGr(id)], pickup:()=>({live:pickupLive(),end:PICKUP.end,ids:PICKUP.ids.slice()}), artsView:()=>S?artsView():null, relView:()=>S?relView():null, artInfo:id=>S?artInfo(id):null, artActs:id=>(ART_ACT[id]||[]).map(k=>MACT[k].n), famState:()=>{ const w=S&&W(); if(!w||!famName()) return null; return {n:famName(),back:w.famBack>w.day?w.famBack-w.day:0,used:w.famUsed===w.day,tail:!!w.famTail}; }, giftView:()=>S?giftView():null, setGhost, randName:sx=>genName(sx==='f'?'f':'m'), mInfo, NAMES, fullName, setName, oDesc, canTrain:()=>!!S&&!!(O().mage||S.flags.awakened),
     duelStart:c=>duelStart(c||{}), duelView:()=>S?duelView():null,
-    coop:()=>S&&S.coop?coopView():null, hooks:()=>Object.assign({},H),   // co-op M3
+    coop:()=>S&&S.coop?coopView():null, cwZones:()=>{ const w=S&&S.war; if(!w||!w.cw||!w.cw.zn) return null; return CW_ZONE.map(z=>({k:z.k,n:z.n,g:CW_ZG[z.g],mine:w.cwZ===z.k,st:cwZState(z.k),h:(w.cw.zn[z.k].h||[]).filter(p=>p!==cwMePid()).map(p=>{ const x=cwH(p); return {pid:p,name:x?x.name:'',k:Math.max((w.cw.kn||{})[p]|0,cwAllyOf(p)?60:0)}; }),n:w.cw.zn[z.k].n})); }, hooks:()=>Object.assign({},H),   // co-op M3
     coopRoster:c=>S&&S.coop?coopRoster(c):null, coopWarStart:o=>S&&S.coop?coopWarStart(o):false,   // co-op M4.1
     coopPvpOutcome:v=>S&&S.war&&S.war.cw?pvpOutcome(v):null,
     coopFamiliar:()=>{ try{ return cwFamLv(); }catch(e){ return 0; } },   // co-op: the level of my familiar magecraft (0: none) — watching a battle
@@ -19065,6 +19104,8 @@ function render(){
     cwH.forEach(x=>{ const ch=Sim.H_BY[x.hero], sp=!!(ch&&Sim.CLS[ch.cls]&&Sim.CLS[ch.cls].sp), k=Math.max(((w.cw&&w.cw.kn)||{})[x.pid]|0, sp?0:45), out=!x.alive;
       const cls=k>=45&&ch?Sim.CLS[ch.cls].n:'???', who=k>=80&&ch?ch.name:'True name unknown';
       rowsP.push(`<div class="pair human ${out?'out':''}"><span class="c">${cls}</span><span class="m"><small class="gh-mk">Player</small> ${esc(x.name||'Another master')} · ${esc(who)}</span><span class="s">${x.dead?'Dead':out?'Out':''}</span></div>`); });
+    { const zs=w.cw&&Sim.cwZones&&Sim.cwZones(); if(zs){ rowsP.push(`<div class="pair-sep">Zones</div>`); zs.forEach(z=>{ const who=[...(z.mine?['You']:[]),...z.h.map(x=>x.k>=45?esc(x.name||'Another master'):'A master'),...(z.n?[z.n>1?`${z.n} pairs`:'A pair']:[])];
+      rowsP.push(`<div class="pair zone ${z.mine?'me':''}"><span class="c">${esc(z.n)}</span><span class="m"><small class="gh-mk">${esc(z.g)}</small> ${who.length?who.join(' · '):'Empty'}</span><span class="s">${z.mine&&z.st?{held:'Held',shared:'Shared',npc:'Split',rival:'Contested'}[z.st.s]:''}</span></div>`); }); } }
     if(w.crisis&&w.crisis.units.length){ const bx=w.crisis.type==='beast3R'; const kk=cxKind(w.crisis); rowsP.push(`<div class="pair-sep k-${kk}">${bx?(w.crisis.stage>=3?'비스트 Ⅲ/R':w.crisis.noBB?'비어 있는 성배':'봉인된 성배'):'검은 성배'}</div>`); w.crisis.units.forEach(u=>{ rowsP.push(`<button class="pair cxu k-${kk} ${u.alive?'':'out'}" data-i="${u.i}"><span class="c">${u.cx==='boss'?(bx?'비스트':'성배'):u.cx==='sent'?'센티넬':u.cx==='bb'?'BB':'그림자'}</span><span class="m">${esc(Sim.pName(u))}</span><span class="s">${u.alive?`<span class="dots">${[0,1,2,3].map(i=>`<i class="${u.hp>i*25?'on':''}"></i>`).join('')}</span>${u.cx==='boss'?`<small>${u.phase2?'2/2':'1/2'}</small>`:''}`:'소멸'}</span></button>`); }); }
     { const cxl=cxBanner(w); if(cxl) rowsP.unshift(cxl); } // The late-game crisis plaque goes at the top of the pair list
     $('#pairs').innerHTML=rowsP.join('');
