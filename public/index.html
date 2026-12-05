@@ -16711,7 +16711,8 @@ function makeSim(){
   const cwN=h=>cwT(h.name), cwC=h=>cwT(cn(h)), cwNP=h=>cwT(h.art.n), cwHp=v=>v>70?'unhurt':v>40?'wounded':'badly wounded';
   const cwMePid=()=>H.coopMe?H.coopMe():null;
   const cwH=pid=>W().cw.humans.find(h=>h.pid===pid);
-  const cwHName=pid=>{ const x=cwH(pid); return x&&x.name?x.name:'another master'; };
+  const cwHName=pid=>{ const x=cwH(pid); return x&&x.name?cwT(x.name):'another master'; };
+  const zl=z=>String(z&&z.n||'').replace(/^The /,'the ');   // a zone name inside a sentence
   const cwMode=t=>/정찰/.test(t)?'scout':t==='진지를 지킨다'?'defend':t==='숨죽이고 지낸다'?'hide':'other';
   // co-op: things to do with a war day (beside the original day choices)
   const CW_DAY_L={
@@ -16724,7 +16725,7 @@ function makeSim(){
   function cwDayActs(top){ const w=W(); if(!S.coop||!w.cw||!w.heroAlive) return; const h=hero(), say=k=>{ try{ return cxV(h,CW_DAY_L[k]); }catch(e){ return ''; } }, ch_=[];
     cwPersonalEv(); cwLifeEv(); cwOrgOffer(); cwOrgAct(top); cwAllyDay();
     { const zs=w.cw.zn||{}, al=cwPactsOn().map(cwPactO), az=CW_ZONE.find(z=>(zs[z.k]&&zs[z.k].h||[]).some(p=>al.includes(p))&&z.k!==w.cwZ);   // a shared base with an ally
-      if(az) ch_.push({t:'Share a base with your ally',d:`Move into ${az.n} beside your ally: a shared base gives more, and two masters guard it better`,f:()=>w.queue.push(()=>{ w.cwZ=az.k; w.cw.znS=''; log(`You moved your things into ${az.n}, next door to your ally. Two sets of wards on one street.`,'war'); })}); }
+      if(az) ch_.push({t:'Share a base with your ally',d:`Move into ${zl(az)} beside your ally: a shared base gives more, and two masters guard it better`,f:()=>w.queue.push(()=>{ w.cwZ=az.k; w.cw.znS=''; log(`You moved your things into ${zl(az)}, next door to your ally. Two sets of wards on one street.`,'war'); })}); }
     ch_.push({t:'Train together',d:'Spar with your servant all afternoon',chips:[{l:'Trust +3',c:'up'},{l:'Servant mana −6',c:'dn'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+3); w.sm=clamp(w.sm-6); add({health:-1,will:1}); log(`You trained with ${cwN(h)} until the light went. ${say('train')}`,'war'); })});
     ch_.push({t:'Buy supplies',d:'Mana stones, bandages, a meal on the way',chips:[{l:'Servant mana +12',c:'up'},{l:'Wealth −3',c:'dn'}],off:S.st.wealth<3,f:()=>w.queue.push(()=>{ add({wealth:-3}); w.sm=clamp(w.sm+12); if(ch(.25)){ w.hp=clamp(w.hp+5); log('A jeweller sold you a stone with a little mana still in it — your servant’s wounds ease.','war'); } log(`You went to the market with ${cwN(h)}. ${say('shop')}`,'war'); })});
     const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid());
@@ -16759,14 +16760,14 @@ function makeSim(){
     for(const z of CW_ZONE){ const v=zn[z.k]; ok[z.k]={h:v&&Array.isArray(v.h)?v.h.filter(p=>typeof p==='string').slice(0,8):[],n:v&&Number.isInteger(v.n)?Math.max(0,Math.min(9,v.n)):0}; }
     c.zn=ok; if(c.znD===w.day||!w.cwZ||!w.heroAlive||S.dead) return; c.znD=w.day;
     const z=cwZ(w.cwZ), st=cwZState(w.cwZ); if(!z||!st) return;
-    if(st.s!==c.znS){ c.znS=st.s; log(st.s==='rival'?`Another master has moved into ${z.n}. Your base there gives you nothing while they stay.`:st.s==='npc'?`Another pair keeps a workshop in ${z.n}. You share what it gives.`:st.s==='shared'?`You and your ally share a base in ${z.n}. Two masters guard it better than one.`:`${z.n} is yours alone tonight.`,'war'); }
+    if(st.s!==c.znS){ c.znS=st.s; log(st.s==='rival'?`Another master has moved into ${zl(z)}. Your base there gives you nothing while they stay.`:st.s==='npc'?`Another pair keeps a workshop in ${zl(z)}. You share what it gives.`:st.s==='shared'?`You and your ally share a base in ${zl(z)}. Two masters guard it better than one.`:`${z.n} is yours alone tonight.`,'war'); }
     if(!st.m) return;
     if(z.g==='mana') w.sm=clamp(w.sm+Math.round(6*st.m));
     else if(z.g==='rest') w.hp=clamp(w.hp+Math.round(3*st.m));
     else { const hs=(c.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid()); if(hs.length){ const kn=c.kn||(c.kn={}), x=pick(hs); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+Math.round(4*st.m)); } } }
   function cwBasePick(){ const w=W(), me=cwMePid();
     decide({title:'Where will you make your base?',body:'Your base gives its gift every night it is yours alone. Another pair there halves it, a rival master takes it away. An ally in the same zone makes it stronger.',war:true,choices:[...CW_ZONE.map(z=>{ const v=((w.cw.zn||{})[z.k])||{h:[],n:0}, o=v.h.filter(p=>p!==me), riv=o.filter(p=>!cwAllyOf(p)).length, al=o.length-riv;
-      return {t:z.n+(w.cwZ===z.k?' (your base)':''),d:`${z.d}. Gives ${CW_ZG[z.g]}.${riv?' A rival master is there.':''}${al?' Your ally is there.':''}${v.n?' Another pair keeps a workshop there.':''}`,off:w.cwZ===z.k,auto:!riv,f:()=>{ w.queue.push(()=>{ const was=w.cwZ; w.cwZ=z.k; w.cw.znS=''; log(was?`You moved your base to ${z.n}.`:`You set up your base in ${z.n}: wards on the doors, a circle on the floor.`,'war'); }); cwDayFin(); }}; }),CW_DBACK]}); }
+      return {t:z.n+(w.cwZ===z.k?' (your base)':''),d:`${z.d}. Gives ${CW_ZG[z.g]}.${riv?' A rival master is there.':''}${al?' Your ally is there.':''}${v.n?' Another pair keeps a workshop there.':''}`,off:w.cwZ===z.k,auto:!riv,f:()=>{ w.queue.push(()=>{ const was=w.cwZ; w.cwZ=z.k; w.cw.znS=''; log(was?`You moved your base to ${zl(z)}.`:`You set up your base in ${zl(z)}: wards on the doors, a circle on the floor.`,'war'); }); cwDayFin(); }}; }),CW_DBACK]}); }
   // ---- co-op magic research: a war day spent on study (money and servant mana) moves a project on; a master whose arts suit it goes faster.
   // Finished projects are new battle spells or arts that work by themselves (public/combat/turn.js SPELLS / PASSIVE), up to level 3,
   // or a refined spell the master already knows (its level +1, at most 4). Kept in w.cwRes = {p:{project:points}, lv:{project:level}, ref:{spell:+levels}}
@@ -16930,7 +16931,7 @@ function makeSim(){
       else if(p){ kn[p]=Math.min(100,(kn[p]|0)+15); log(`A Clock Tower observer is in the city, selling reports on ${cwHName(p)}. You bought one. (intel +15)`,'notice'); note(`The Clock Tower watched ${cwHName(p)}`); } }
     else if(o.k==='burial'){ const b=(c.bounty||[]).includes(me); log(b?'The Burial Agency came for you in the night, drawn by the overseer’s bounty. Your servant drove them off, but not unhurt.':'Executors of the Burial Agency swept the city tonight, looking for anyone with a price on their head.','notice'); if(b&&w.heroAlive) w.hp=clamp(w.hp-12); note('The Burial Agency hunted in the city'); }
     else if(o.k==='atlas'){ if(others.length){ const x=pick(others); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+8); } log('An alchemist of the Atlas Institute left a calculation on every master’s doorstep: the likely moves of the others. (intel +8)','notice'); note('The Atlas Institute made its predictions'); }
-    else if(o.k==='hunt'){ if(p===me&&w.heroAlive){ const z=cwZ(w.cwZ), st=z&&cwZState(z.k), safe=z&&z.g==='rest'&&st&&st.m; if(safe) log(`Mage hunters came for you in the night, but the wards of ${z.n} warned you in time. They left empty-handed.`,'war'); else { w.hp=clamp(w.hp-8); add({health:-2}); log('Mage hunters struck at you in the night — someone paid them well. You got away, but your servant took the blows meant for you.','loss'); } note('Mage hunters were paid to strike you'); }
+    else if(o.k==='hunt'){ if(p===me&&w.heroAlive){ const z=cwZ(w.cwZ), st=z&&cwZState(z.k), safe=z&&z.g==='rest'&&st&&st.m; if(safe) log(`Mage hunters came for you in the night, but the wards of ${zl(z)} warned you in time. They left empty-handed.`,'war'); else { w.hp=clamp(w.hp-8); add({health:-2}); log('Mage hunters struck at you in the night — someone paid them well. You got away, but your servant took the blows meant for you.','loss'); } note('Mage hunters were paid to strike you'); }
       else if(p){ log(`Word on the street: mage hunters were paid to strike at ${cwHName(p)}.`,'notice'); note(`Mage hunters struck at ${cwHName(p)}`); } } }
   // offers to one master: rolled with the personal events, taken as a day action
   const CW_ORGP={
@@ -17194,7 +17195,7 @@ function makeSim(){
      If the window cannot run it ({error}), the original battle is fought instead. Single-player never comes here. */
   const NPC_MG=[['gandr','reinforce','heal','ward'],['curse','suggest','heal','ward'],['jewel','gandr','reinforce','rune'],['necro','charm','familiar','reinforce'],['astro','gandr','heal','alchemy'],['rune','puppet','curse','reinforce']];   // co-op: an NPC master's spells (its trade below adds its own)
   function npcRT(e,ctx){ const w=W(), h=hero();
-    if(!S.coop||!H.coopNpcBattle||!w.cw||ctx.cx||ctx.cxGrab||ctx.cxAmb||ctx.cxBoss||ctx.bxBB||ctx.descent||!h||!w.heroAlive||e.cx||e.bx||e.bxNun||!e.master||e.ally||ctx.remote||ctx.hostage||!H_BY[e.hero]) return false;
+    if(!S.coop||!H.coopNpcBattle||!w.cw||ctx.cx||ctx.cxGrab||ctx.cxAmb||ctx.cxBoss||ctx.bxBB||ctx.descent||!h||!w.heroAlive||e.cx||e.bx||!e.master||e.ally||ctx.remote||ctx.hostage||!H_BY[e.hero]) return false;
     const m=pvpMaster(), seed=(R()*2147483647)|0, lv=Math.max(1,Math.min(3,Math.round((e.pw||50)/35)));   // C12: NPC magecraft level 1–3 (by its power)
     const env=ctx.defend||ctx.ambushed?{terrain:'hideout',...(h.cls==='caster'?{workshop:'a'}:{})}:ctx.attack&&e.cls==='caster'?{terrain:'hideout',workshop:'b'}:{terrain:['street','park','forest','river'][(seed>>>0)%4]};
     const mg=[...new Set([...(e.aid==='executor'?['pin']:e.aid==='exorcist'?['baptism']:[]),...NPC_MG[(e.i|0)%NPC_MG.length].slice(0,(e.pw||50)>=80?4:3)])].slice(0,5);   // three spells; a master of real power, four (+ its trade's)
@@ -17247,7 +17248,7 @@ function makeSim(){
   function coopWarStart(o){ const w=W(); if(!w||!w.coopHold||!o||!Array.isArray(o.npcs)) return false;
     w.coopHold=0; S.coop.ready=1; S.coop.war=1;
     w.pairs=JSON.parse(JSON.stringify(o.npcs));
-    w.cw={humans:(o.humans||[]).map(h=>({pid:h.pid,name:String(h.name||''),cls:h.cls,hero:h.hero,alive:true,hp:100,dead:false,out:false,done:false})),base:{},pend:{},open:0,wait:null,sent:0};
+    w.cw={humans:(o.humans||[]).map(h=>({pid:h.pid,name:cwT(String(h.name||'')),cls:h.cls,hero:h.hero,alive:true,hp:100,dead:false,out:false,done:false})),base:{},pend:{},open:0,wait:null,sent:0};
     w.cw.base=cwBase();
     w.crisis=cwHost()&&!(H.coopNoCrisis&&H.coopNoCrisis())?crisisRoll(hero(),w.pairs):null; w.cupPure=!w.crisis; w.ghostPend=null; w.altarDay=99;   // co-op: the host rolls the crisis (Black Grail · Beast III/R, random as in single player) and sends it with every world (cwCxOut)
     log(`Notice from the overseer: this war has ${w.pairs.length+w.cw.humans.length+1} masters. ${w.cw.humans.length+1} of them know each other.`,'notice');

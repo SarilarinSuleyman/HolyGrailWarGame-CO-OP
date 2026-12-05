@@ -308,6 +308,8 @@
     }
   }
 
+  // a master's name in this page's language (the engine's name tables: a Korean name reads 'Han Seoyun' in English)
+  const nmT = s => { try { const H = Sim.hooks ? Sim.hooks() : null; return H && H.coopTr ? H.coopTr(String(s)) : String(s); } catch (e) { return String(s); } };
   // ---- C2: the battle window
   let btBox = null, btFrame = null, btKey = null, btReady = false;
   const btShut = {};
@@ -353,7 +355,7 @@
     hist.sort((a, b) => a.d - b.d); return { S, cw, hist }; }
   function sumHtml() {
     const x = sumData(); if (!x) return '';
-    const me = myPid(), w = W(), hs = (w && w.roster && w.roster.humans) || [], nm = p => { const h = hs.find(y => y.pid === p); return (h && h.name) || (x.cw.humans.find(y => y.pid === p) || {}).name || 'a master'; };
+    const me = myPid(), w = W(), hs = (w && w.roster && w.roster.humans) || [], nm = p => { const h = hs.find(y => y.pid === p); return (h && h.name && nmT(h.name)) || (x.cw.humans.find(y => y.pid === p) || {}).name || 'a master'; };
     const tally = {}; const t = p => tally[p] || (tally[p] = { w: 0, l: 0 });
     for (const e of x.hist) if (e.k === 'duel' && e.win) for (const p of [e.a, e.b, ...(e.al || [])]) { const won = e.ws ? e.ws.includes(p) : p === e.win; won ? t(p).w++ : t(p).l++; }
     const fell = {}; for (const e of x.hist) if (e.k === 'out' && e.pid && !fell[e.pid]) fell[e.pid] = e.d;
@@ -376,7 +378,7 @@
     const w = W(), rec = w && w.bts && w.bts[key]; if (!rec || btKey) return;
     btKey = key; btReady = false; btOpen();
     const ps = rec.ps || [rec.a, rec.b], names = {};
-    ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name) || 'A master'; });
+    ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name && nmT(h.name)) || 'A master'; });
     btFrame.onload = () => {
       try {
         const cw = btFrame.contentWindow, close = () => { btBox.style.display = 'none'; btKey = null; if (isSpectator()) btShut['w:' + key] = 1; };   // a spectator who closes a battle is not sent back to it
@@ -450,7 +452,7 @@
       btKey = key; btReady = false;
       // side ids follow the sorted player ids of the meeting (C4: up to 7); every side gets its master's name
       const rec = w.bts[key], ps = rec.ps || [rec.a, rec.b], side = 'abcdefg'[ps.indexOf(myPid())], names = {};
-      ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name) || 'A master'; });
+      ps.forEach((p, i) => { const h = w.roster && w.roster.humans.find(x => x.pid === p); names['abcdefg'[i]] = (h && h.name && nmT(h.name)) || 'A master'; });
       btOpen();
       btFrame.onload = () => {
         try {
