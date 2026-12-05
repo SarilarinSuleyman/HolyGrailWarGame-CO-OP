@@ -224,7 +224,7 @@ function runRoom(ri) {
     const K = w => JSON.stringify([w.cwZ, w.cwRes, w.cwSO, w.cwLife, w.cwOrgP, w.cwEvP, w.cw.zn, w.cw.ovs, w.cw.ev, w.cw.bounty, w.cw.pacts, w.cw.hist && w.cw.hist.length]);
     const d = makeSim(); d.setHooks({ ...e.r.hooks }); d.load(JSON.parse(JSON.stringify(s1))); const s2 = d.snapshot(), w2 = s2 && (s2.war || (s2.S && s2.S.war));
     if (!w2 || K(w2) !== K(w1)) fail(ri, e.pid + ': the co-op war state changed through a load: ' + (w2 ? K(w1).slice(0, 200) + ' → ' + K(w2).slice(0, 200) : 'no war after the load')); else stat.saved++; }
-  for (const e of E) { const z = e.sim.cwZones && e.sim.cwZones(); if (z) { stat.zone.lists++; if (z.length !== 7) fails.push('zone list is not 7 zones'); } }   // the co-op bond scenes that came up
+  for (const e of E) { const z = e.sim.cwZones && e.sim.cwZones(); if (z) { stat.zone.lists++; if (z.length !== 7) fails.push('zone list is not 7 zones'); if (z.some(x => typeof x.n !== 'string' || !x.n || typeof x.c !== 'number')) fails.push('a zone has no name or no pair count: ' + JSON.stringify(z[0])); } }   // the co-op bond scenes that came up
   if (BOSS) { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b), up = W => W && W.cx && (W.cx.units || []).some(u => u.cx === 'boss' && u.alive);
     let seen = 0; for (const n of ns) { const W = R.worlds[n]; if (up(W)) seen = 1; if (up(R.worlds[n - 1]) && up(W)) for (const d of W.pvp || []) if (d.kind === 'raid') fail(ri, 'a raid on night ' + n + ' while the crisis boss stands'); }
     if (seen) { stat.boss = (stat.boss || 0) + 1; const H0 = E.find(e => e.pid === R.host), tr = H0 && H0.sim.S.war && H0.sim.S.war.cwTruce; if (tr) stat.truce = (stat.truce || 0) + 1; } }
