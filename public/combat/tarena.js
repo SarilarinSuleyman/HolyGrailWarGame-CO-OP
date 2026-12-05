@@ -196,6 +196,7 @@
     playing = true; disp = snapshot(); draw();
     if (T.cast(st, ME, k, FOE)) await play(st.ev);
     playing = false; disp = null; skip = false; draw();
+    if (st.over) endScreen();   // the spell itself ended the battle (a finishing Gandr): the end screen, as after a turn
   }
   // the turn: send the choice, resolve, play it
   async function go(timeout) {

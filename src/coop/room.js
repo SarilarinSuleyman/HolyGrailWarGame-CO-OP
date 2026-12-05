@@ -721,6 +721,7 @@ export class CoopRoom {
     await this.state.storage.put('war:bt:' + b.key, b);
     this.send(ws, { t: 'ack', re: m.id });
     this.broadcast({ t: 'bt_cast', key: b.key, input, now: this.now() });
+    if (st.over) await this.btTick();   // the spell ended the battle: the result goes out now, not at the next tick
   }
   // Every choice is in (or the time ran out): the inputs of this step go into the record, the turn core resolves, everyone gets them
   async btCommit(b, st) {
