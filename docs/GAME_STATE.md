@@ -71,6 +71,8 @@ The host draws shared things in `cwPair` and sends them in the world. Every engi
   - An NPC pair in the same zone halves the gift; a rival master takes it away; an ally there raises it (×1.3).
   - On the host: a raid on a master in their base may be noticed (they hold their ground). Rivals sharing a zone may run into each other.
 - **Day actions:** Train together, Buy supplies, Listen for rumours, Choose / Move your base, Walk the city together, Cook for your servant, Study magecraft.
+  - They sit in one "A day in the city" submenu (`cwDaySub`); its inner menus end the day with `cwDayFin` and go back with `CW_DBACK` (never `BACK`, which is the night menu).
+- **Alliance offers** show as a highlighted line and a co-op panel note (`H.coopToast`). The next night menu starts with "Accept X's alliance". Answering last night's offer seals the pact at once.
 - **Magic research** (`CW_RES`, `w.cwRes`). A study day costs wealth 2 and servant mana 5. It moves a project forward, faster when the master's arts suit it.
   - New battle spells: Snare Circle (trap), Fortress Field (barrier), Mana Transfer Rite (servant boost), Scrying Circle (detection).
   - New passives: Layered Wards (defence), Circuit Discipline (mana efficiency).
@@ -101,16 +103,20 @@ The host draws shared things in `cwPair` and sends them in the world. Every engi
   - the Dream: a night with high trust; gives +6 compatibility;
   - the Place: walking the zone that echoes the servant's legend (`CW_SOZ` on the heroes.js `from`); gives +3 servant mana every night;
   - the Bond: relationship stage 2 or trust 78+; gives +3 servant health every night.
-- **Daily life** (`cwLifeEv`, `cwCook`). Random home scenes on war days: the room, a hobby by class, the festival, a birthday, a shared dream.
+- **Daily life** (`cwLifeEv`, `cwCook`). Random home scenes on war days (30% a day): the room, a hobby by class, the festival, a birthday, a shared dream, rain, a stray cat, stars, TV, laundry, a photo, a cold, the market, the park, a shrine (`CW_LIFE_L` lines by speech register, `CW_LIFE_T`).
+  - Romance (servant on the love track, `relOf().track==='love'`): a shared umbrella, asleep on your shoulder, hands in the crowd, a kitchen dance; from stage 2 a night on the roof and a letter. They raise trust and `relGain`.
   - Cooking uses each famous servant's own tastes (`CW_TASTE`).
-  - Life before the war has co-op events (`cx_l_*`).
+  - Life before the war has co-op events (`cx_l_*`, 18): cooking, the room, a hobby, the festival, a birthday, a dream, a café job, a stray cat, first snow, a letter, a lost wallet, a blackout, a street magician, a lost child, karaoke, fishing, the flu, moving house.
   - The epilogue has dinner at home, a room of your own, the winter festival, a birthday, and a dream of the war.
 - **Lobby:** the host can turn crises off (`#cxSel`, `coopNoCrisis`).
+- **City news column** (UI, `cnOn`/`cnAdd`): on screens ≥ 1480 px, co-op 'notice' lines during the war and battle news (`cwWatch`, kind 'news') go to a "City news" column left of the board instead of the life record. Narrower screens keep them in the record. The life record dialog still shows everything.
+- **NPC battles in a crisis war** go to the turn arena too (`npcRT`); only the crisis's own fights (units, boss, descent, the Nun, `ctx.cx*`) and masterless servants keep the original battle.
 
 ## 3c. Co-op-only content (behind `S.coop`)
 
 - **Arts events** (`CX_ART`, 20 events: Clock Tower, fire, runes, jewels, Atlas, Origin, Executor, king, crow familiar, stars, Bajiquan, puppets, lead, the road, healing, plus 5 follow-ups). About 2 per life, 18% a year, each once.
-- **5 new dispositions:** Ideal of Justice, Way of the King, Devotion, Wanderlust, Awakened Origin (in `AFFN`/`AFFL`, `fitScore`, `ART_AFF`).
+- **5 new dispositions:** Ideal of Justice, Way of the King, Devotion, Wanderlust, Awakened Origin (in `AFFN`/`AFFL`, `fitScore`, `ART_AFF`). The disposition panel shows them (`afKeys`, English `AF_N`/`AF_TIP`).
+- **5 new lineages** (`ARTS` time · gravity · imag · projection · spirit; `ART_CHAIN` entries with `req:()=>!!S.coop`, max stage 3). Combat spells via `ART_SP`: Time Alter (`accel`), Gravity Press, Shadow Veil (`shade`), Trace On (`trace`, Projection), Spirit Call (`wisp`).
 - **War mornings** (`cxBondMore`): "Tending wounds", "A warm meal", "When it is over" (stage ≥ 2, adults only).
 - **Under-18 masters:** no romance. The servant acts as guardian and mentor ("Night guard", "A lesson"). Romance can open only after adulthood (`cx_adult` epilogue scene, from the original `minor` gate).
 - **Epilogue** (`CX_EP` pushed into `EP_REL`): a trip together, growing old together (60+), the adult scene, family scenes with the child (first word, school, the legend, grown up), war memories (old comrades, an old ally, a late apology, the broken pact), and daily life (see 3b).
@@ -120,7 +126,12 @@ The host draws shared things in `cwPair` and sends them in the world. Every engi
 - Each turn, both sides choose **at the same time**:
   - one command: Quick / Arts / Buster (each beats one card and loses to one), Guard, Advance / Retreat / Escape, or the Noble Phantasm when the gauge is full;
   - plus one of the servant's 3 skills;
-  - plus one master action: magecraft or a Command Seal.
+  - plus one master action: magecraft, a Command Seal, or **Talk**.
+- **Talk / truce** (`talkChance`, `truceEnd`): two-side battles only, never with `noEscape`; then 3 turns of cooldown.
+  - Against an NPC pair it works by chance, 5–60%. The chance comes from servant trust, the bond stage, the HP difference and knowing the true name. A Berserker never listens.
+  - Against a master it is an offer (`st.offer`). Next turn only, the other side can pick "Accept the truce". The summary and the server result carry `truce`.
+- **NPC flight:** a non-human side that is losing (HP < 22%, or < 40% and 30 points behind) retreats to far range, then escapes. Near the end its master may spend the escape Command Seal. This never applies to a Berserker, a player's servant or a `noEscape` battle. A finishing NP still comes first.
+- **Damage:** `DMG = 0.75` (a quarter lower than the original numbers).
 - Co-op turns last 15 s by default (the host can set the timer). A turn ends early once everyone has chosen. The battle lasts at most 12 turns.
 - **Intel 0–100** about the enemy servant decides the reaction window against its NP:
   - nothing known: no window;
@@ -149,7 +160,8 @@ The host draws shared things in `cwPair` and sends them in the world. Every engi
 - **AI card habits:** each class leans to a card (`HABIT`), each servant has a favourite card, and it likes to repeat its last card. This makes intel useful.
 - **Balance status:**
   - servants: spread sd 4.8 after the NP revamp (lowest 40%, highest 62%; `dev/combat/TURN_BALANCE.md`). Takeda Shingen was set by hand: the tuner swung him between 32% and 80%;
-  - spells with real 5-spell masters: 45.9–53.5% (`dev/combat/spell_balance.js`). Suggestion, Puppet and Familiar are the lowest; Jewel and Rune are the highest.
+  - after DMG 0.75: sd 4.7, lowest 38% (Frankenstein), highest 63% (Caligula);
+  - spells with real 5-spell masters: about 45.8–54.2% (`dev/combat/spell_balance.js`, 800 battles each). The research spells and the new lineage spells are within 6 points.
 
 ## 5. How to run and test
 
