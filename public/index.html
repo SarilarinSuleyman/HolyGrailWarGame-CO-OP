@@ -16508,7 +16508,7 @@ function makeSim(){
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
   function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(pvp&&pvp.ev?{ev:pvp.ev}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
   // ---- co-op crises: the host's crisis is the room's; every engine plays its own scenes on it, damage to its units comes back in the reports
   const CW_CXME=['learned','holdAsk','cullAsk','deny','called','kamaHint','bbAsk','bbAlly','kpMe','meUsed','meFell','meDefect','nunKnown','clues','revealHow','sentSeen','keyTrust','ignored','claimed','unsealGo','soloBoss','karma','egoNP','absorbed','allyDayD','noBB','bb'];   // one master's own story
   const cwCxOut=()=>{ const c=W().crisis; if(!c) return null; const o={}; for(const k in c) if(!CW_CXME.includes(k)) o[k]=c[k]; return JSON.parse(JSON.stringify(o)); };
@@ -16532,6 +16532,7 @@ function makeSim(){
     for(const t of x.notices||[]) log(t,'notice');
     if(x.al) cwAlIn(x.al);
     if(x.zn) cwZnIn(x.zn);
+    if(x.pairs) cwEvIn(x.ev);
     cwHistIn(n,x);
     cwPvpQueue(x.pvp,x.miss); }
   // co-op war journal for the summary at the end (coop/bridge.js): duels and their results, who fell, alliances, the crisis. Each engine keeps it from the worlds it applied
@@ -16551,6 +16552,7 @@ function makeSim(){
     CW_LOG=[]; let pv=[]; w.cw.bouts=[]; w.cw.boutsD=w.day; try{ npcNight0(); pv=H.coopBoard?cwPair():[]; } finally { const L=CW_LOG; CW_LOG=null; cwPublish(w.day,L,pv,pv.miss); }
     if(pv.al) cwAlIn(pv.al);
     if(pv.zn) cwZnIn(pv.zn);
+    if(H.coopBoard) cwEvIn(pv.ev);
     cwHistIn(w.day,{pvp:pv,al:pv.al});
     cwPvpQueue(pv,pv.miss); }
   function cwReport(){ const w=W(), c=w.cw, me=cwMe(); if(c.fin||(c.sent===w.day&&!me.done)) return; cwCollect();
@@ -16607,6 +16609,7 @@ function makeSim(){
     shop:{p:'“A market in the middle of a war. People go on living — it is a comforting thing to see.”',c:'“Oh, look at this place! …Right, right, supplies first. But after that?”',r:'“The goods of this age are curious. Buy the finest — a king’s master should not make do.”',k:'“Can we get that? And that? …Fine, just the mana stones. But I’m remembering this.”',m:'({N} carried every bag, and looked at the stalls with quiet curiosity.)'},
     rumour:{p:'“Every whisper is a thread. Pull enough of them and the others’ plans come loose.”',c:'“Gossip’s half lies — but the other half’s gold. Let’s see what sticks.”',r:'“Let the commoners talk. A wise ruler listens to all of it.”',k:'“Ooh, secrets! Did you hear the one about the master with the red coat?”',m:'({N} listened from the corner of the café, and tapped your hand once whenever a name came up twice.)'}};
   function cwDayActs(ch_){ const w=W(); if(!S.coop||!w.cw||!w.heroAlive) return; const h=hero(), say=k=>{ try{ return cxV(h,CW_DAY_L[k]); }catch(e){ return ''; } };
+    cwPersonalEv();
     ch_.push({t:'Train together',d:'Spar with your servant all afternoon',chips:[{l:'Trust +3',c:'up'},{l:'Servant mana −6',c:'dn'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+3); w.sm=clamp(w.sm-6); add({health:-1,will:1}); log(`You trained with ${h.name} until the light went. ${say('train')}`,'war'); })});
     ch_.push({t:'Buy supplies',d:'Mana stones, bandages, a meal on the way',chips:[{l:'Servant mana +12',c:'up'},{l:'Wealth −3',c:'dn'}],off:S.st.wealth<3,f:()=>w.queue.push(()=>{ add({wealth:-3}); w.sm=clamp(w.sm+12); if(ch(.25)){ w.hp=clamp(w.hp+5); log('A jeweller sold you a stone with a little mana still in it — your servant’s wounds ease.','war'); } log(`You went to the market with ${h.name}. ${say('shop')}`,'war'); })});
     const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid());
@@ -16665,6 +16668,33 @@ function makeSim(){
     if(known.length) ch_.push({t:'Refine a spell you know',d:`Rework a spell's formula until it comes faster and harder (its level +1, at most 4) · ${known.map(k=>{ const M=(typeof CombatTurn!=='undefined'&&CombatTurn.SPELLS||{})[k]; return (M?M.n:k)+' '+mg[k]; }).join(', ')}`,off:known.every(k=>mg[k]>=4),auto:true,f:()=>w.queue.push(()=>{ cost(); const k=known.filter(q=>mg[q]<4).sort((a,b)=>mg[a]-mg[b])[0]; if(!k) return; R.p.ref=(R.p.ref|0)+cwResSp('thrift');
       if(R.p.ref>=4){ R.p.ref=0; R.ref[k]=(R.ref[k]|0)+1; log(`You reworked a spell's formula from the first line: it is a level stronger now.`,'war'); } else log(`You spent the day reworking an old spell's formula. (${R.p.ref}/4)`,'war'); })});
     decide({title:'What will you study?',body:'A day of research costs money and some of your servant’s mana. Projects that suit the arts you learned go faster.',war:true,choices:[...ch_,{...BACK}]}); }
+  // ---- co-op world events. Shared ones the host rolls for the whole city (sent in the world's 'ev', lasting a few nights);
+  // personal ones each master's own engine rolls at the start of a war day
+  const CW_EV={
+    storm:{n:'A storm over the city',d:'Rain hammers the streets. Scouts see nothing: no chance meetings, and a hiding master slips away more often.'},
+    ley:{n:'The ley lines flare',d:'The city’s spirit veins run hot. Every servant draws more mana, and the mana bases give twice as much.'},
+    festival:{n:'The winter festival',d:'Stalls and lanterns fill the streets. Crowds everywhere: any raid tonight is a fight in public, and the overseer is watching.'},
+    blackout:{n:'A blackout',d:'The power is out across the city. Hiding is easy in the dark, and no base ward gives warning of a raid.'},
+    moon:{n:'A blood-red moon',d:'An old omen. The servants are restless: every pair’s servant recovers faster tonight.'}};
+  function cwEvRoll(){ const w=W(), c=w.cw, e=c.ev; if(e&&e.u>=w.day) return e; if(w.day<2||!ch(.3)) return null;
+    const ks=Object.keys(CW_EV).filter(k=>!e||k!==e.k); return {k:pick(ks),d:w.day,u:w.day+ri(0,2)}; }
+  function cwEvIn(e){ const w=W(), c=w.cw; if(!e||typeof e!=='object'||!CW_EV[e.k]||!Number.isInteger(e.u)){ c.ev=null; return; }
+    const nw=!c.ev||c.ev.k!==e.k||c.ev.d!==e.d; c.ev={k:e.k,d:e.d|0,u:e.u};
+    if(nw){ log(`City news: ${CW_EV[e.k].n}. ${CW_EV[e.k].d}`,'notice'); const H_=c.hist||(c.hist=[]); if(H_.length<300) H_.push({d:w.day,k:'ev',n:CW_EV[e.k].n}); }
+    if(c.evD===w.day||!w.heroAlive||S.dead) return; c.evD=w.day;
+    if(e.k==='ley'){ w.sm=clamp(w.sm+6); const z=cwZ(w.cwZ), st=z&&cwZState(z.k); if(z&&z.g==='mana'&&st&&st.m) w.sm=clamp(w.sm+Math.round(6*st.m)); }
+    else if(e.k==='moon') w.hp=clamp(w.hp+5); }
+  const cwEvNow=k=>{ const e=W().cw.ev; return !!(e&&e.k===k&&e.u>=W().day); };
+  // personal events: one master's own luck on a war day
+  const CW_PEV=[
+    {k:'note',f:(w,hs)=>{ if(!hs.length) return 0; const x=pick(hs), kn=w.cw.kn||(w.cw.kn={}); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+10); return `A folded note was pushed under your door in the night: a sketch of ${x.name}'s servant and the street they were seen on. (intel +10)`; }},
+    {k:'stone',f:w=>{ w.sm=clamp(w.sm+10); return 'In an antique shop you found an old gem still humming with mana. Your servant drank it dry. (servant mana +10)'; }},
+    {k:'tail',f:w=>{ add({health:-2}); return 'Someone followed you home last night. You lost them three streets away, but your heart is still pounding. (health −2)'; }},
+    {k:'kid',f:w=>{ w.trust=clamp(w.trust+2); return 'A child dropped their scarf in the street. Your servant picked it up before you could, and handed it back with a solemn bow. (trust +2)'; }},
+    {k:'rain',f:w=>{ add({health:-1}); w.hp=clamp(w.hp+3); return 'Caught in a cold rain, you spent the morning by the stove while your servant rested. (servant health +3)'; }},
+    {k:'coin',f:w=>{ add({wealth:2}); return 'An old debt of your family’s was repaid, out of nowhere, in an envelope with no name. (wealth +2)'; }}];
+  function cwPersonalEv(){ const w=W(); if(w.cwEvP===w.day||w.day<2) return; w.cwEvP=w.day; if(!ch(.18)) return;
+    const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid()), e=pick(CW_PEV), t=e.f(w,hs); if(t) log(t,'war'); }
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters
@@ -16704,6 +16734,8 @@ function makeSim(){
       if(y.mode==='ally'&&y.target===a){ if(a<t){ const p=pk(a,t); if(p) p.u=w.day+3; else { const q={a,b:t,u:w.day+3}; P.push(q); al.new.push(q); } } }
       else al.off.push({a,b:t}); }
     out.al=al; w.cw.pacts=P;
+    const ev=cwEvRoll(); out.ev=ev;   // co-op world events (shared)
+    const evK=ev&&ev.u>=w.day?ev.k:'';
     const zn={}; for(const z of CW_ZONE) zn[z.k]={h:[],n:0};   // co-op zones: who sits where tonight
     for(const [pid,v] of Object.entries(I)) if(typeof v.z==='string'&&zn[v.z]) zn[v.z].h.push(pid);
     for(const p of contracted()) zn[cwNpcZ(p)].n++;
@@ -16712,10 +16744,10 @@ function makeSim(){
     for(const a of shuffle(Object.keys(I).sort())){ const x=I[a], t=x.target, y=I[t]; if(x.mode==='raid'&&t&&t!==a&&!y) miss.push({a,b:t,why:'gone'}); if(x.mode!=='raid'||used.has(a)||!y||t===a) continue;
       if(used.has(t)){ const o=out.find(q=>q.b===t&&q.kind==='raid'&&(q.al||[]).length<2); if(o){ used.add(a); o.al=[...(o.al||[]),a]; } continue; }   // C4: joins a raid already on that master
       { const p=pk(a,t); if(p){ P.splice(P.indexOf(p),1); al.bet.push({a,b:t}); add(a,t,'raid',a,''); out[out.length-1].bet=1; continue; } }   // betrayal: no hiding, no holding ground
-      if(y.mode==='hide'&&ch(.4)){ miss.push({a,b:t,why:'hid'}); continue; }
-      add(a,t,'raid',a,y.mode==='defend'||ch(zDef(t))?t:''); }
+      if(y.mode==='hide'&&(evK==='blackout'||ch(evK==='storm'?.6:.4))){ miss.push({a,b:t,why:'hid'}); continue; }
+      add(a,t,'raid',a,y.mode==='defend'||(evK!=='blackout'&&ch(zDef(t)))?t:''); if(evK==='festival') out[out.length-1].pub=1; }
     const sc=shuffle(Object.keys(I).sort().filter(p=>!used.has(p)&&I[p].mode==='scout'));
-    for(let k=0;k+1<sc.length;k+=2) if(ch(.35)) add(sc[k],sc[k+1],'meet');
+    if(evK!=='storm') for(let k=0;k+1<sc.length;k+=2) if(ch(.35)) add(sc[k],sc[k+1],'meet');
     for(const z of CW_ZONE){ const hs=zn[z.k].h.filter(p=>!used.has(p)&&I[p].mode!=='hide'&&I[p].mode!=='ally'); for(let k=0;k+1<hs.length;k++) if(!used.has(hs[k])&&!used.has(hs[k+1])&&!pk(hs[k],hs[k+1])&&ch(.2)) add(hs[k],hs[k+1],'meet'); }   // rivals in one zone
     out.miss=miss; return out; }
   /* Co-op: news of a battle I am not in (coop/bridge.js replays the room's battle record and sends a digest). The detail follows
