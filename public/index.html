@@ -16155,19 +16155,19 @@ function makeSim(){
       {t:'Leave it in the past',chips:[{l:'Will −1',c:'dn'}],f:()=>{ add({will:-1}); }}]); }});
   // co-op daily life in the epilogue: dinner (the servant's own tastes), the room, the festival, a birthday, a dream of the war
   CX_EP.push(
-    {id:'cx_cook',w:2,c:(r)=>S.coop&&relHome('cx_cook')&&r.stage>=1,f:()=>{ const h=H_BY[S.hero], T=CW_TASTE[h.id]; cxEp('cx_cook','Dinner at home',T?`You cooked again tonight. Your servant still likes ${T[0]} — and still ${T[1]}.`:'You cooked again tonight, the way you used to during the war — only now nobody is waiting outside in the dark.','meal',[
+    {id:'cx_cook',w:.7,c:(r)=>S.coop&&relHome('cx_cook')&&r.stage>=1,f:()=>{ const h=H_BY[S.hero], T=CW_TASTE[h.id]; cxEp('cx_cook','Dinner at home',T?`You cooked again tonight. Your servant still likes ${T[0]} — and still ${T[1]}.`:'You cooked again tonight, the way you used to during the war — only now nobody is waiting outside in the dark.','meal',[
       {t:'Make their favourite',chips:[{l:'Relations +2',c:'up'},{l:'Wealth −1',c:'dn'}],f:()=>{ add({bond:2,wealth:-1}); relGain(4); }},
       {t:'Cook together',chips:[{l:'Will +1',c:'up'},{l:'Relations +1',c:'up'}],f:()=>{ add({will:1,bond:1}); relGain(4); }}]); }},
-    {id:'cx_room',w:1.5,c:(r)=>S.coop&&relHome('cx_room')&&relYrs()>=1,f:()=>cxEp('cx_room','A room of your own','You moved, at last. Your servant has opinions about every piece of furniture.','lroom',[
+    {id:'cx_room',w:.5,c:(r)=>S.coop&&relHome('cx_room')&&relYrs()>=1,f:()=>cxEp('cx_room','A room of your own','You moved, at last. Your servant has opinions about every piece of furniture.','lroom',[
       {t:'Let them decorate',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(3); }},
       {t:'Argue over every shelf',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}])},
-    {id:'cx_fest',w:1.5,c:(r)=>S.coop&&relHome('cx_fest')&&relYrs()>=1,f:()=>cxEp('cx_fest','The winter festival','The festival came round again, lanterns and all. The last time you walked these stalls, there was a war in the city.','lfest',[
+    {id:'cx_fest',w:.5,c:(r)=>S.coop&&relHome('cx_fest')&&relYrs()>=1,f:()=>cxEp('cx_fest','The winter festival','The festival came round again, lanterns and all. The last time you walked these stalls, there was a war in the city.','lfest',[
       {t:'Stay until the last lantern',chips:[{l:'Relations +2',c:'up'},{l:'Wealth −1',c:'dn'}],f:()=>{ add({bond:2,wealth:-1}); relGain(4); }},
       {t:'Watch it from the bridge',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }}])},
-    {id:'cx_bday',w:1.5,c:(r)=>S.coop&&relHome('cx_bday')&&r.stage>=1,f:()=>cxEp('cx_bday','A birthday','Your birthday. You had meant to let it pass quietly. Your servant had other plans.','lbday',[
+    {id:'cx_bday',w:.5,c:(r)=>S.coop&&relHome('cx_bday')&&r.stage>=1,f:()=>cxEp('cx_bday','A birthday','Your birthday. You had meant to let it pass quietly. Your servant had other plans.','lbday',[
       {t:'Let them make a fuss',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(4); }},
       {t:'Ask them when theirs is',chips:[{l:'Relations +1',c:'up'},{l:'Will +1',c:'up'}],f:()=>{ add({bond:1,will:1}); relGain(4); }}])},
-    {id:'cx_dream',w:1,c:(r)=>S.coop&&relHome('cx_dream')&&relYrs()>=2,f:()=>cxEp('cx_dream','A dream of the war','You woke in the night from a dream of that winter: the other masters, the city, the cold. Your servant was already awake.','ldream',[
+    {id:'cx_dream',w:.4,c:(r)=>S.coop&&relHome('cx_dream')&&relYrs()>=2,f:()=>cxEp('cx_dream','A dream of the war','You woke in the night from a dream of that winter: the other masters, the city, the cold. Your servant was already awake.','ldream',[
       {t:'Talk about it until morning',chips:[{l:'Will +2',c:'up'}],f:()=>{ add({will:2}); relGain(3); }},
       {t:'Just hold on to them',chips:[{l:'Relations +2',c:'up'}],f:()=>{ add({bond:2}); relGain(4); }}])});
   EP_REL.push(...CX_EP);
@@ -16618,8 +16618,8 @@ function makeSim(){
     try { for(let g=0; g<20; g++){ const foes=contracted().filter(p=>!p.ally); if(foes.length<=1) break; const [a,b]=shuffle(foes); const {win,lose}=npcFight(a,b,true);
       if(H_BY[lose.hero].sp==='revive'&&!lose.usedRevive){ lose.usedRevive=true; lose.hp=40; continue; }
       lose.alive=false; lose.revealed=true; pairOut(lose,'최후의 밤에 쓰러졌다',win); log(`Notice from the overseer: the ${cwT(cn(lose))} pair is out. On the final night.`,'notice'); } }
-    finally { const L=CW_LOG; CW_LOG=null; if(send){ cwCollect(); w.cw.pend={}; if(H.coopSend) H.coopSend('final',w.day,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans,notices:(L||[]).slice(0,12)}); } } }
-  function cwFinalIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor('F'+n); if(!x){ cwFinalFight(false); cwFinalStep(); return; } cwCollect(); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); for(const t of x.notices||[]) log(t,'notice');
+    finally { const L=CW_LOG; CW_LOG=null; if(send){ cwCollect(); w.cw.pend={}; if(H.coopSend) H.coopSend('final',w.day,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans,notices:(L||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{})}); } } }   // the crisis goes with the final night too
+  function cwFinalIn(n){ const w=W(), x=H.coopWorldFor&&H.coopWorldFor('F'+n); if(!x){ cwFinalFight(false); cwFinalStep(); return; } cwCollect(); if(x.cx&&!cwHost()) cwCxIn(x.cx); cwLay(x.pairs,true); cwHumans(x.humans); w.cw.base=cwBase(); for(const t of x.notices||[]) log(t,'notice');
     cwFinalStep(); }
   // M4.2 · C4: every master of the roster is in the final battle, in an order every engine computes alike (no host needed). A master without
   // a servant shows a 'down' card (their own, or the room's once they are out of the war)

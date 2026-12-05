@@ -113,7 +113,9 @@ function runRoom(ri) {
     if (S.pending) e.sim.resolve(v && v.ask === 'meet' ? (flip = (flip * 5 + 3) % 7) % 2 : e.sim.autoChoice(S.pending), 'x'); else e.sim.tick(1); };
   // 1. The war (as m4/war.js). Engines whose war ended hold at the start of the epilogue
   const inWar = e => e.sim.S && !e.sim.S.dead && e.sim.S.phase === 'war' && !(e.sim.S.war && e.sim.S.war.ended);
-  for (let g = 0; g < 400000 && E.some(inWar); g++) { const e = E[g % P]; if (!inWar(e)) { if (e.sim.S && !e.sim.S.dead && e.sim.S.phase === 'epi') step(e); continue; } for (let s = 0; s < 4 && inWar(e); s++) step(e); }
+  const afterWar = e => e.sim.S && !e.sim.S.dead && (e.sim.S.phase === 'epi' || (e.sim.S.phase === 'war' && !!e.sim.S.pending));   // the epilogue hold, or the winner still at the Grail
+  for (let g = 0; g < 400000 && E.some(inWar); g++) { const e = E[g % P]; if (!inWar(e)) { if (afterWar(e)) step(e); continue; } for (let s = 0; s < 4 && inWar(e); s++) step(e); }
+  for (let g = 0; g < 20000 && E.some(e => e.sim.S && !e.sim.S.dead && e.sim.S.phase === 'war'); g++) { const e = E[g % P]; if (afterWar(e) || (e.sim.S && !e.sim.S.dead && e.sim.S.phase === 'war')) step(e); }   // a winner's wish, then into the epilogue
   if (E.some(inWar)) return fail(ri, 'stuck in the war: ' + E.filter(inWar).map(e => e.pid));
   // Engines that reached the epilogue hold there until every player is out of the war
   for (const e of E) { const v = e.sim.coopEpi(); if (v && !v.hold && !R.epi.open) fail(ri, `${e.pid} left the epilogue hold before the room opened it`); }

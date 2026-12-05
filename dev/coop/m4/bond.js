@@ -73,6 +73,8 @@ for (let k = 0; k < 6 && Object.keys(seen).length < 6; k++) {
 }
 ok(seen['For you'] && seen['Back to back'], 'both "saved" scenes were seen: ' + JSON.stringify(seen));
 ok(seen['A worthy rival'] && seen['Another servant'], 'both rival scenes were seen: ' + JSON.stringify(seen));
+// the quiet night is by chance: if the lives above lost their servant before it came, play a few more friendship lives just for it
+for (let s = 6100; s < 6112 && !(seen['A quiet night'] || seen['Night watch']); s++) { const x = toWar(s); if (!x) continue; const S = x.sim.S; S.war.rel = { h: S.hero, track: 'friend', why: 'test', stage: 2, pt: 60, open: 1, pick: 0 }; S.war.trust = 80; if (until(x, 'Night watch', 10)) seen['Night watch'] = 1; }
 ok(seen['A quiet night'] || seen['Night watch'], 'a quiet-night scene was seen: ' + JSON.stringify(seen));
 ok(seen['Tending wounds'] || seen['A warm meal'] || seen['When it is over'], 'one of the co-op war-morning scenes was seen: ' + JSON.stringify(seen));
 // a master under 18 at the contract: guardian scenes only, never the affection route
