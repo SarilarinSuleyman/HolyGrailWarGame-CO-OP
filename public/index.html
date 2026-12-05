@@ -16617,6 +16617,8 @@ function makeSim(){
     ch_.push({t:'Buy supplies',d:'Mana stones, bandages, a meal on the way',chips:[{l:'Servant mana +12',c:'up'},{l:'Wealth −3',c:'dn'}],off:S.st.wealth<3,f:()=>w.queue.push(()=>{ add({wealth:-3}); w.sm=clamp(w.sm+12); if(ch(.25)){ w.hp=clamp(w.hp+5); log('A jeweller sold you a stone with a little mana still in it — your servant’s wounds ease.','war'); } log(`You went to the market with ${h.name}. ${say('shop')}`,'war'); })});
     const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid());
     { const z=cwZ(w.cwZ), st=z&&cwZState(z.k); ch_.push({t:z?'Move your base':'Choose a base',d:z?`Your base: ${z.n}${st?st.s==='rival'?' · a rival master is there':st.s==='npc'?' · shared with another pair':st.s==='shared'?' · shared with your ally':' · yours alone':''}`:'Pick a part of the city to hold: mana, intel or a safe rest every night',f:()=>cwBasePick()}); }
+    { const so=w.cwSO||{}, n=['dream','place','bond'].filter(k=>so[k]).length, zk=cwSOZone(h), z=cwZ(zk);
+      ch_.push({t:'Walk the city together',d:so.place?`Spirit Origin records ${n}/3 · a quiet walk`:`Spirit Origin records ${n}/3 · somewhere in the city may echo your servant's legend`,chips:[{l:'Trust +2',c:'up'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+2); const zs=CW_ZONE.map(q=>q.k), at=!so.place&&ch(.45)?zk:pick(zs); if(!so.place&&at===zk) cwSOGain('place'); else log(`You walked ${cwZ(at).n.replace(/^The /,'the ')} with ${h.name} until the streetlights came on.`,'war'); })}); }
     ch_.push({t:'Study magecraft',d:'Research a new spell or art, or refine one you know',chips:[{l:'Wealth −2',c:'dn'},{l:'Servant mana −5',c:'dn'}],off:S.st.wealth<2||w.sm<10,f:()=>cwResPick()});
     if(hs.length) ch_.push({t:'Listen for rumours',d:'A café near the station hears everything',chips:[{l:'Intel on other masters ↑',c:'up'}],f:()=>w.queue.push(()=>{ const kn=w.cw.kn||(w.cw.kn={}); const x=pick(hs), v=ri(6,12)+Math.round(S.st.lore/20); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+v); log(`Over coffee you heard talk of ${x.name} — where they were seen, what they carried. (intel +${v}) ${say('rumour')}`,'war'); })}); }
   // ---- co-op zones: seven parts of the city. A master picks a base (a day action); every night the host tells everyone who sits where
@@ -16685,6 +16687,7 @@ function makeSim(){
     const nw=!c.ev||c.ev.k!==e.k||c.ev.d!==e.d; c.ev={k:e.k,d:e.d|0,u:e.u};
     if(nw){ log(`City news: ${CW_EV[e.k].n}. ${CW_EV[e.k].d}`,'notice'); const H_=c.hist||(c.hist=[]); if(H_.length<300) H_.push({d:w.day,k:'ev',n:CW_EV[e.k].n}); }
     if(c.evD===w.day||!w.heroAlive||S.dead) return; c.evD=w.day;
+    cwSONight();
     if(e.k==='ley'){ w.sm=clamp(w.sm+6); const z=cwZ(w.cwZ), st=z&&cwZState(z.k); if(z&&z.g==='mana'&&st&&st.m) w.sm=clamp(w.sm+Math.round(6*st.m)); }
     else if(e.k==='moon') w.hp=clamp(w.hp+5); }
   const cwEvNow=k=>{ const e=W().cw.ev; return !!(e&&e.k===k&&e.u>=W().day); };
@@ -16723,6 +16726,26 @@ function makeSim(){
   function cwOvPay(e){ const w=W(), c=w.cw, me=cwMePid(); if(!e||!me||e.k!=='duel'||!(e.win===me||(e.ws||[]).includes(me))) return; const paid=c.ovPaid||(c.ovPaid={}); if(paid[e.key]) return;
     const foe=[e.a,e.b,...(e.al||[])].find(p=>p!==me&&(c.bounty||[]).includes(p)); if(!foe) return; paid[e.key]=1;
     if((w.seals|0)<3){ w.seals=(w.seals|0)+1; log(`The overseer kept his word: for beating ${cwHName(foe)}'s servant, a Command Seal was restored to your hand.`,'war'); } else { add({wealth:6}); log(`The overseer kept his word: for beating ${cwHName(foe)}'s servant, an envelope of money was waiting at your door.`,'war'); } }
+  // ---- co-op Spirit Origin records: three glimpses of my servant's legend, each a scene and a small lasting gift.
+  // The Dream (a night when trust runs high) · the Place (walking the part of the city that echoes their legend) · the Bond (a deep bond)
+  // Kept in w.cwSO = {dream, place, bond} (the day each was found). English names and legends from public/combat/heroes.js when the page has it
+  const soH=id=>{ try{ const R=(typeof CombatHeroes!=='undefined'&&CombatHeroes)||(typeof CombatTurn!=='undefined'&&CombatTurn.HER); return R&&R.HEROES&&R.HEROES[id]||null; }catch(e){ return null; } };
+  const CW_SOZ=[[/Greek|Odyssey|Iliad|Roman|Herodotus|Norse|Viking|sea|Monte Cristo/i,'harbour'],[/Celtic|Ulster|Fenian|Mahabharata|Nibelung|Fairy|Seton|forest/i,'forest'],[/Arthurian|Golden Legend|French|Hundred Years|saint|Executor|Church/i,'church'],[/Japan|Heike|Sengoku|Bakumatsu|Shinch|Five Rings|Three Kingdoms|Water Margin|Qi/i,'bridge'],[/Mesopotam|Gilgamesh|Persia|Zoroast|Kings|Egypt/i,'centre'],[/London|Whitechapel|Holmes|Vienn|Russian|Moon Cell|BB/i,'res']];
+  function cwSOZone(h){ const x=soH(h.id), f=x&&x.from||''; for(const [re,k] of CW_SOZ) if(re.test(f)) return k; let a=0; for(const c of String(h.id)) a=(a*31+c.charCodeAt(0))|0; return CW_ZONE[Math.abs(a)%CW_ZONE.length].k; }
+  const CW_SO_L={
+    place:{p:'“…Forgive me. For a moment this place looked like home.”',c:'“Huh. Funny — the air here smells like somewhere I used to know.”',r:'“This ground remembers something of my age. Stand here a moment with me.”',k:'“Wait, wait! This spot — it feels like where I come from. Weird, right?”',m:'({N} stopped and would not walk on, looking at something only they could see.)'},
+    bond:{p:'“You have earned the right to know who I was. Not the legend — me.”',c:'“Alright. You want the real story? Not the one in the books? …Sit down.”',r:'“Few have heard this from my own lips. Count yourself among them.”',k:'“I never told anyone this part. Promise you won’t laugh?”',m:'({N} reached for your hand and, for the first time, let you feel their memories through the pass.)'}};
+  function cwSOGain(k){ const w=W(), h=hero(), x=soH(h.id), N=x?x.name:cwN(h), so=w.cwSO||(w.cwSO={}); if(so[k]) return; so[k]=w.day;
+    const from=x&&x.from?x.from:'an old legend', np=x&&x.np?x.np:cwNP(h), npD=x&&x.npD?x.npD.replace(/.$/,''):'';
+    const say=q=>{ try{ return cxV(h,CW_SO_L[q]); }catch(e){ return ''; } };
+    if(k==='dream'){ w.fit=Math.min(100,(w.fit==null?50:w.fit)+6); log(`That night you dreamed in someone else's memory: ${x&&x.title?'the '+x.title+', ':''}out of ${from}. You saw ${np}${npD?' — '+npD.charAt(0).toLowerCase()+npD.slice(1):''}. You woke with the taste of another age in your mouth: ${N}'s. (Spirit Origin record: the Dream · compatibility +6)`,'war'); }
+    else if(k==='place'){ const z=cwZ(cwSOZone(h)); log(`At ${z?z.n:'the edge of the city'} ${N} stopped. ${say('place')} Something here is like ${from}. (Spirit Origin record: the Place · servant mana +3 every night)`,'war'); }
+    else { log(`${N} told you, unasked, about the life before the summons. ${say('bond')} (Spirit Origin record: the Bond · servant health +3 every night)`,'war'); }
+    const H_=w.cw.hist||(w.cw.hist=[]); if(H_.length<300) H_.push({d:w.day,k:'so',pid:cwMePid(),n:{dream:'the Dream',place:'the Place',bond:'the Bond'}[k]}); }
+  function cwSONight(){ const w=W(), so=w.cwSO||{}; if(!w.heroAlive||S.dead) return;
+    if(so.place) w.sm=clamp(w.sm+3); if(so.bond) w.hp=clamp(w.hp+3);
+    if(!so.dream&&w.trust>=55&&ch(.2+(w.trust-55)/150)) cwSOGain('dream');
+    if(!so.bond){ const r=typeof relOf==='function'?relOf():null; if((r&&r.h===S.hero&&r.stage>=2)||w.trust>=78) cwSOGain('bond'); } }
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters
