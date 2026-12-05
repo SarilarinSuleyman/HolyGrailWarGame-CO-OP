@@ -112,6 +112,7 @@ function pick(sim) {
   const org = cs.findIndex(c => ['A letter from the Clock Tower', 'An executor at your door', 'An Atlas alchemist', 'A mage hunter’s offer'].includes(c.t) && !c.off);
   if (org >= 0) return org;   // secret organisations' offers
   if (['A letter from the Clock Tower', 'An executor at your door', 'An Atlas alchemist', 'A mage hunter’s offer'].includes(d.title)) return 0;
+  if (d.title !== 'A day in the city') { const city = cs.findIndex(c => c.t === 'A day in the city' && !c.off); if (city >= 0 && rnd() < 0.7) return city; }   // the co-op day menu
   const walk = cs.findIndex(c => c.t === 'Walk the city together' && !c.off);
   if (walk >= 0 && rnd() < 0.2) return walk;   // Spirit Origin records (the Place; trust for the Bond)
   const study = cs.findIndex(c => c.t === 'Study magecraft' && !c.off);
@@ -126,6 +127,7 @@ function pick(sim) {
   const scout = cs.findIndex(c => c.t === '정찰을 나간다' && !c.off);
   if (raid >= 0 && scout >= 0 && rnd() < 0.5) return scout;   // two scouts may run into each other
   if (d.title === 'Which master will you strike?') { const k = cs.findIndex(c => c.t !== '그만둔다'); if (k >= 0) return k; }
+  if (d.title === 'A day in the city') { const ok = cs.map((c, i) => !c.off && c.t !== 'Back' ? i : -1).filter(i => i >= 0); if (ok.length) return ok[Math.floor(rnd() * ok.length)]; }
   const a = sim.autoChoice(d); if (NEW_DAY.includes((cs[a] || {}).t) && cs.some(c => c.auto && !c.off)) stat.afkNew++;   // an absent master (the timer) never spends the day on the new co-op actions
   return a;
 }

@@ -9124,7 +9124,7 @@ function makeSim(){
     ];
     riteDayChoice(ch_); cxDayActs(ch_); if(w.cw) cwDayActs(ch_);
     w.resumeAt=(w.queue.length||w.battle)?null:'day';
-    decide({title:`제${w.day}일 · 낮`,body:statusBody('낮'),war:true,choices:ch_.map(c=>({...c,f:()=>{c.f(); w.queue.push(()=>dayEvent(),()=>masterEvent(false),()=>nightStart());}}))});
+    decide({title:`제${w.day}일 · 낮`,body:statusBody('낮'),war:true,choices:ch_.map(c=>c.sub?c:({...c,f:()=>{c.f(); w.queue.push(()=>dayEvent(),()=>masterEvent(false),()=>nightStart());}}))});   // sub: a co-op menu that ends the day itself (cwDayFin)
     if(w.resumeAt){ LASTWAR=serial(); H.save(); }
   }
   function statusBody(t){
@@ -16653,19 +16653,25 @@ function makeSim(){
     train:{p:'“Again. …Good. You are learning to read my movements — that may save us both.”',c:'“Not bad! Keep your guard up, though — out there they won’t go easy on you.”',r:'“You keep pace with a king. Hm. Perhaps you are worthy of the title of master after all.”',k:'“Phew! That was fun! Let’s do it again tomorrow — I’ll go easy. Maybe.”',m:'({N} showed you the same move three times, slower each time, until you had it.)'},
     shop:{p:'“A market in the middle of a war. People go on living — it is a comforting thing to see.”',c:'“Oh, look at this place! …Right, right, supplies first. But after that?”',r:'“The goods of this age are curious. Buy the finest — a king’s master should not make do.”',k:'“Can we get that? And that? …Fine, just the mana stones. But I’m remembering this.”',m:'({N} carried every bag, and looked at the stalls with quiet curiosity.)'},
     rumour:{p:'“Every whisper is a thread. Pull enough of them and the others’ plans come loose.”',c:'“Gossip’s half lies — but the other half’s gold. Let’s see what sticks.”',r:'“Let the commoners talk. A wise ruler listens to all of it.”',k:'“Ooh, secrets! Did you hear the one about the master with the red coat?”',m:'({N} listened from the corner of the café, and tapped your hand once whenever a name came up twice.)'}};
-  function cwDayActs(ch_){ const w=W(); if(!S.coop||!w.cw||!w.heroAlive) return; const h=hero(), say=k=>{ try{ return cxV(h,CW_DAY_L[k]); }catch(e){ return ''; } };
-    cwPersonalEv(); cwLifeEv(); cwOrgOffer(); cwOrgAct(ch_); cwAllyDay();
+  // the rest of a war day once a co-op action is chosen (the same steps the day menu adds to its own choices) · going back to the day menu
+  const cwDayFin=()=>{ W().queue.push(()=>dayEvent(),()=>masterEvent(false),()=>nightStart()); };
+  const CW_DBACK={t:'Back',d:'Choose something else',f:()=>{ dayDecision(); return ''; }};
+  function cwDayActs(top){ const w=W(); if(!S.coop||!w.cw||!w.heroAlive) return; const h=hero(), say=k=>{ try{ return cxV(h,CW_DAY_L[k]); }catch(e){ return ''; } }, ch_=[];
+    cwPersonalEv(); cwLifeEv(); cwOrgOffer(); cwOrgAct(top); cwAllyDay();
     { const zs=w.cw.zn||{}, al=cwPactsOn().map(cwPactO), az=CW_ZONE.find(z=>(zs[z.k]&&zs[z.k].h||[]).some(p=>al.includes(p))&&z.k!==w.cwZ);   // a shared base with an ally
       if(az) ch_.push({t:'Share a base with your ally',d:`Move into ${az.n} beside your ally: a shared base gives more, and two masters guard it better`,f:()=>w.queue.push(()=>{ w.cwZ=az.k; w.cw.znS=''; log(`You moved your things into ${az.n}, next door to your ally. Two sets of wards on one street.`,'war'); })}); }
     ch_.push({t:'Train together',d:'Spar with your servant all afternoon',chips:[{l:'Trust +3',c:'up'},{l:'Servant mana −6',c:'dn'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+3); w.sm=clamp(w.sm-6); add({health:-1,will:1}); log(`You trained with ${cwN(h)} until the light went. ${say('train')}`,'war'); })});
     ch_.push({t:'Buy supplies',d:'Mana stones, bandages, a meal on the way',chips:[{l:'Servant mana +12',c:'up'},{l:'Wealth −3',c:'dn'}],off:S.st.wealth<3,f:()=>w.queue.push(()=>{ add({wealth:-3}); w.sm=clamp(w.sm+12); if(ch(.25)){ w.hp=clamp(w.hp+5); log('A jeweller sold you a stone with a little mana still in it — your servant’s wounds ease.','war'); } log(`You went to the market with ${cwN(h)}. ${say('shop')}`,'war'); })});
     const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid());
-    { const z=cwZ(w.cwZ), st=z&&cwZState(z.k); ch_.push({t:z?'Move your base':'Choose a base',d:z?`Your base: ${z.n}${st?st.s==='rival'?' · a rival master is there':st.s==='npc'?' · shared with another pair':st.s==='shared'?' · shared with your ally':' · yours alone':''}`:'Pick a part of the city to hold: mana, intel or a safe rest every night',f:()=>cwBasePick()}); }
+    { const z=cwZ(w.cwZ), st=z&&cwZState(z.k); ch_.push({t:z?'Move your base':'Choose a base',d:z?`Your base: ${z.n}${st?st.s==='rival'?' · a rival master is there':st.s==='npc'?' · shared with another pair':st.s==='shared'?' · shared with your ally':' · yours alone':''}`:'Pick a part of the city to hold: mana, intel or a safe rest every night',sub:true,f:()=>cwBasePick()}); }
     { const so=w.cwSO||{}, n=['dream','place','bond'].filter(k=>so[k]).length, zk=cwSOZone(h), z=cwZ(zk);
       ch_.push({t:'Walk the city together',d:so.place?`Spirit Origin records ${n}/3 · a quiet walk`:`Spirit Origin records ${n}/3 · somewhere in the city may echo your servant's legend`,chips:[{l:'Trust +2',c:'up'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+2); const zs=CW_ZONE.map(q=>q.k), at=!so.place&&ch(.45)?zk:pick(zs); if(!so.place&&at===zk) cwSOGain('place'); else log(`You walked ${cwZ(at).n.replace(/^The /,'the ')} with ${cwN(h)} until the streetlights came on.`,'war'); })}); }
     { const T=cwTaste(h); ch_.push({t:'Cook for your servant',d:T?`${cwN(h)} likes ${T[0]}`:'A warm meal at home, war or no war',chips:[{l:'Trust ↑',c:'up'},{l:'Servant mana +4',c:'up'},{l:'Wealth −1',c:'dn'}],off:S.st.wealth<1,f:()=>w.queue.push(()=>cwCook())}); }
-    ch_.push({t:'Study magecraft',d:'Research a new spell or art, or refine one you know',chips:[{l:'Wealth −2',c:'dn'},{l:'Servant mana −5',c:'dn'}],off:S.st.wealth<2||w.sm<10,f:()=>cwResPick()});
-    if(hs.length) ch_.push({t:'Listen for rumours',d:'A café near the station hears everything',chips:[{l:'Intel on other masters ↑',c:'up'}],f:()=>w.queue.push(()=>{ const kn=w.cw.kn||(w.cw.kn={}); const x=pick(hs), v=ri(6,12)+Math.round(S.st.lore/20); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+v); log(`Over coffee you heard talk of ${x.name} — where they were seen, what they carried. (intel +${v}) ${say('rumour')}`,'war'); })}); }
+    ch_.push({t:'Study magecraft',d:'Research a new spell or art, or refine one you know',chips:[{l:'Wealth −2',c:'dn'},{l:'Servant mana −5',c:'dn'}],off:S.st.wealth<2||w.sm<10,sub:true,f:()=>cwResPick()});
+    if(hs.length) ch_.push({t:'Listen for rumours',d:'A café near the station hears everything',chips:[{l:'Intel on other masters ↑',c:'up'}],f:()=>w.queue.push(()=>{ const kn=w.cw.kn||(w.cw.kn={}); const x=pick(hs), v=ri(6,12)+Math.round(S.st.lore/20); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+v); log(`Over coffee you heard talk of ${x.name} — where they were seen, what they carried. (intel +${v}) ${say('rumour')}`,'war'); })});
+    cwDaySub(top,ch_); }
+  function cwDaySub(top,ch_){ if(!ch_.length) return; const w=W(), so=w.cwSO||{}, z=cwZ(w.cwZ);
+    top.push({t:'A day in the city',d:`Train, shop, cook, study, walk the city${z?` · base: ${z.n}`:' · no base yet'} · Spirit Origin ${['dream','place','bond'].filter(k=>so[k]).length}/3`,sub:true,f:()=>decide({title:'A day in the city',body:'How will you spend today?',war:true,choices:[...ch_.map(c=>c.sub?c:{...c,f:()=>{ const r=c.f(); cwDayFin(); return r; }}),CW_DBACK]})}); }
   // ---- co-op zones: seven parts of the city. A master picks a base (a day action); every night the host tells everyone who sits where
   // (w.cw.zn = {zone: {h:[player ids], n:NPC pairs}}). A zone held alone gives its gift: mana for the servant, intel on the other masters,
   // or a safe rest. An NPC pair in it halves that, another master who is not an ally takes it away. Allies sharing a base get more (a shared base).
@@ -16695,7 +16701,7 @@ function makeSim(){
     else { const hs=(c.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid()); if(hs.length){ const kn=c.kn||(c.kn={}), x=pick(hs); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+Math.round(4*st.m)); } } }
   function cwBasePick(){ const w=W(), me=cwMePid();
     decide({title:'Where will you make your base?',body:'Your base gives its gift every night it is yours alone. Another pair there halves it, a rival master takes it away. An ally in the same zone makes it stronger.',war:true,choices:[...CW_ZONE.map(z=>{ const v=((w.cw.zn||{})[z.k])||{h:[],n:0}, o=v.h.filter(p=>p!==me), riv=o.filter(p=>!cwAllyOf(p)).length, al=o.length-riv;
-      return {t:z.n+(w.cwZ===z.k?' (your base)':''),d:`${z.d}. Gives ${CW_ZG[z.g]}.${riv?' A rival master is there.':''}${al?' Your ally is there.':''}${v.n?' Another pair keeps a workshop there.':''}`,off:w.cwZ===z.k,auto:!riv,f:()=>w.queue.push(()=>{ const was=w.cwZ; w.cwZ=z.k; w.cw.znS=''; log(was?`You moved your base to ${z.n}.`:`You set up your base in ${z.n}: wards on the doors, a circle on the floor.`,'war'); })}; }),{...BACK}]}); }
+      return {t:z.n+(w.cwZ===z.k?' (your base)':''),d:`${z.d}. Gives ${CW_ZG[z.g]}.${riv?' A rival master is there.':''}${al?' Your ally is there.':''}${v.n?' Another pair keeps a workshop there.':''}`,off:w.cwZ===z.k,auto:!riv,f:()=>{ w.queue.push(()=>{ const was=w.cwZ; w.cwZ=z.k; w.cw.znS=''; log(was?`You moved your base to ${z.n}.`:`You set up your base in ${z.n}: wards on the doors, a circle on the floor.`,'war'); }); cwDayFin(); }}; }),CW_DBACK]}); }
   // ---- co-op magic research: a war day spent on study (money and servant mana) moves a project on; a master whose arts suit it goes faster.
   // Finished projects are new battle spells or arts that work by themselves (public/combat/turn.js SPELLS / PASSIVE), up to level 3,
   // or a refined spell the master already knows (its level +1, at most 4). Kept in w.cwRes = {p:{project:points}, lv:{project:level}, ref:{spell:+levels}}
@@ -16717,7 +16723,7 @@ function makeSim(){
     const known=Object.keys(mg).filter(k=>!CW_RES.some(r=>r.k===k));
     if(known.length) ch_.push({t:'Refine a spell you know',d:`Rework a spell's formula until it comes faster and harder (its level +1, at most 4) · ${known.map(k=>{ const M=(typeof CombatTurn!=='undefined'&&CombatTurn.SPELLS||{})[k]; return (M?M.n:k)+' '+mg[k]; }).join(', ')}`,off:known.every(k=>mg[k]>=4),auto:true,f:()=>w.queue.push(()=>{ cost(); const k=known.filter(q=>mg[q]<4).sort((a,b)=>mg[a]-mg[b])[0]; if(!k) return; R.p.ref=(R.p.ref|0)+cwResSp('thrift');
       if(R.p.ref>=4){ R.p.ref=0; R.ref[k]=(R.ref[k]|0)+1; log(`You reworked a spell's formula from the first line: it is a level stronger now.`,'war'); } else log(`You spent the day reworking an old spell's formula. (${R.p.ref}/4)`,'war'); })});
-    decide({title:'What will you study?',body:'A day of research costs money and some of your servant’s mana. Projects that suit the arts you learned go faster.',war:true,choices:[...ch_,{...BACK}]}); }
+    decide({title:'What will you study?',body:'A day of research costs money and some of your servant’s mana. Projects that suit the arts you learned go faster.',war:true,choices:[...ch_.map(c=>({...c,f:()=>{ c.f(); cwDayFin(); }})),CW_DBACK]}); }
   // ---- co-op world events. Shared ones the host rolls for the whole city (sent in the world's 'ev', lasting a few nights);
   // personal ones each master's own engine rolls at the start of a war day
   const CW_EV={
@@ -16849,7 +16855,7 @@ function makeSim(){
       {t:'No thanks',f:()=>'He shrugged and left a phone number on a matchbook.'}]}};
   function cwOrgOffer(){ const w=W(); if(w.cwOrgP&&w.cwOrgP.d>=w.day-1) return; if(ch(.12)) w.cwOrgP={k:pick(Object.keys(CW_ORGP)),d:w.day}; }
   function cwOrgAct(ch_){ const w=W(), o=w.cwOrgP; if(!o||o.d<w.day-1||o.used||!CW_ORGP[o.k]) return; const X=CW_ORGP[o.k];
-    ch_.unshift({t:X.t,d:X.d,f:()=>decide({title:X.t,body:X.body,war:true,choices:[...X.ch.map(c=>({t:c.t,d:c.d,auto:false,f:()=>w.queue.push(()=>{ o.used=1; const r=c.f(w); if(r) log(r,'war'); const H_=w.cw.hist||(w.cw.hist=[]); if(H_.length<300) H_.push({d:w.day,k:'org',n:`${X.t}: ${c.t.toLowerCase()}`}); })})),{...BACK}]})}); }
+    ch_.unshift({t:X.t,d:X.d,sub:true,f:()=>decide({title:X.t,body:X.body,war:true,choices:[...X.ch.map(c=>({t:c.t,d:c.d,auto:false,f:()=>{ cwDayFin(); w.queue.unshift(()=>{ o.used=1; const r=c.f(w); if(r) log(r,'war'); const H_=w.cw.hist||(w.cw.hist=[]); if(H_.length<300) H_.push({d:w.day,k:'org',n:`${X.t}: ${c.t.toLowerCase()}`}); }); }})),CW_DBACK]})}); }
   // ---- co-op alliances, part two: days spent with an ally. Both allies' engines draw the same scene on the same day (from the pact and
   // the day, no message needed): dinner together, a joint patrol, a sparring match between the servants, a secret shared, and the two
   // servants talking — servants from the same legend or region have their own lines
