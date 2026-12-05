@@ -19806,9 +19806,19 @@ const AF_TIP={
   cruel:['잔혹 · 아직 옅습니다. 짙어지면 「연민」·「명예」를 중시하는 서번트와 멀어지고, 「야망」을 따르는 서번트와 가까워집니다.','잔혹 · 「연민」·「명예」를 중시하는 서번트와 멀어지고, 「야망」을 따르는 서번트와 가까워집니다.'],
   taboo:['금기 · 아직 옅습니다. 짙어지면 「명예」·「충성」을 중시하는 서번트와 멀어지고, 「자유」·「야망」을 따르는 서번트와 가까워집니다.','금기 · 「명예」·「충성」을 중시하는 서번트와 멀어지고, 「자유」·「야망」을 따르는 서번트와 가까워집니다.'],
   zeal:['근원 집착 · 아직 옅습니다. 짙어지면 「연민」을 중시하는 서번트와 멀어지고, 「야망」을 따르는 서번트와 가까워집니다.','근원 집착 · 「연민」을 중시하는 서번트와 멀어지고, 「야망」을 따르는 서번트와 가까워집니다.']};
+// co-op: the five dispositions of the Fate world (only co-op lives build them)
+Object.assign(AF_N,{hero:'Ideal of Justice',king:'Way of the King',devotion:'Devotion',wander:'Wanderlust',origin:'Awakened Origin'});
+Object.assign(AF_TH,{hero:3,king:3,devotion:3,wander:3,origin:4});
+Object.assign(AF_TIP,{
+  hero:['Ideal of Justice · still faint. When it deepens, servants who value Honour and Compassion draw closer, and those driven by Ambition drift away. Reinforcement, barriers, Black Keys and Bajiquan come more easily.','Ideal of Justice · servants who value Honour and Compassion draw closer; those driven by Ambition drift away. Reinforcement, barriers, Black Keys and Bajiquan come more easily.'],
+  king:['Way of the King · still faint. When it deepens, servants driven by Ambition and Loyalty draw closer. Elemental, mental and jewel magecraft come more easily.','Way of the King · servants driven by Ambition and Loyalty draw closer. Elemental, mental and jewel magecraft come more easily.'],
+  devotion:['Devotion · still faint. When it deepens, servants who value Loyalty and Compassion draw closer, and those who prize Freedom drift away. Healing, barriers and familiars come more easily.','Devotion · servants who value Loyalty and Compassion draw closer; those who prize Freedom drift away. Healing, barriers and familiars come more easily.'],
+  wander:['Wanderlust · still faint. When it deepens, servants who prize Freedom draw closer, and those who value Loyalty drift away. Runes, familiars and astrology come more easily.','Wanderlust · servants who prize Freedom draw closer; those who value Loyalty drift away. Runes, familiars and astrology come more easily.'],
+  origin:['Awakened Origin · still faint. When it deepens, servants driven by Ambition and Freedom draw closer, and those who value Honour drift away. Alchemy, puppetry, curses and necromancy come more easily.','Awakened Origin · servants driven by Ambition and Freedom draw closer; those who value Honour drift away. Alchemy, puppetry, curses and necromancy come more easily.']});
+const afKeys=S=>S&&S.coop?[...AF_K,'hero','king','devotion','wander','origin']:AF_K;
 const AF_HINT='짙은 성향은 소환되는 서번트와 궁합, 갈림길의 선택지를 바꿉니다. 칩을 누르면 자세히 볼 수 있습니다.';
 let afSel=null;
-function affRender(S){ const el=$('#affs'); if(!el) return; const A=S.aff||{}, ks=AF_K.filter(k=>(A[k]||0)>0);
+function affRender(S){ const el=$('#affs'); if(!el) return; const A=S.aff||{}, ks=afKeys(S).filter(k=>(A[k]||0)>0);
   if(!ks.length){ el.innerHTML=''; afSel=null; return; } if(afSel&&!ks.includes(afSel)) afSel=null;
   const tip=k=>AF_TIP[k][(A[k]||0)>=AF_TH[k]?1:0];
   el.innerHTML=`<div class="af-box"><div class="af-row"><span class="af-lb">성향</span>${ks.map(k=>{ const v=A[k], on=v>=AF_TH[k], lv=v>=8?'깊음':on?'짙음':'옅음';
