@@ -6513,7 +6513,49 @@ function makeSim(){
       {t:'Spend it quietly',d:'Will ↑',f:()=>{ add({will:2}); return 'You took yourself out for a long walk and a good meal. That was enough.'; }}]},
     {id:'cx_l_dream',a:[12,40],w:1,c:()=>S.coop&&preWar(),txt:()=>'You dreamed of a stranger on a battlefield from another age — armour, banners, a wind that smelled of iron. They turned as if they could see you.',ch:[
       {t:'Write it down',d:'Lore ↑',auto:true,f:()=>{ add({lore:1,mana:1}); return 'Your notes read like a legend you had never heard of. You kept them.'; }},
-      {t:'Try to forget it',d:'Will ↑',f:()=>{ add({will:1}); return 'By lunch the dream was gone. Mostly.'; }}]});
+      {t:'Try to forget it',d:'Will ↑',f:()=>{ add({will:1}); return 'By lunch the dream was gone. Mostly.'; }}]},
+    {id:'cx_l_job',a:[15,40],w:1.3,c:()=>S.coop&&preWar(),txt:()=>"A café near the station put up a sign: part-time help wanted.",ch:[
+      {t:"Take the job",d:"Wealth ↑",auto:true,f:()=>{ add({wealth:2,health:-1}); return "Early mornings, burnt fingers, regulars who knew your order before you did. The money was good."; }},
+      {t:"Ask for evenings only",d:"Wealth ↑ Lore ↑",f:()=>{ add({wealth:1,lore:1}); return "Quiet shifts. You studied behind the counter between customers."; }},
+      {t:"Walk on by",f:()=>{ return "You had enough on your plate."; }}]},
+    {id:'cx_l_cat',a:[6,40],w:1.2,c:()=>S.coop&&preWar(),txt:()=>"A thin stray cat started waiting outside your door every evening.",ch:[
+      {t:"Feed it",d:"Will ↑",auto:true,f:()=>{ add({will:1,wealth:-1}); return "A week later it was sleeping on your bed as if it had always lived there."; }},
+      {t:"Take it to a shelter",d:"Lore ↑",f:()=>{ add({lore:1}); return "The volunteer promised it would find a good home. You checked their page for a month."; }},
+      {t:"Leave it be",f:()=>{ return "One evening it was not there any more."; }}]},
+    {id:'cx_l_snow',a:[6,40],w:1,c:()=>S.coop&&preWar(),txt:()=>"The first snow of the year fell overnight. The city was white and silent.",ch:[
+      {t:"Go out and walk in it",d:"Health ↑ Will ↑",auto:true,f:()=>{ add({health:1,will:1}); return "Your footprints were the first on the street. You felt like the only person awake in the world."; }},
+      {t:"Stay in with something warm",d:"Health ↑",f:()=>{ add({health:2}); return "Tea, a blanket and a window. Some mornings are perfect."; }}]},
+    {id:'cx_l_letter',a:[14,40],w:1,c:()=>S.coop&&preWar(),txt:()=>"A letter arrived from an old friend you had not heard from in years.",ch:[
+      {t:"Write back at length",d:"Bond ↑",auto:true,f:()=>{ add({bond:2}); return "You wrote four pages. They wrote back five. It was as if no time had passed."; }},
+      {t:"Call them instead",d:"Bond ↑ Wealth ↓",f:()=>{ add({bond:2,wealth:-1}); return "Two hours on the phone. You laughed more than you had all year."; }},
+      {t:"Put it in a drawer",d:"Will ↓",f:()=>{ add({will:-1}); return "You meant to answer. You never quite did."; }}]},
+    {id:'cx_l_wallet',a:[12,40],w:1,c:()=>S.coop&&preWar(),txt:()=>"You found a wallet on a park bench, fat with cash.",ch:[
+      {t:"Hand it to the police",d:"Will ↑",auto:true,f:()=>{ add({will:2}); return "The owner sent a thank-you card and a box of sweets."; }},
+      {t:"Track down the owner yourself",d:"Lore ↑ Bond ↑",f:()=>{ add({lore:1,bond:1}); return "A little magecraft and a lot of walking. The old man cried when you found him."; }},
+      {t:"Keep the money",d:"Wealth ↑ Will ↓",f:()=>{ add({wealth:3,will:-2}); return "It paid the rent. It did not feel good."; }}]},
+    {id:'cx_l_blackout',a:[10,40],w:1,c:()=>S.coop&&preWar(),txt:()=>"A storm knocked out the power across the whole district for a night.",ch:[
+      {t:"Light candles and read",d:"Lore ↑",auto:true,f:()=>{ add({lore:2}); return "By candlelight, the old book of spells looked like what it was: something meant to be read in the dark."; }},
+      {t:"Practise magecraft in the dark",d:"Mana ↑",f:()=>{ add({mana:2}); return "With no lights, the glow of your own circuits was the brightest thing in the room."; }},
+      {t:"Go to sleep early",d:"Health ↑",f:()=>{ add({health:2}); return "Twelve hours of sleep. You had forgotten what that felt like."; }}]},
+    {id:'cx_l_magician',a:[8,30],w:0.9,c:()=>S.coop&&preWar(),txt:()=>"A street magician was performing tricks by the fountain. One of them was not a trick.",ch:[
+      {t:"Watch closely",d:"Lore ↑ Mana ↑",auto:true,f:()=>{ add({lore:1,mana:1}); return "A real spell, hidden in plain sight. The magician caught your eye and winked."; }},
+      {t:"Report them to the local Association",d:"Lore ↑",f:()=>{ add({lore:1}); return "Someone in a grey coat thanked you. You never saw the magician again."; }},
+      {t:"Clap and walk on",d:"Will ↑",f:()=>{ add({will:1}); return "Whatever they were, they made the children laugh. That was enough."; }}]},
+    {id:'cx_l_lost',a:[10,40],w:0.9,c:()=>S.coop&&preWar(),txt:()=>"A little girl stood crying by the station gates. She had lost her mother.",ch:[
+      {t:"Stay with her until her mother comes",d:"Bond ↑",auto:true,f:()=>{ add({bond:2}); return "Forty minutes, two juice boxes and one very relieved mother."; }},
+      {t:"Find her mother with a quick spell",d:"Mana ↓ Bond ↑",f:()=>{ add({mana:-1,bond:2}); return "A thread of her hair, a whispered word. Her mother was two streets away."; }}]},
+    {id:'cx_l_karaoke',a:[16,40],w:0.9,c:()=>S.coop&&preWar(),txt:()=>"Your classmates dragged you to a karaoke box.",ch:[
+      {t:"Sing your heart out",d:"Bond ↑ Will ↑",auto:true,f:()=>{ add({bond:1,will:1}); return "You were terrible. Everyone cheered anyway."; }},
+      {t:"Hold the tambourine",d:"Bond ↑",f:()=>{ add({bond:1}); return "Someone has to keep the rhythm. You were very good at it."; }}]},
+    {id:'cx_l_fishing',a:[10,40],w:0.8,c:()=>S.coop&&preWar(),txt:()=>"A neighbour invited you to go fishing at dawn.",ch:[
+      {t:"Go",d:"Will ↑ Health ↑",auto:true,f:()=>{ add({will:1,health:1}); return "You caught nothing. The sunrise over the water made up for it."; }},
+      {t:"Sleep in",d:"Health ↑",f:()=>{ add({health:1}); return "The neighbour brought you a fish anyway."; }}]},
+    {id:'cx_l_sick',a:[8,40],w:0.8,c:()=>S.coop&&preWar(),txt:()=>"You came down with a bad flu and spent a week in bed.",ch:[
+      {t:"Rest properly",d:"Health ↑",auto:true,f:()=>{ add({health:1}); return "You slept, drank broth and watched the ceiling. Slowly, you got better."; }},
+      {t:"Study from bed",d:"Lore ↑ Health ↓",f:()=>{ add({lore:2,health:-1}); return "You finished three books and made the fever last two days longer."; }}]},
+    {id:'cx_l_moving',a:[18,40],w:0.7,c:()=>S.coop&&preWar(),txt:()=>"Your landlord was selling the building. You had a month to find a new place.",ch:[
+      {t:"A flat near the old town",d:"Mana ↑ Wealth ↓",auto:true,f:()=>{ add({mana:1,wealth:-1}); return "The old town has old ley lines. The flat has old pipes. You can live with both."; }},
+      {t:"Something cheap on the edge of the city",d:"Wealth ↑",f:()=>{ add({wealth:1}); return "Long commutes, quiet nights."; }}]});
   function relicRoom(){ return (S.relics||[]).length<3; }
   function addRelic(id){ S.relics=S.relics||[]; if(id&&!S.relics.includes(id)) S.relics.push(id); S.relSeen=S.relSeen||[]; if(id&&!S.relSeen.includes(id)) S.relSeen.push(id); }
   function offerRelic(pool){ const own=S.relics||[]; const ctk=S.coop&&H.coopTaken?(H.coopTaken()||[]):null;   // co-op: no catalyst for a class another player already holds
@@ -11447,6 +11489,12 @@ function makeSim(){
     baptism:{n:'세례영창',br:'church'}, blackkey:{n:'흑건',br:'church'}, agent:{n:'대행자 체술',br:'church'},
     bajiquan:{n:'팔극권',br:'martial'}, anshou:{n:'암수',br:'martial'}, sword:{n:'검술',br:'martial'}, gunfight:{n:'총기·근접 제압',br:'martial'}, exorcism:{n:'퇴마 체술',br:'martial'},
     charm:{n:'매혹의 마안',br:'gift'}, latent:{n:'잠재된 마안',br:'gift'}, regen:{n:'재생 능력',br:'gift'},
+    // co-op lives only (ART_CHAIN req: S.coop): five more lineages of the Fate world, in English
+    time:{n:'Time Alter',br:'magic'},
+    gravity:{n:'Gravity magecraft',br:'magic'},
+    imag:{n:'Imaginary-number magecraft',br:'magic'},
+    projection:{n:'Projection',br:'magic'},
+    spirit:{n:'Spirit evocation',br:'magic'},
   };
   // Family main line by origin: one is picked at birth (uses no RNG, so existing seeds' flow is unchanged)
   const FAMILY_ART={noble:['element','jewel','rune','barrier','necro','puppet','astro'],noble2:['element','jewel','rune','barrier','necro','puppet','astro'],fallen:['element','curse','alchemy','familiar'],church:['baptism'],exorcist:['exorcism']};
@@ -11538,6 +11586,11 @@ function makeSim(){
   function kitReveal(e){ if(!e||e.kitSeen||!e.master||e.cx) return; const k=npcKit(e)[0]; if(!k) return; const f=(k[1]>=4&&KIT_SIGN4[k[0]])||KIT_SIGN[k[0]]; if(!f) return; e.kitSeen=true; log(f(e.mname),'war'); }
   // ── Master techniques stage 2: linked events (elemental · bounded field · healing · curse) and proficiency ──
   const ART_CHAIN={
+    time:{st:'mana',max:3,req:()=>!!S.coop,ev:{1:["A clock in your room stopped when you looked at it, and started again when you looked away. Your circuits had done it — the first step of Time Alter.","An old notebook explained how a family once hid the flow of time inside a bounded field. You read it three times."],2:["You learned to speed your own heart for a moment, then slow it again. It hurt. It worked.","For one breath the falling rain hung still around you. You could have walked between the drops."],3:["Two counts at once: you doubled your own time and halved someone else’s. The rest of the world felt slow and far away.","A whole minute stretched into ten. You came back dizzy and certain: this lineage is yours."]}},
+    gravity:{st:'will',max:3,req:()=>!!S.coop,ev:{1:["A cup slid across the table towards your hand. You had not touched it. You had wanted it.","A visiting mage showed you how weight is only a number the world agrees on. You disagreed with it, a little."],2:["You pressed a stone into the floor until the boards cracked. Your circuits sang with it.","You learned to make your own body light enough to land from a roof without a sound."],3:["An iron gate bent under a weight no one could see. You stood in front of it, barely breathing hard.","You held a falling bookshelf in the air with one hand raised. Weight answers to you now."]}},
+    imag:{st:'mana',max:3,req:()=>!!S.coop,ev:{1:["Your shadow moved a moment after you did. Then it moved before. Imaginary numbers — the rarest of attributes — had found you.","A family record mentioned an ancestor who could fold things into the dark. You tried it with a coin. The coin is still gone."],2:["You learned to wrap your own shadow around a room until no light could find it.","Your shadow caught a thrown ball and kept it. You had to ask it twice to give it back."],3:["Shadows answered from three rooms away. The dark of the house listened to you now.","You stepped into your own shadow and out of another across the street. The rarest attribute, at last, was really yours."]}},
+    projection:{st:'will',max:3,req:()=>!!S.coop,ev:{1:["You pictured a knife so clearly that, for a heartbeat, it was in your hand. Then it shattered into light. Projection — Gradation Air.","A strange mage told you that a perfect copy needs only one thing: you must believe in it more than the world does."],2:["Trace on. A wooden practice sword formed in your hand and lasted a full minute before it faded.","You learned to read the history of a weapon by touching it — who made it, how it was used. Then you copied it."],3:["You traced a blade from a museum case down to the scratches on its hilt. It held its shape for an hour.","Steel answered steel. Whatever you have seen, you can now make again, if only for a while."]}},
+    spirit:{st:'bond',max:3,req:()=>!!S.coop,ev:{1:["On the anniversary of a death, you called softly, and something answered: a cold light that circled your hand. Spirit evocation.","An old priestess taught you the names you must never call and the ones that would come if asked kindly."],2:["The spirits of the house helped you find your lost key. They expected an offering. You left them milk.","A small fox-fire followed you home and stayed. It warms your circuits when you are tired."],3:["Seven lights came when you called, and went where you sent them. You were not afraid any more.","The dead of the city know your name now. They come when you need them, and leave when you ask."]}},
     element:{st:'mana',max:4,ev:{
       1:['촛불을 보다가 불꽃이 손짓을 따라 기우는 것을 알아차렸다. 원소를 다루는 마술의 첫걸음이었다.','낡은 마도서 한 권이 원소 변환의 기초를 설명하고 있었다. 물과 바람과 불이 같은 식으로 적혀 있었다.'],
       2:['원소 하나가 유난히 손에 감겼다. 속성을 정할 때가 되었다.','시계탑에서 온 편지에 속성 마술의 응용 과제가 담겨 있었다. 풀 수 있을 것 같았다.'],
@@ -11660,6 +11713,11 @@ function makeSim(){
   // Description box of the technique-event window: 'what you can do once learned' per lineage · stage. Numbers like quality multipliers are not shown
   const BODY_G=['몸 행동 ‘틈을 만든다’와 ‘서번트 등 뒤를 지킨다’를 쓸 수 있다','암습을 받으면 ‘몸으로 맞선다’를 쓸 수 있다'], BODY_UP=['맞대결에서 몸으로 맞설 때 더 강해진다','몸 행동을 거듭 쓸 때 덜 다친다'];
   const ART_INFO={
+    time:{1:["Combat magecraft “Time Alter”: your servant moves faster and dodges more"],2:["That magecraft grows stronger"],3:["That magecraft grows much stronger"]},
+    gravity:{1:["Combat magecraft “Gravity Press”: damage, and the enemy servant slows"],2:["That magecraft grows stronger"],3:["That magecraft grows much stronger"]},
+    imag:{1:["Combat magecraft “Shadow Veil”: the enemy servant cannot see to dodge"],2:["That magecraft grows stronger"],3:["That magecraft grows much stronger"]},
+    projection:{1:["Combat magecraft “Trace On”: a traced blade at the enemy servant"],2:["That magecraft grows stronger"],3:["That magecraft grows much stronger"]},
+    spirit:{1:["Combat magecraft “Spirit Call”: damage, and mana for your servant"],2:["That magecraft grows stronger"],3:["That magecraft grows much stronger"]},
     element:{1:['전투 지원 ‘강화 마술’을 쓸 수 있다'],2:['‘강화 마술’이 더 강해진다','마스터끼리 맞대결에서 마술로 공격할 때 힘이 실린다'],3:['‘강화 마술’이 크게 강해진다','맞대결의 마술 공격이 더 강해진다'],4:['맞대결의 마술 공격이 한층 더 강해진다']},
     barrier:{1:['전투 지원 ‘엄호 결계’를 쓸 수 있다'],2:['‘엄호 결계’가 막는 피해가 늘어난다','맞대결에서 마술로 막을 때 힘이 실린다','상대 거처의 결계를 풀 때 유리하다'],3:['‘엄호 결계’가 막는 피해가 크게 늘어난다','맞대결의 마술 방어가 더 강해진다'],4:['맞대결의 마술 방어가 한층 더 강해진다']},
     heal:{1:['전투 지원 ‘응급 치유’를 쓸 수 있다 · 지식 30 필요'],2:['‘응급 치유’의 회복이 늘어난다','‘몸을 추스른다’의 회복이 늘어난다'],3:['‘응급 치유’를 한 전투에서 두 번 쓸 수 있다','‘몸을 추스른다’의 회복이 더 늘어난다']},
@@ -11712,7 +11770,7 @@ function makeSim(){
   // which tilt the servant's compatibility (fitScore) and which lineages come easier (ART_AFF). At most one a year, each once a life.
   const ART_EN={element:'elemental magecraft',enhance:'reinforcement',barrier:'bounded fields',heal:'healing magecraft',mind:'mental interference',curse:'curses',jewel:'jewel magecraft',rune:'runes',
     alchemy:'alchemy',familiar:'familiars',necro:'necromancy',puppet:'puppetry',astro:'astrology',baptism:'the baptism rite',blackkey:'Black Keys',agent:'Executor body arts',bajiquan:'Bajiquan',
-    anshou:'hidden weapons',sword:'swordsmanship',gunfight:'gunfighting',exorcism:'exorcism arts'};
+    anshou:'hidden weapons',sword:'swordsmanship',gunfight:'gunfighting',exorcism:'exorcism arts',time:'Time Alter',gravity:'gravity magecraft',imag:'imaginary-number magecraft',projection:'Projection',spirit:'spirit evocation'};
   // a step in a lineage: xp toward the next stage if known, else its first stage (if there is room for it)
   function cxArt(id,xp){ const A=arts(), a=A[id], br=ARTS[id].br;
     if(a){ a.xp=(a.xp||0)+xp; const need=ART_NEED[(a.lv||0)+1]; if(need&&a.xp>=need&&a.xpAt==null) a.xpAt=S.age; return `Your ${ART_EN[id]} grew a little surer.`; }
@@ -11813,7 +11871,7 @@ function makeSim(){
   // Battle effect: introduction as now; proficient ×1.5 · high tier and above ×2, times quality
   const artMul=(...ids)=>{ let best=1; for(const id of ids){ const lv=artLv(id); if(lv>=2) best=Math.max(best,(lv>=3?2:1.5)*artQ(id)); } return best; };
   // Battle support actions granted by learned lineages (lineages without their own action yet use the closest shared action)
-  const ART_ACT={mind:['hex'],element:['buff'],enhance:['buff'],jewel:['buff'],curse:['hex'],necro:['hex'],astro:['hex'],familiar:['hex'],barrier:['ward'],puppet:['ward'],rune:['ward','heal'],heal:['heal'],alchemy:['heal']};
+  const ART_ACT={time:['buff'],gravity:['hex'],imag:['hex'],projection:['buff'],spirit:['heal'],mind:['hex'],element:['buff'],enhance:['buff'],jewel:['buff'],curse:['hex'],necro:['hex'],astro:['hex'],familiar:['hex'],barrier:['ward'],puppet:['ward'],rune:['ward','heal'],heal:['heal'],alchemy:['heal']};
   const actArts=k=>Object.keys(arts()).filter(id=>(ART_ACT[id]||[]).includes(k));
   const actLv=k=>Math.max(0,...actArts(k).map(id=>artLv(id)));
   const actQ=k=>{ const L=actArts(k).filter(id=>artLv(id)===actLv(k)); return L.length?Math.max(...L.map(artQ)):1; };
@@ -16815,18 +16873,46 @@ function makeSim(){
     fest:{p:'“The lanterns are lovely. I am glad we came, war or no war.”',c:'“Come on, one more stall! You only live once — well. Twice, in my case.”',r:'“A festival for the people. Good. Let them be happy; that is what a ruler guards.”',k:'“Takoyaki! Goldfish! A mask! I want all of it!”',m:'({N} won you a small prize at a stall, and pressed it into your hand without a word.)'},
     bday:{p:'“Your birthday? You should have told me. …Then let me say it properly: I am glad you were born.”',c:'“Wait, today? Why didn’t you say! Hang on — I’ll find a cake somewhere. Don’t move.”',r:'“The day of your birth is a day worth celebrating. I decree a feast.”',k:'“Happy birthday!! I’m singing, you can’t stop me!”',m:'({N} set a small cake in front of you with a single candle, and waited for you to blow it out.)'},
     dream:{p:'“I dreamed too. Of a quiet morning — and you were there.”',c:'“Weird. I had a dream like that too. Just a normal day. It was nice.”',r:'“In my dream we were not master and servant. Strange. I did not dislike it.”',k:'“We had the same dream?! That’s fate, totally fate!”',m:'({N} looked at you a long time, as if they had seen the same thing in the night.)'}};
+  // more ordinary days (any servant) and quiet romantic moments (a servant on the love track, by the stage of the bond)
+  Object.assign(CW_LIFE_L,{
+    rain:{p:'“The rain will not stop tonight. Then let us not go out, just this once.”',c:'“Rain day! No fighting in this. Want to play cards?”',r:'“Even kings wait out the storm. Bring tea.”',k:'“It’s pouring! Let’s build a blanket fort!”',m:'({N} sat by the window and listened to the rain with you, saying nothing at all.)'},
+    cat:{p:'“It followed me home. I could hardly leave it in the cold.”',c:'“Look who I found! We’re keeping him. Right? Right?”',r:'“This creature has sworn fealty to me. It may stay.”',k:'“Kitty! Kitty kitty kitty! Can we name it?”',m:'({N} held out a small, wet cat to you as if presenting a treasure.)'},
+    stars:{p:'“In my time the stars were the same. That is a comfort.”',c:'“See that one? I used to steer by it. Funny — it’s still there.”',r:'“The heavens have not changed. Only the men below them.”',k:'“So many! Make a wish! Quick, before it goes!”',m:'({N} pointed out one star after another, and you lost count.)'},
+    tv:{p:'“This box shows such strange plays. I find I cannot look away.”',c:'“Shh, it’s the good part! …No, I’m not crying.”',r:'“A theatre in every house. Your age is generous to its people.”',k:'“One more episode! Just one! Okay two!”',m:'({N} had fallen asleep in front of the television, the remote still in hand.)'},
+    laundry:{p:'“A servant may fold shirts as well as wield a blade. Allow me.”',c:'“Laundry day! I’m good at this. Mostly. Don’t check the socks.”',r:'“I have never done this. …Show me. Once.”',k:'“I shrank your sweater. Sorry! It’s cute small though!”',m:'({N} folded every shirt with the same care they gave their weapon.)'},
+    photo:{p:'“A picture? Of me? …Very well. Let me stand straight.”',c:'“Say cheese! No, both of us. Get in here!”',r:'“Capture me in my best light. All of them are my best light.”',k:'“Selfie! Peace sign! One more, I blinked!”',m:'({N} looked at the photograph for a long time, then asked if they could keep it.)'},
+    cold:{p:'“You are burning up. Lie down — I will not hear otherwise.”',c:'“You caught a cold? In the middle of a war? Unbelievable. …Here, soup.”',r:'“You will rest. That is a command, Master, and I outrank you in this.”',k:'“Don’t die! I made porridge! It’s mostly okay!”',m:'({N} sat by your bed all night and changed the cloth on your forehead when it warmed.)'},
+    market:{p:'“They sell everything here. I had no idea bread came in so many shapes.”',c:'“I haggled him down to half. You’re welcome.”',r:'“A fine market. I have purchased its finest apples. And the stall.”',k:'“Free samples! Free samples everywhere!”',m:'({N} came back with a bag of fruit and gave you the best one.)'},
+    kids:{p:'“The children in the park asked me to play. I could hardly refuse.”',c:'“Those kids are tough! I lost at tag three times.”',r:'“They called me their knight. I have accepted the post.”',k:'“They taught me a game with chalk! I’m the champion now!”',m:'({N} came home with chalk on their sleeves, looking quietly pleased.)'},
+    shrine:{p:'“I made a prayer for your safety. I hope the gods of this land do not mind a stranger.”',c:'“Got a fortune slip. Great luck! …Okay, it said “small luck”. Close enough.”',r:'“I left an offering. A king respects the gods of every land he walks.”',k:'“Ring the bell! Clap clap! Did you wish for something?”',m:'({N} tied their fortune slip to the branch beside yours.)'},
+    umbrella:{p:'“There is only one umbrella. …Then stand closer, Master.”',c:'“Only one? Huh. Guess we share. Don’t get the wrong idea.”',r:'“Come under. A king does not let what is his get wet.”',k:'“Umbrella for two! This is so romantic! …I said that out loud, didn’t I.”',m:'({N} held the umbrella over you the whole way home, and their own shoulder was soaked.)'},
+    shoulder:{p:'“Forgive me — I must have dozed. Your shoulder is… warm.”',c:'“Oh. I fell asleep on you. …You could’ve moved, you know. You didn’t, huh.”',r:'“I allowed myself to rest. Do not speak of it. …Do not move yet, either.”',k:'“I fell asleep on you! Five more minutes. Please?”',m:'({N} woke with their head on your shoulder, and did not move it.)'},
+    hand:{p:'“The crowd is thick. Hold my hand, so we are not parted.”',c:'“Your hand’s cold. Here. …Just till we get home.”',r:'“Take my hand. I do not offer it lightly.”',k:'“Holding hands! Like a real couple! …Wait, are we?”',m:'({N}’s fingers found yours in the crowd, and stayed there.)'},
+    dance:{p:'“I knew dances of my own age. Will you let me teach you one?”',c:'“Dance with me. Come on, nobody’s watching. Okay, the cat is.”',r:'“A king’s partner must dance. Step with me — no, the other foot.”',k:'“Let’s dance! I don’t know how! Neither do you! Perfect!”',m:'({N} led you through a slow dance in the kitchen, with no music but the fridge humming.)'},
+    rooftop:{p:'“When this war ends, one of us will be gone. I wanted you to know — these days have been the best of all my lives.”',c:'“Hey. Whatever happens with the Grail… I’m glad it was you who called me.”',r:'“I have had a kingdom, armies, glory. None of it was this. None of it was you.”',k:'“I don’t want this to end. Is that selfish? I don’t care. I don’t want it to end.”',m:'({N} said nothing on the roof, only took your hand and held it until the sky grew light.)'},
+    letter:{p:'“I wrote you a letter. Read it after — only after. Promise me.”',c:'“Don’t read that! …Fine. Read it. But don’t laugh.”',r:'“A letter from a king. Keep it. It will outlast us both.”',k:'“I wrote you a love letter! It has drawings! Don’t look at the drawings!”',m:'({N} left a folded letter on your pillow. Inside was one line, written over and over until it was right.)'}});
+  const CW_LIFE_T={rain:'Rain kept the whole city indoors.',cat:'A stray cat had found its way into your base.',stars:'The clouds cleared, and the two of you went up to look at the stars.',tv:'You spent the evening in front of the television.',laundry:'It was laundry day, war or no war.',photo:'You found an old camera in a drawer.',cold:'You woke with a fever and a sore throat — the worst timing.',market:'You went to the morning market together.',kids:'Children were playing in the park near your base.',shrine:'You passed a small shrine on the way home and stopped.',
+    umbrella:'It started to rain on the way home.',shoulder:'You sat together on the sofa late at night, too tired to move.',hand:'The station was crowded with people going home.',dance:'There was music from a neighbour’s window.',rooftop:'Late at night, you found your servant on the roof.',letter:'There was something on your pillow.'};
   const CW_HOBBY={sword:['polishing armour until it shone','practising forms in the yard at dawn'],lance:['fishing off the harbour wall','sharpening a spear that was already sharp'],bow:['carving small figures from scrap wood','watching the birds from the roof'],rider:['reading maps of the whole world','tinkering with your bicycle'],caster:['reading every book in the house','brewing strange teas'],shadow:['folding paper cranes','learning card tricks'],berserk:['building towers of stacked stones','sitting in the garden, very still'],avenger:['writing long letters to no one','playing chess against themselves'],judge:['praying, and then playing board games','mending your clothes'],moon:['watching cooking videos','playing video games'],ego:['dancing alone in the living room','rearranging your bookshelf by colour']};
   function cwTaste(h){ return CW_TASTE[h.id]||null; }
   Object.assign(CX_RL,{lroom:CW_LIFE_L.room,lfest:CW_LIFE_L.fest,lbday:CW_LIFE_L.bday,ldream:CW_LIFE_L.dream});   // the epilogue's daily-life scenes speak with the same lines
-  function cwLifeEv(){ const w=W(), h=hero(); if(!h||w.cwLifeD===w.day||w.day<2) return; w.cwLifeD=w.day; if(!ch(.22)) return;
+  function cwLifeEv(){ const w=W(), h=hero(); if(!h||w.cwLifeD===w.day||w.day<2) return; w.cwLifeD=w.day; if(!ch(.3)) return;
     const N=cwN(h), say=k=>{ try{ return cxV(h,CW_LIFE_L[k]); }catch(e){ return ''; } }, done=w.cwLife||(w.cwLife={});
-    const opts=[['room',2],['hobby',3],...(cwEvNow('festival')?[['fest',6]]:[]),...(!done.bday&&w.day>=3?[['bday',.6]]:[]),...(!done.dream&&w.trust>=45?[['dream',1]]:[])];
+    const rl=typeof relOf==='function'?relOf():null, love=rl&&rl.h===S.hero&&rl.track==='love'?rl.stage|0:0;   // romance: a servant on the love track
+    const opts=[['room',2],['hobby',3],...(cwEvNow('festival')?[['fest',6]]:[]),...(!done.bday&&w.day>=3?[['bday',.6]]:[]),...(!done.dream&&w.trust>=45?[['dream',1]]:[]),
+      ['rain',1],['cat',done.cat?.3:1],['stars',1],['tv',1],['laundry',.8],['photo',done.photo?.3:.8],['market',1],['kids',.8],['shrine',.8],...(done.cold?[]:[['cold',.5]]),
+      ...(love>=1?[['umbrella',1.5],['shoulder',1.5],['hand',1.5],['dance',1]]:[]),...(love>=2&&!done.rooftop?[['rooftop',1.2]]:[]),...(love>=2&&!done.letter?[['letter',1]]:[])];
     let t=0; for(const o of opts) t+=o[1]; let r=R()*t, k=opts[0][0]; for(const o of opts){ r-=o[1]; if(r<=0){ k=o[0]; break; } }
     done[k]=w.day;
     if(k==='room'){ w.trust=clamp(w.trust+1); log(`You came home to find your room changed. ${say('room')}`,'war'); }
     else if(k==='hobby'){ const L=CW_HOBBY[h.cls]||CW_HOBBY.sword; w.trust=clamp(w.trust+1); add({will:1}); log(`You found ${N} ${pick(L)}. ${say('hobby')}`,'war'); }
     else if(k==='fest'){ w.trust=clamp(w.trust+3); add({wealth:-1}); log(`You walked the festival stalls with ${N} under the lanterns. ${say('fest')}`,'war'); }
     else if(k==='bday'){ w.trust=clamp(w.trust+4); add({will:2}); log(`It was your birthday, and somehow ${N} found out. ${say('bday')}`,'war'); }
+    else if(CW_LIFE_T[k]){ const rom=['umbrella','shoulder','hand','dance','rooftop','letter'].includes(k);
+      if(k==='cold'){ add({health:-2}); w.trust=clamp(w.trust+3); } else if(k==='market'){ add({wealth:-1,health:1}); w.sm=clamp(w.sm+3); } else if(k==='shrine'){ add({will:1}); w.trust=clamp(w.trust+1); }
+      else w.trust=clamp(w.trust+(rom?3:1));
+      if(rom&&typeof relGain==='function') relGain(k==='rooftop'||k==='letter'?6:3);
+      log(`${CW_LIFE_T[k]} ${say(k)}`,rom?'joy':'war'); }
     else { w.trust=clamp(w.trust+3); log(`You dreamed of an ordinary day — no war, no Grail, just breakfast and a long walk with ${N}. ${say('dream')}`,'war'); } }
   function cwCook(){ const w=W(), h=hero(), N=cwN(h), T=cwTaste(h), r=typeof relOf==='function'?relOf():null, tr=r&&r.h===S.hero&&r.track==='love'?'love':'friend';
     add({wealth:-1}); w.sm=clamp(w.sm+4); const good=T?ch(.7):ch(.5); w.trust=clamp(w.trust+(good?3:1));
@@ -17034,7 +17120,7 @@ function makeSim(){
   // magic circuits (grade + mana), health, trust and compatibility
   // co-op turn battles: every art learned in life is its own battle spell (public/combat/turn.js SPELLS) — the master carries the 5 strongest —
   // or works by itself (PASSIVE); martial arts still add to the master's health
-  const ART_SP={element:'gandr',jewel:'jewel',rune:'rune',enhance:'reinforce',barrier:'ward',heal:'heal',mind:'suggest',curse:'curse',alchemy:'alchemy',familiar:'familiar',necro:'necro',puppet:'puppet',astro:'astro',baptism:'baptism',blackkey:'pin',charm:'charm',latent:'eye',bajiquan:'bajiquan'};
+  const ART_SP={time:'accel',gravity:'gravity',imag:'shade',projection:'trace',spirit:'wisp',element:'gandr',jewel:'jewel',rune:'rune',enhance:'reinforce',barrier:'ward',heal:'heal',mind:'suggest',curse:'curse',alchemy:'alchemy',familiar:'familiar',necro:'necro',puppet:'puppet',astro:'astro',baptism:'baptism',blackkey:'pin',charm:'charm',latent:'eye',bajiquan:'bajiquan'};
   const ART_PAS={agent:'agent',anshou:'anshou',sword:'sword',regen:'regen',exorcism:'exorcism'};
   const NPC_KILL={executor:'blackkey',killer:'gun',exorcist:'exorcism'};   // co-op: NPC masters whose trade reaches the enemy master (Church executor · mage hunter · exorcist heir)
   function pvpMaster(){ const A=arts(), mg={}, pas={}; let body=0;

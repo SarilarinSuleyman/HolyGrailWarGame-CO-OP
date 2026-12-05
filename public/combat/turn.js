@@ -80,6 +80,12 @@
     aegis: { n: 'Fortress Field', mp: 16, cd: 4, tg: 'own', info: 'A bounded field around your servant: a 25–52 shield for 3 turns' },
     transfer: { n: 'Mana Transfer Rite', mp: 16, cd: 4, tg: 'own', info: 'Your circuits pour into your servant: Noble Phantasm gauge +15–30, attack +6–12% for 2 turns' },
     scry: { n: 'Scrying Circle', mp: 8, cd: 3, tg: 'foe', info: 'Reads the enemy servant: intel +12–24, its defence falls 5–10% for 2 turns' },
+    // co-op lineages (index.html ARTS, co-op lives only): Time Alter · gravity · imaginary numbers · Projection · spirit evocation
+    accel: { n: 'Time Alter', mp: 16, cd: 4, tg: 'own', info: 'Your servant’s time runs double: faster, and evasion +6–12% for 2 turns' },
+    gravity: { n: 'Gravity Press', mp: 14, cd: 3, tg: 'foe', info: 'Weight crushes the enemy servant: 7–16 damage, its agility drops a rank and its attack falls 5–9% for 2 turns' },
+    shade: { n: 'Shadow Veil', mp: 12, cd: 3, tg: 'foe', info: 'Imaginary-number shadows wrap the enemy servant: its evasion falls 14–26% and it takes 4–7% more damage for 2 turns' },
+    trace: { n: 'Trace On', mp: 12, cd: 2, tg: 'foe', info: 'Projection: a traced blade flies at the enemy servant for 9–21 damage; from level 3 your servant also wields a copy (attack +8% for 2 turns)' },
+    wisp: { n: 'Spirit Call', mp: 10, cd: 2, tg: 'foe', info: 'Called spirits harry the enemy servant for 6–12 damage and give your servant 6–12 mana' },
     bajiquan: { n: 'Bajiquan', mp: 0, cd: 0, once: 1, close: 1, tg: 'foe', info: 'Once a battle, face to face: you strike the enemy servant yourself for 13–28' },
   };
   // Arts that work by themselves (levels 1–4)
@@ -386,7 +392,10 @@
     if (has('transfer') && servantOf(st, id).gauge >= 55 && servantOf(st, id).gauge < 100 && r() < 0.5) return 'transfer';
     if (has('snare') && t && ['rider', 'shadow', 'lance'].includes(t.cls) && r() < 0.5) return 'snare';
     if (has('scry') && t && (sideOf(st, id).know[t.side] || 0) < KNOW.name && r() < 0.4) return 'scry';
-    const pool = ['curse', 'gandr', 'suggest', 'astro', 'reinforce', 'eye', 'ward', 'puppet', 'necro', 'snare', 'aegis', 'transfer', 'scry'].filter(has);
+    if (has('accel') && t && t.gauge >= 80 && r() < 0.5) return 'accel';
+    if (has('gravity') && t && ['rider', 'shadow', 'lance'].includes(t.cls) && r() < 0.5) return 'gravity';
+    if (has('wisp') && servantOf(st, id).sm < 45 && r() < 0.6) return 'wisp';
+    const pool = ['curse', 'gandr', 'suggest', 'astro', 'reinforce', 'eye', 'ward', 'puppet', 'necro', 'snare', 'aegis', 'transfer', 'scry', 'accel', 'gravity', 'shade', 'trace', 'wisp'].filter(has);
     if (pool.length && r() < 0.55) return pool[Math.floor(r() * pool.length)];
     return null;
   }
@@ -515,6 +524,11 @@
       case 'transfer': ev.v = Math.round(10 + lv * 5); u.gauge = clamp(u.gauge + ev.v, 0, 100); buff(st, u, 'atk', 0.06 * f, 2, 'transfer'); break;
       case 'scry': { const sd = sideOf(st, id), before = sd.know[t.side] || 0, now = clamp(before + 9 + lv * 3, 0, 100); sd.know[t.side] = now; buff(st, t, 'expose', 0.05 * f, 2, 'scry');
         emit(st, { e: 'leak', unit: t.uid, side: id, v: now - before, now, by: 'familiar', cls: before < KNOW.cls && now >= KNOW.cls ? 1 : 0, name: before < KNOW.name && now >= KNOW.name ? 1 : 0 }); break; }
+      case 'accel': buff(st, u, 'spd', 0.3, 2, 'accel'); buff(st, u, 'eva', 0.05 * f, 2, 'accelE'); break;
+      case 'gravity': ev.v = hurt(st, null, t, 4 + lv * 3, { raw: 1 }); buff(st, t, 'agiDown', 1, 2, 'gravity'); buff(st, t, 'weakenAtk', 0.05 * f, 2, 'gravity'); break;
+      case 'shade': buff(st, t, 'blind', 0.1 + lv * 0.04, 2, 'shade'); buff(st, t, 'expose', 0.04 * f, 2, 'shadeX'); break;
+      case 'trace': ev.v = hurt(st, null, t, 5 + lv * 4, { raw: 1 }); if (lv >= 3) buff(st, u, 'atk', 0.08, 2, 'trace'); break;
+      case 'wisp': ev.v = hurt(st, null, t, 4 + lv * 2, { raw: 1 }); u.sm = clamp(u.sm + 4 + lv * 2, 0, 100); break;
       case 'eye': buff(st, t, 'agiDown', 1, 3, 'eye'); buff(st, t, 'weaken', 0.08 * f, 3, 'eye'); break;
       case 'familiar': { const sd = sideOf(st, id), before = sd.know[t.side] || 0, now = clamp(before + 15 + lv * 5, 0, 100); sd.know[t.side] = now;
         emit(st, { e: 'leak', unit: t.uid, side: id, v: now - before, now, by: 'familiar', cls: before < KNOW.cls && now >= KNOW.cls ? 1 : 0, name: before < KNOW.name && now >= KNOW.name ? 1 : 0 }); break; }
