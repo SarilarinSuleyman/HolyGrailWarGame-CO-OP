@@ -9099,7 +9099,7 @@ function makeSim(){
       ...(famOK()&&!w.famTail&&alivePairs().length?[{t:'사역마를 붙여 둔다',d:`${famName()} · 한 조를 계속 지켜본다 · 그 조가 오면 먼저 알린다 · 날이 갈수록 들키기 쉽다`,f:()=>w.queue.push(()=>famScout(true))}]:[]),
       ...(famOK()&&!w.famTail&&alivePairs().some(p=>p.intel<90)?[{t:'사역마를 정찰 보낸다',d:`${famName()} · 고른 조의 정보를 모은다 · 들키면 사흘 동안 부를 수 없다 · 오늘 밤 보초는 쉰다`,f:()=>w.queue.push(()=>famScout())}]:[]),
     ];
-    riteDayChoice(ch_); cxDayActs(ch_);
+    riteDayChoice(ch_); cxDayActs(ch_); if(w.cw) cwDayActs(ch_);
     w.resumeAt=(w.queue.length||w.battle)?null:'day';
     decide({title:`제${w.day}일 · 낮`,body:statusBody('낮'),war:true,choices:ch_.map(c=>({...c,f:()=>{c.f(); w.queue.push(()=>dayEvent(),()=>masterEvent(false),()=>nightStart());}}))});
     if(w.resumeAt){ LASTWAR=serial(); H.save(); }
@@ -16599,6 +16599,16 @@ function makeSim(){
   const cwH=pid=>W().cw.humans.find(h=>h.pid===pid);
   const cwHName=pid=>{ const x=cwH(pid); return x&&x.name?x.name:'another master'; };
   const cwMode=t=>/정찰/.test(t)?'scout':t==='진지를 지킨다'?'defend':t==='숨죽이고 지낸다'?'hide':'other';
+  // co-op: things to do with a war day (beside the original day choices)
+  const CW_DAY_L={
+    train:{p:'“Again. …Good. You are learning to read my movements — that may save us both.”',c:'“Not bad! Keep your guard up, though — out there they won’t go easy on you.”',r:'“You keep pace with a king. Hm. Perhaps you are worthy of the title of master after all.”',k:'“Phew! That was fun! Let’s do it again tomorrow — I’ll go easy. Maybe.”',m:'({N} showed you the same move three times, slower each time, until you had it.)'},
+    shop:{p:'“A market in the middle of a war. People go on living — it is a comforting thing to see.”',c:'“Oh, look at this place! …Right, right, supplies first. But after that?”',r:'“The goods of this age are curious. Buy the finest — a king’s master should not make do.”',k:'“Can we get that? And that? …Fine, just the mana stones. But I’m remembering this.”',m:'({N} carried every bag, and looked at the stalls with quiet curiosity.)'},
+    rumour:{p:'“Every whisper is a thread. Pull enough of them and the others’ plans come loose.”',c:'“Gossip’s half lies — but the other half’s gold. Let’s see what sticks.”',r:'“Let the commoners talk. A wise ruler listens to all of it.”',k:'“Ooh, secrets! Did you hear the one about the master with the red coat?”',m:'({N} listened from the corner of the café, and tapped your hand once whenever a name came up twice.)'}};
+  function cwDayActs(ch_){ const w=W(); if(!S.coop||!w.cw||!w.heroAlive) return; const h=hero(), say=k=>{ try{ return cxV(h,CW_DAY_L[k]); }catch(e){ return ''; } };
+    ch_.push({t:'Train together',d:'Spar with your servant all afternoon',chips:[{l:'Trust +3',c:'up'},{l:'Servant mana −6',c:'dn'}],f:()=>w.queue.push(()=>{ w.trust=clamp(w.trust+3); w.sm=clamp(w.sm-6); add({health:-1,will:1}); log(`You trained with ${h.name} until the light went. ${say('train')}`,'war'); })});
+    ch_.push({t:'Buy supplies',d:'Mana stones, bandages, a meal on the way',chips:[{l:'Servant mana +12',c:'up'},{l:'Wealth −3',c:'dn'}],off:S.st.wealth<3,f:()=>w.queue.push(()=>{ add({wealth:-3}); w.sm=clamp(w.sm+12); if(ch(.25)){ w.hp=clamp(w.hp+5); log('A jeweller sold you a stone with a little mana still in it — your servant’s wounds ease.','war'); } log(`You went to the market with ${h.name}. ${say('shop')}`,'war'); })});
+    const hs=(w.cw.humans||[]).filter(x=>x.alive&&x.pid!==cwMePid());
+    if(hs.length) ch_.push({t:'Listen for rumours',d:'A café near the station hears everything',chips:[{l:'Intel on other masters ↑',c:'up'}],f:()=>w.queue.push(()=>{ const kn=w.cw.kn||(w.cw.kn={}); const x=pick(hs), v=ri(6,12)+Math.round(S.st.lore/20); kn[x.pid]=Math.min(100,(kn[x.pid]|0)+v); log(`Over coffee you heard talk of ${x.name} — where they were seen, what they carried. (intel +${v}) ${say('rumour')}`,'war'); })}); }
   function cwNightActs(ch_){ const w=W(), hs=w.cw.humans.filter(h=>h.alive);
     if(!H.coopBoard||!w.heroAlive||!hs.length) return;
     { const on=cwPactsOn(), oe=(w.cw.alOff||[]).filter(o=>o.d===w.day-1).map(o=>o.a);   // co-op: alliances between masters

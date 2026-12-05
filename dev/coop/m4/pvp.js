@@ -17,7 +17,7 @@ const { makeSim, ctx } = load(file, { ghostP: 0, crisis: BOSS ? (BOSS === 'beast
 if (BOSS) ctx.__CX_DESC = 4;
 ctx.COOP_ROMANCE = require('../../../public/coop/romance.js');   // the co-op bond scenes' servant lines (the page loads coop/romance.js)
 const BOND_T = ['A quiet night', 'Night watch', 'For you', 'Back to back', 'Another servant', 'A worthy rival'];
-const fails = [], stat = { hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fails = [], stat = { dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -105,6 +105,8 @@ function toReady(seed, taken) {
 function pick(sim) {
   const d = sim.S.pending, cs = d.choices || [];
   const raid = cs.findIndex(c => c.t === 'Raid another master' && !c.off);
+  const day = cs.map((c, i) => ['Train together', 'Buy supplies', 'Listen for rumours'].includes(c.t) && !c.off ? i : -1).filter(i => i >= 0);
+  if (day.length && rnd() < 0.3) return day[Math.floor(rnd() * day.length)];   // the co-op day activities
   const ally = cs.findIndex(c => c.t === 'Propose an alliance' && !c.off);
   if (ally >= 0 && rnd() < 0.25) return ally;   // alliances: the drivers all pick the first master listed, so offers often meet
   if (d.title === 'Whom will you meet tonight?') { const k = cs.findIndex(c => /offered you|Already your ally/.test(c.d || '')); return k >= 0 ? k : 0; }
@@ -191,7 +193,8 @@ function runRoom(ri) {
   if (fin.length > 1) fail(ri, "more than one master standing after the final night: " + fin.map(e => e.pid) + " · duels " + E.map(e => e.pid + "=" + Object.keys(e.duels)).join(" "));
   const win = E.filter(e => ['victor', 'won', 'wish'].includes(e.sim.S.flags && e.sim.S.flags.war));
   if (win.length > 1) fail(ri, 'two Grail winners: ' + win.map(e => e.pid));
-  for (const e of E) for (const t of e.r.rec.dec) if (BOND_T.includes(t)) stat.bond[t] = (stat.bond[t] || 0) + 1;   // the co-op bond scenes that came up
+  for (const e of E) for (const t of e.r.rec.dec) if (BOND_T.includes(t)) stat.bond[t] = (stat.bond[t] || 0) + 1;
+  for (const e of E) for (const l of e.r.rec.log) { const t = l && (l.t || l.text || l.msg || (typeof l === 'string' ? l : '')); if (typeof t !== 'string') continue; if (/^You trained with/.test(t)) stat.dayAct.train++; else if (/^You went to the market/.test(t)) stat.dayAct.shop++; else if (/^Over coffee you heard/.test(t)) stat.dayAct.rumour++; }   // the co-op bond scenes that came up
   if (BOSS) { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b), up = W => W && W.cx && (W.cx.units || []).some(u => u.cx === 'boss' && u.alive);
     let seen = 0; for (const n of ns) { const W = R.worlds[n]; if (up(W)) seen = 1; if (up(R.worlds[n - 1]) && up(W)) for (const d of W.pvp || []) if (d.kind === 'raid') fail(ri, 'a raid on night ' + n + ' while the crisis boss stands'); }
     if (seen) { stat.boss = (stat.boss || 0) + 1; const H0 = E.find(e => e.pid === R.host), tr = H0 && H0.sim.S.war && H0.sim.S.war.cwTruce; if (tr) stat.truce = (stat.truce || 0) + 1; } }
@@ -215,6 +218,8 @@ console.log(`co-op pvp: rooms ${stat.rooms}/${ROOMS} × ${P} · last day ${stat.
 if (stat.noKnow) fails.push(`C12: ${stat.noKnow} duel cards carried no intel (know)`);
 console.log('bond scenes: ' + JSON.stringify(stat.bond));
 if (!BOSS && stat.duels && !stat.histWin) fails.push('the war journals hold no duel result');
+if (!BOSS && !(stat.dayAct.train + stat.dayAct.shop + stat.dayAct.rumour)) fails.push('no co-op day activity ever played out');
+console.log('day activities: ' + JSON.stringify(stat.dayAct));
 console.log(`war journals: ${stat.hist} entries · ${stat.histWin} duel results`);
 console.log(`alliances: sealed ${stat.pacts} · one-sided offers ${stat.offers} · betrayals ${stat.bet}`);
 if (!BOSS && !stat.pacts) fails.push('no alliance was ever sealed (the alliance checks would be idle)');
