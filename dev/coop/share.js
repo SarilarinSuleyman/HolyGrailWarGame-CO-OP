@@ -10,8 +10,13 @@ const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path'), http = require('http');
 const args = process.argv.slice(2);
 const port = +(args[args.indexOf('--port') + 1] || 0) || 8787;
-const local = path.join(process.env.LOCALAPPDATA || '', 'cupnight-coop-tools', 'cloudflared', 'cloudflared.exe');
-const cfd = process.env.CLOUDFLARED || (fs.existsSync(local) ? local : 'cloudflared');
+// Where cloudflared may be: env CLOUDFLARED, the tools folder (found from LOCALAPPDATA or, when a shell does not pass it, from the home folder),
+// a copy next to this project (tools\cloudflared.exe), the usual install folders, else 'cloudflared' on PATH
+const os = require('os');
+const tried = [process.env.CLOUDFLARED, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'cupnight-coop-tools', 'cloudflared', 'cloudflared.exe'),
+  path.join(os.homedir(), 'AppData', 'Local', 'cupnight-coop-tools', 'cloudflared', 'cloudflared.exe'), path.join(__dirname, '..', '..', 'tools', 'cloudflared.exe'),
+  path.join('C:/Program Files (x86)', 'cloudflared', 'cloudflared.exe'), path.join('C:/Program Files', 'cloudflared', 'cloudflared.exe')].filter(Boolean);
+const cfd = tried.find(p => { try { return fs.statSync(p).isFile(); } catch (e) { return false; } }) || 'cloudflared';
 const kids = [];
 const stop = code => { for (const k of kids) try { k.kill(); } catch (e) {} process.exit(code); };
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => stop(0));
@@ -28,7 +33,8 @@ const up = () => new Promise(res => { const r = http.get({ host: '127.0.0.1', po
   }
   const tun = spawn(cfd, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
   kids.push(tun);
-  tun.on('error', e => { console.log('cloudflared not found (' + e.message + '). See the header of this file.'); stop(1); });
+  tun.on('error', e => { console.log('cloudflared not found (' + e.message + '). Looked in: ' + tried.join(' · ') + ' and on PATH. Put cloudflared.exe in one of these places (see the header of this file).'); stop(1); });
+  console.log('tunnel: ' + cfd);
   tun.on('exit', c => { console.log('tunnel stopped'); stop(c || 1); });
   let shown = false;
   const scan = b => {
