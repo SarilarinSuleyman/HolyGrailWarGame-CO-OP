@@ -56,6 +56,7 @@ function suite(file, fx) {
     ['turn combat balance (C12: win-rate spread of all servants ≤ 10 points)', () => node('dev/combat/turn_balance.js', ['24', '--max-sd', '10'])],
     ['co-op pre-war catalyst varies per player', () => node('m3/relic_variety.js', [file, QUICK ? '24' : '40'])],
     ['co-op C11/C12 NPC battles through the turn combat core (as the battle window runs them)', () => node('m4/war.js', [file, QUICK ? '3' : '4', '3', '--npc-rt'])],
+    ['co-op epilogue family scenes (a married master with a newborn: first word, school, bedtime legend, leaving home)', () => node('m5/epi.js', [file, '4', '3', '--family'])],
     ['co-op M5 epilogue server (year clock · meetings · restart)', () => node('m5/server.js', [])],
     ['co-op battle news for the players not in a battle (detail by intel)', () => node('m4/watch.js', [file])],
     ['co-op bond scenes (every servant with its own lines · the morning after the bond held · rivals · a quiet night)', () => node('m4/bond.js', [file])],
