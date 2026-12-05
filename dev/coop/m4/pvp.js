@@ -113,7 +113,7 @@ function pick(sim) {
   const base = cs.findIndex(c => (c.t === 'Choose a base' && rnd() < 0.6 || c.t === 'Move your base' && rnd() < 0.04) && !c.off);
   if (base >= 0) return base;   // co-op zones
   const ally = cs.findIndex(c => c.t === 'Propose an alliance' && !c.off);
-  if (ally >= 0 && rnd() < 0.35) return ally;   // alliances: the drivers all pick the first master listed, so offers often meet
+  if (ally >= 0 && (rnd() < 0.35 || /offered you an alliance/.test(cs[ally].d || ''))) return ally;   // an offer is always answered   // alliances: the drivers all pick the first master listed, so offers often meet
   if (d.title === 'Whom will you meet tonight?') { const k = cs.findIndex(c => /offered you|Already your ally/.test(c.d || '')); return k >= 0 ? k : 0; }
   if (raid >= 0 && rnd() < 0.5) return raid;
   const scout = cs.findIndex(c => c.t === '정찰을 나간다' && !c.off);
