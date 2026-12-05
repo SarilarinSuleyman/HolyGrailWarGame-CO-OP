@@ -10,7 +10,7 @@ const file = process.argv[2] || path.join(__dirname, '../../../public/index.html
 const ROOMS = +(process.argv[3] || 4), P = +(process.argv[4] || 3);
 const { makeSim } = load(file, { ghostP: 0, crisis: false });
 const FAM = process.argv.includes('--family');   // every survivor with a servant is set up as married with a newborn: the co-op family scenes must come up as the child grows
-const FAM_T = ['A first word', 'The first day of school', 'A legend at bedtime', 'Leaving home', 'A trip together', 'Growing old', 'No longer a child', 'Old comrades', 'An old ally', 'A late apology'], famSeen = {};
+const FAM_T = ['A first word', 'The first day of school', 'A legend at bedtime', 'Leaving home', 'A trip together', 'Growing old', 'No longer a child', 'Old comrades', 'An old ally', 'A late apology', 'Dinner at home', 'A room of your own', 'The winter festival', 'A birthday', 'A dream of the war'], famSeen = {};
 let famSet = 0; const ALL_E = [];
 const fails = [], stat = { rooms: 0, years: [], epi: 0, kept: 0, faded: 0, meets: 0, applied: 0, filled: 0, snaps: 0, capped: 0, warDead: 0, fade: [], mix: [0, 0, 0] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
@@ -183,6 +183,7 @@ console.log(`co-op epilogue: rooms ${stat.rooms}/${ROOMS} × ${P} · on the cloc
 if (FAM) { for (const e of ALL_E.flat()) for (const t of e.r.rec.dec) if (FAM_T.includes(t)) famSeen[t] = (famSeen[t] || 0) + 1;
   console.log('family set up for', famSet, 'masters · scenes', JSON.stringify(famSeen));
   const kinds = ['A first word', 'The first day of school', 'A legend at bedtime', 'Leaving home'].filter(t => famSeen[t]).length;
+  if (famSet && !['Dinner at home', 'A room of your own', 'The winter festival', 'A birthday', 'A dream of the war'].some(t => famSeen[t])) fails.push('no co-op daily-life scene (dinner, the room, the festival, a birthday, a dream) came up in the epilogue');
   if (famSet && !['Old comrades', 'An old ally', 'A late apology'].some(t => famSeen[t])) fails.push('no war-memory scene (old comrades · an old ally · a late apology) came up');
   if (!famSet) fails.push('no master could be set up with a family (the test would be idle)'); else if (kinds < 2) fails.push('fewer than 2 kinds of family scene came up for married masters with a newborn'); }
 if (fails.length) { console.log('FAIL:'); fails.slice(0, 20).forEach(f => console.log('  ' + f)); process.exit(1); }
