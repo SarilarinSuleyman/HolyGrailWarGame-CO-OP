@@ -75,6 +75,11 @@
     charm: { n: 'Charm Gaze', mp: 16, cd: 3, tg: 'foe', info: '25–46%: the enemy servant cannot act this turn (Magic Resistance resists)' },
     bindM: { n: 'Binding Spell', mp: 22, cd: 4, tg: 'foe', info: '25–46%: the enemy servant cannot act this turn (Magic Resistance resists)' },
     eye: { n: 'Mystic Eyes', mp: 10, cd: 0, once: 1, tg: 'foe', info: "Once a battle: the enemy servant's agility drops a rank and its defence falls 8–14% for 3 turns" },
+    // co-op magic research (index.html CW_RES): spells a master works out during the war
+    snare: { n: 'Snare Circle', mp: 10, cd: 3, tg: 'foe', info: 'A trap of runes under the enemy servant: 8–17 damage, it cannot advance, retreat or escape this turn, its agility drops a rank for 2 turns' },
+    aegis: { n: 'Fortress Field', mp: 16, cd: 4, tg: 'own', info: 'A bounded field around your servant: a 25–52 shield for 3 turns' },
+    transfer: { n: 'Mana Transfer Rite', mp: 16, cd: 4, tg: 'own', info: 'Your circuits pour into your servant: Noble Phantasm gauge +15–30, attack +6–12% for 2 turns' },
+    scry: { n: 'Scrying Circle', mp: 8, cd: 3, tg: 'foe', info: 'Reads the enemy servant: intel +12–24, its defence falls 5–10% for 2 turns' },
     bajiquan: { n: 'Bajiquan', mp: 0, cd: 0, once: 1, close: 1, tg: 'foe', info: 'Once a battle, face to face: you strike the enemy servant yourself for 13–28' },
   };
   // Arts that work by themselves (levels 1–4)
@@ -84,6 +89,8 @@
     sword: { n: 'Swordsmanship', info: 'The first blow that would reach you is parried' },
     regen: { n: 'Regeneration', info: 'You heal 4–7 HP at the end of each turn' },
     exorcism: { n: 'Exorcism', info: 'Your servant deals 10% more to an Avenger' },
+    layered: { n: 'Layered Wards', info: 'Damage you take is 10–25% lower (research)' },
+    thrift: { n: 'Circuit Discipline', info: 'Your spells cost 10–25% less mana (research)' },
   };
   // The bond between a master and its servant (co-op: the relationship of the life — affection or friendship, stages 1–3).
   // Affection protects the master; friendship fights in step. Stage names as the game shows them
@@ -214,7 +221,7 @@
   }
   const killAgi = k => KILL[k.k].agi + (k.lv - 1) * 0.5;
   const anshou = m => m.pas && m.pas.anshou ? 0.05 + (m.pas.anshou - 1) / 30 : 0;   // Hidden weapons: 5–15 points
-  const spellCost = (u, M) => Math.round(M.mp * (u && u.cls === 'caster' ? 0.7 : 1));   // Caster: Territory Creation makes magecraft cheaper
+  const spellCost = (u, M, m) => Math.round(M.mp * (u && u.cls === 'caster' ? 0.7 : 1) * (m && m.pas && m.pas.thrift ? 0.95 - m.pas.thrift * 0.05 : 1));   // + Circuit Discipline   // Caster: Territory Creation makes magecraft cheaper
 
   // ---- Choosing
   // What a side may do this turn (for the UI and for validation)
@@ -243,7 +250,7 @@
     for (const id2 of u.sk) { const S = KIT.SKILLS[id2], cd = (u.cds[id2] || 0) - st.t;
       out.skills.push({ k: id2, n: S.n, info: S.info, sm: S.sm, ok: cd <= 0 && u.sm >= S.sm && !stun, why: cd > 0 ? `Ready in ${cd} turn${cd > 1 ? 's' : ''}` : u.sm < S.sm ? `Servant mana ${Math.floor(u.sm)} / ${S.sm}` : stun ? 'Bound' : '' }); }
     if (live(m)) {
-      for (const k of m.magic) { const M = SPELLS[k], cd = (m.cds[k] || 0) - st.t, cost = spellCost(u, M);
+      for (const k of m.magic) { const M = SPELLS[k], cd = (m.cds[k] || 0) - st.t, cost = spellCost(u, M, m);
         const why = m.castT === st.t ? 'One spell a turn' : M.once && m.used[k] ? 'Used in this battle' : cd > 0 ? `Ready in ${cd} turn${cd > 1 ? 's' : ''}` : m.mp < cost ? `Mana ${Math.floor(m.mp)} / ${cost}`
           : M.tg === 'foe' && !out.targets.length ? 'No enemy servant' : M.close && !out.targets.some(t => distOf(st, id, t) === 'close') ? 'Only face to face' : '';
         out.magic.push({ k, n: M.n, info: M.info, mp: cost, lv: m.lv[k], tg: M.tg, ok: !why, why }); }
@@ -357,7 +364,11 @@
     if (has('baptism') && t && (t.cls === 'avenger' || t.buffs.filter(b => BOOSTS.includes(b.k)).length >= 2)) return 'baptism';
     if (has('familiar') && t && (sideOf(st, id).know[t.side] || 0) < KNOW.name && r() < 0.5) return 'familiar';
     if (has('pin') && t && !servantOf(st, id).ranged !== !t.ranged && r() < 0.4) return 'pin';
-    const pool = ['curse', 'gandr', 'suggest', 'astro', 'reinforce', 'eye', 'ward', 'puppet', 'necro'].filter(has);
+    if (has('aegis') && t && t.gauge >= 80 && r() < 0.6) return 'aegis';
+    if (has('transfer') && servantOf(st, id).gauge >= 55 && servantOf(st, id).gauge < 100 && r() < 0.5) return 'transfer';
+    if (has('snare') && t && ['rider', 'shadow', 'lance'].includes(t.cls) && r() < 0.5) return 'snare';
+    if (has('scry') && t && (sideOf(st, id).know[t.side] || 0) < KNOW.name && r() < 0.4) return 'scry';
+    const pool = ['curse', 'gandr', 'suggest', 'astro', 'reinforce', 'eye', 'ward', 'puppet', 'necro', 'snare', 'aegis', 'transfer', 'scry'].filter(has);
     if (pool.length && r() < 0.55) return pool[Math.floor(r() * pool.length)];
     return null;
   }
@@ -453,7 +464,7 @@
     const o = options(st, id), x = o.magic.find(y => y.k === k); if (!x || !x.ok) return false;
     if (M.tg === 'foe') { const ts = M.close ? o.targets.filter(t2 => distOf(st, id, t2) === 'close') : o.targets; if (!ts.includes(tgtSide)) tgtSide = ts.includes(aiTarget(st, id)) ? aiTarget(st, id) : ts[0]; }
     const t = M.tg === 'foe' ? servantOf(st, tgtSide) : null; if (M.tg === 'foe' && !live(t)) return false;
-    const lv = m.lv[k] || 1, cost = spellCost(u, M), f = 0.85 + lv * 0.1;
+    const lv = m.lv[k] || 1, cost = spellCost(u, M, m), f = 0.85 + lv * 0.1;
     m.mp -= cost; m.castT = st.t; if (M.cd) m.cds[k] = st.t + M.cd; if (M.once) m.used[k] = 1;
     const ev = { e: 'spell', unit: m.uid, spell: k, n: M.n, tgt: (t || (M.tg === 'me' ? m : u)).uid, ok: 1 }; emit(st, ev);
     const chance = p => { const ok = rnd(st) < p; ev.ok = ok ? 1 : 0; ev.p = Math.round(p * 100) / 100; return ok; };
@@ -473,6 +484,11 @@
       case 'suggest': if (chance(clamp(0.25 + lv * 0.08 - t.mr * 0.05, 0.05, 0.62))) { buff(st, t, 'confuse', 1, 1, 'suggest'); buff(st, t, 'weakenAtk', 0.15, 1, 'suggest'); } break;
       case 'charm': case 'bindM': if (chance(clamp(0.18 + lv * 0.07 - t.mr * 0.06, 0.05, 0.55))) buff(st, t, 'stun', 1, 1, 'bind'); break;
       case 'pin': buff(st, t, 'pin', 1, 1, 'pin'); break;
+      case 'snare': ev.v = hurt(st, null, t, 5 + lv * 3, { raw: 1 }); buff(st, t, 'pin', 1, 1, 'snare'); buff(st, t, 'agiDown', 1, 2, 'snare'); break;
+      case 'aegis': ev.v = Math.round(16 + lv * 9); buff(st, u, 'shield', ev.v, 3, 'aegis'); break;
+      case 'transfer': ev.v = Math.round(10 + lv * 5); u.gauge = clamp(u.gauge + ev.v, 0, 100); buff(st, u, 'atk', 0.06 * f, 2, 'transfer'); break;
+      case 'scry': { const sd = sideOf(st, id), before = sd.know[t.side] || 0, now = clamp(before + 9 + lv * 3, 0, 100); sd.know[t.side] = now; buff(st, t, 'expose', 0.05 * f, 2, 'scry');
+        emit(st, { e: 'leak', unit: t.uid, side: id, v: now - before, now, by: 'familiar', cls: before < KNOW.cls && now >= KNOW.cls ? 1 : 0, name: before < KNOW.name && now >= KNOW.name ? 1 : 0 }); break; }
       case 'eye': buff(st, t, 'agiDown', 1, 3, 'eye'); buff(st, t, 'weaken', 0.08 * f, 3, 'eye'); break;
       case 'familiar': { const sd = sideOf(st, id), before = sd.know[t.side] || 0, now = clamp(before + 15 + lv * 5, 0, 100); sd.know[t.side] = now;
         emit(st, { e: 'leak', unit: t.uid, side: id, v: now - before, now, by: 'familiar', cls: before < KNOW.cls && now >= KNOW.cls ? 1 : 0, name: before < KNOW.name && now >= KNOW.name ? 1 : 0 }); break; }
@@ -653,6 +669,7 @@
     if (x.type === 'sv' && (!o.raw || o.np)) { const rb = x.buffs.find(b => b.k === 'rune'); if (rb && d > 0) { d *= 1 - rb.v; x.buffs = x.buffs.filter(b => b !== rb); emit(st, { e: 'rune', unit: x.uid }); } }   // Rune Ward
     if (x.type === 'ms' && by && x.parry && d > 0) { x.parry = 0; emit(st, { e: 'parry', unit: x.uid, by: by.uid }); return 0; }   // Swordsmanship
     if (x.type === 'ms' && x.pas && x.pas.agent) d *= 1 - (0.25 + (x.pas.agent - 1) / 12);   // Executor body arts
+    if (x.type === 'ms' && x.pas && x.pas.layered) d *= 1 - (0.05 + x.pas.layered * 0.05);   // Layered Wards (research)
     if (x.type === 'sv' && o.np) { const knee = x.hpMax * NP_KNEE[0]; if (d > knee) d = knee + (d - knee) * NP_KNEE[1]; }   // a Noble Phantasm hurts, but one alone should not kill a healthy servant
     if (x.type === 'ms' && x.shield > 0) { const a = Math.min(x.shield, d); x.shield -= a; d -= a; }
     if (x.type === 'ms') d = Math.min(d, MASTER_CAP);   // one blow never takes much from a master

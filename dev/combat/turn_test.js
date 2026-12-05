@@ -272,6 +272,14 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   // effects
   { const st = mk(4, ['jewel']); const b = U(st, 'b:0'), hp = b.hp; T.cast(st, 'a', 'jewel', 'b'); const v = hp - b.hp; turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' });
     ok(v >= 30 && v <= 54 && !T.cast(st, 'a', 'jewel', 'b'), `Jewel Barrage: 30–54 once a battle (${v})`); }
+  // co-op magic research: the new spells and arts
+  { const st = mk(21, ['snare', 'aegis', 'transfer', 'scry']), b = U(st, 'b:0'), a = U(st, 'a:0'), hp = b.hp, g = a.gauge, kn = st.sides[0].know.b || 0;
+    T.cast(st, 'a', 'snare', 'b'); ok(b.hp < hp && b.buffs.some(x => x.k === 'pin') && b.buffs.some(x => x.k === 'agiDown'), 'Snare Circle hurts, pins and slows the enemy servant');
+    turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); T.cast(st, 'a', 'aegis'); ok(a.buffs.some(x => x.k === 'shield' && x.v >= 25), 'Fortress Field shields your servant');
+    turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); const g2 = a.gauge; T.cast(st, 'a', 'transfer'); ok(a.gauge > g2 && a.buffs.some(x => x.k === 'atk'), 'Mana Transfer Rite charges the gauge and lifts attack');
+    turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); T.cast(st, 'a', 'scry', 'b'); ok((st.sides[0].know.b || 0) > kn && b.buffs.some(x => x.k === 'expose'), 'Scrying Circle raises intel and exposes the enemy servant'); }
+  { const a = mk(22, ['gandr']), b = mk(22, ['gandr'], { pas: { thrift: 3 } }), ma = U(a, 'a:m'), mb = U(b, 'a:m'), pa = ma.mp, pb = mb.mp; T.cast(a, 'a', 'gandr', 'b'); T.cast(b, 'a', 'gandr', 'b');
+    ok(pb - mb.mp < pa - ma.mp, `Circuit Discipline makes spells cheaper (${pb - mb.mp} vs ${pa - ma.mp})`); }
   { const st = mk(5, ['rune'], { dist: 'close' }); T.cast(st, 'a', 'rune'); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'buster', tgt: 'a' });
     ok(evs(st, 'rune').length === 1 || evs(st, 'dodge').length, 'Rune Ward softens the next hit'); }
   { const st = mk(6, ['astro'], { dist: 'close' }); T.cast(st, 'a', 'astro'); turn(st, { cmd: 'arts', tgt: 'b' }, { cmd: 'quick', tgt: 'a' });

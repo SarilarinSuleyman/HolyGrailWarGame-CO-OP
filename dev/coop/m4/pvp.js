@@ -17,7 +17,7 @@ const { makeSim, ctx } = load(file, { ghostP: 0, crisis: BOSS ? (BOSS === 'beast
 if (BOSS) ctx.__CX_DESC = 4;
 ctx.COOP_ROMANCE = require('../../../public/coop/romance.js');   // the co-op bond scenes' servant lines (the page loads coop/romance.js)
 const BOND_T = ['A quiet night', 'Night watch', 'For you', 'Back to back', 'Another servant', 'A worthy rival'];
-const fails = [], stat = { zone: { set: 0, st: 0, lists: 0 }, dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
+const fails = [], stat = { res: { study: 0, done: 0, cards: 0 }, zone: { set: 0, st: 0, lists: 0 }, dayAct: { train: 0, shop: 0, rumour: 0 }, hist: 0, histWin: 0, pacts: 0, offers: 0, bet: 0, bond: {}, groups: 0, allies: 0, cards: 0, mages: 0, fighters: 0, mdead: 0, trust: 0, secs: [], noKnow: 0, rooms: 0, duels: 0, raids: 0, meets: 0, finals: 0, autos: 0, ko: 0, flee: 0, draw: 0, down: 0, days: [] };
 const fail = (r, m) => fails.push(`room ${r}: ${m}`);
 let rs = 12345; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 
@@ -46,7 +46,7 @@ function makeRoom(pids) {
     const num = (x, lo, hi, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d);
     const side = (p, id) => { const c = S[p] === 'auto' ? {} : S[p], auto = S[p] === 'auto';
       const ml = {}; for (const [k, v] of Object.entries((c.magic && typeof c.magic === 'object') ? c.magic : {}).slice(0, TC.MAX_SPELLS)) if (TC.SPELLS[k]) ml[k] = num(v, 1, 4, 1);
-      if (!auto) { stat.cards++; if (Object.keys(ml).length) stat.mages++; if (c.body) stat.fighters++; }
+      if (!auto) { stat.cards++; if (Object.keys(ml).length) stat.mages++; if (c.body) stat.fighters++; if (['snare', 'aegis', 'transfer', 'scry'].some(k => ml[k]) || (c.pas && (c.pas.layered || c.pas.thrift))) stat.res.cards++; }
       return { id, human: false, master: { name: p, seals: num(c.seals, 0, 3, auto ? 1 : 3), circuits: num(c.circ, 0, 100, 50), hpPct: num(c.mhp, 1, 100, 100), ...(auto ? {} : { magic: Object.keys(ml), magicLv: ml, ...(c.pas ? { pas: c.pas } : {}) }), body: num(c.body, 0, 4, 0) },
         servants: [{ hero: R.heroes[p], hpPct: num(c.hp, 1, 100, auto ? 60 : 100), sm: num(c.sm, 0, 100, auto ? 50 : 80), trust: num(c.trust, 0, 100, 50), compat: num(c.fit, 0, 100, 50), ...(c.bond ? { bond: c.bond } : {}) }] }; };
     const ID = 'abcdefg', know = p => Object.fromEntries(live.filter(q => q !== p).map(q => [ID[pids.indexOf(q)], S[p] && typeof S[p] === 'object' && S[p].know && typeof S[p].know[q] === 'number' ? S[p].know[q] : 45]));
@@ -105,7 +105,10 @@ function toReady(seed, taken) {
 function pick(sim) {
   const d = sim.S.pending, cs = d.choices || [];
   const raid = cs.findIndex(c => c.t === 'Raid another master' && !c.off);
-  const day = cs.map((c, i) => ['Train together', 'Buy supplies', 'Listen for rumours'].includes(c.t) && !c.off ? i : -1).filter(i => i >= 0);
+  const day = cs.map((c, i) => ['Train together', 'Buy supplies', 'Listen for rumours', 'Study magecraft', 'Study magecraft'].includes(c.t) && !c.off ? i : -1).filter(i => i >= 0);
+  if (d.title === 'What will you study?') { const k = cs.findIndex(c => !c.off && c.t !== '그만둔다'); if (k >= 0) return k; }   // one project at a time
+  const study = cs.findIndex(c => c.t === 'Study magecraft' && !c.off);
+  if (study >= 0 && rnd() < 0.3) return study;
   if (day.length && rnd() < 0.3) return day[Math.floor(rnd() * day.length)];   // the co-op day activities
   const base = cs.findIndex(c => (c.t === 'Choose a base' && rnd() < 0.6 || c.t === 'Move your base' && rnd() < 0.04) && !c.off);
   if (base >= 0) return base;   // co-op zones
@@ -196,7 +199,7 @@ function runRoom(ri) {
   const win = E.filter(e => ['victor', 'won', 'wish'].includes(e.sim.S.flags && e.sim.S.flags.war));
   if (win.length > 1) fail(ri, 'two Grail winners: ' + win.map(e => e.pid));
   for (const e of E) for (const t of e.r.rec.dec) if (BOND_T.includes(t)) stat.bond[t] = (stat.bond[t] || 0) + 1;
-  for (const e of E) for (const l of e.r.rec.log) { const t = l && (l.t || l.text || l.msg || (typeof l === 'string' ? l : '')); if (typeof t !== 'string') continue; if (/^You trained with/.test(t)) stat.dayAct.train++; else if (/^You went to the market/.test(t)) stat.dayAct.shop++; else if (/^Over coffee you heard/.test(t)) stat.dayAct.rumour++; else if (/^You set up your base in|^You moved your base/.test(t)) stat.zone.set++; else if (/Another master has moved into|share a base|is yours alone tonight|keeps a workshop in/.test(t)) stat.zone.st++; }
+  for (const e of E) for (const l of e.r.rec.log) { const t = l && (l.t || l.text || l.msg || (typeof l === 'string' ? l : '')); if (typeof t !== 'string') continue; if (/^You trained with/.test(t)) stat.dayAct.train++; else if (/^You went to the market/.test(t)) stat.dayAct.shop++; else if (/^Over coffee you heard/.test(t)) stat.dayAct.rumour++; else if (/^You spent the day (on|reworking)/.test(t)) stat.res.study++; else if (/^Your research bears fruit|^You reworked a spell/.test(t)) stat.res.done++; else if (/^You set up your base in|^You moved your base/.test(t)) stat.zone.set++; else if (/Another master has moved into|share a base|is yours alone tonight|keeps a workshop in/.test(t)) stat.zone.st++; }
   for (const e of E) { const z = e.sim.cwZones && e.sim.cwZones(); if (z) { stat.zone.lists++; if (z.length !== 7) fails.push('zone list is not 7 zones'); } }   // the co-op bond scenes that came up
   if (BOSS) { const ns = Object.keys(R.worlds).filter(k => !k.startsWith('F')).map(Number).sort((a, b) => a - b), up = W => W && W.cx && (W.cx.units || []).some(u => u.cx === 'boss' && u.alive);
     let seen = 0; for (const n of ns) { const W = R.worlds[n]; if (up(W)) seen = 1; if (up(R.worlds[n - 1]) && up(W)) for (const d of W.pvp || []) if (d.kind === 'raid') fail(ri, 'a raid on night ' + n + ' while the crisis boss stands'); }
@@ -223,6 +226,8 @@ console.log('bond scenes: ' + JSON.stringify(stat.bond));
 if (!BOSS && stat.duels && !stat.histWin) fails.push('the war journals hold no duel result');
 if (!BOSS && !(stat.zone.set && stat.zone.st && stat.zone.lists)) fails.push('co-op zones never played out: ' + JSON.stringify(stat.zone));
 console.log('zones: ' + JSON.stringify(stat.zone));
+if (!BOSS && !(stat.res.study && stat.res.done && stat.res.cards)) fails.push('co-op magic research never reached a battle: ' + JSON.stringify(stat.res));
+console.log('research: ' + JSON.stringify(stat.res));
 if (!BOSS && !(stat.dayAct.train + stat.dayAct.shop + stat.dayAct.rumour)) fails.push('no co-op day activity ever played out');
 console.log('day activities: ' + JSON.stringify(stat.dayAct));
 console.log(`war journals: ${stat.hist} entries · ${stat.histWin} duel results`);

@@ -244,7 +244,7 @@
     if (!disp) return;
     const t = D(e.tgt), u = D(e.unit);
     if ((e.e === 'hit' || e.e === 'np_hit') && t) t.hp -= e.v || 0;
-    if (e.e === 'spell' && e.v && t && !['alchemy'].includes(e.spell)) { if (e.spell === 'heal') t.hp = Math.min(U(e.tgt).hpMax, t.hp + e.v); else t.hp -= e.v; }
+    if (e.e === 'spell' && e.v && t && !['alchemy', 'aegis', 'transfer'].includes(e.spell)) { if (e.spell === 'heal') t.hp = Math.min(U(e.tgt).hpMax, t.hp + e.v); else t.hp -= e.v; }
     if (e.e === 'spell' && e.heal) { const o = D(U(e.unit).side + ':0'); if (o) o.hp = Math.min(U(U(e.unit).side + ':0').hpMax, o.hp + e.heal); }   // Life Drain
     if (e.e === 'poison' && u) u.hp -= e.v;
     if (e.e === 'kill' && e.v) { const x = D(e.ok ? e.tgt : e.cover); if (x) x.hp -= e.v; }
@@ -280,7 +280,7 @@
     else if (e.e === 'down' || e.e === 'fade' || e.e === 'deathblow') sprite(e.unit, 'down');
     else if (e.e === 'revive') sprite(e.unit, 'idle_force');
     else if (e.e === 'spell') { const sd = (U(e.unit) || {}).side; if (sd && (sd !== ME || SPEC())) banner(`✦ ${cap(foeMs(sd))} casts ${e.n}`, 'cast');
-      if (e.v && e.spell !== 'alchemy') floater(e.tgt, (e.spell === 'heal' ? '+' : '') + e.v, e.spell === 'heal' ? 'heal' : ''); else floater(e.tgt, e.ok ? e.n : 'resisted', e.ok ? 'heal' : 'miss'); }
+      if (e.v && !['alchemy', 'aegis', 'transfer'].includes(e.spell)) floater(e.tgt, (e.spell === 'heal' ? '+' : '') + e.v, e.spell === 'heal' ? 'heal' : ''); else floater(e.tgt, e.ok ? e.n : 'resisted', e.ok ? 'heal' : 'miss'); }
     else if (e.e === 'decoy') floater(e.unit, 'a doll', 'miss');
     else if (e.e === 'bond') { floater(e.unit, e.n, 'heal'); if (mine(e.unit)) banner(e.n); }
     else if (e.e === 'parry') floater(e.unit, 'parried', 'miss');
@@ -545,7 +545,7 @@
       case 'bound': line(`${esc(n)} is bound and cannot act.`, 'dim'); break;
       case 'seal': line(e.seal === 'evade' ? `<span class="np">Command Seal — ${esc(n)} is pulled out of the way through space.</span> <span class="dim">Seals left: ${e.left}</span>`
         : `<span class="np">Command Seal 「${esc(e.n)}」 → ${esc(n)}</span> <span class="dim">Seals left: ${e.left}</span>`); break;
-      case 'spell': line(`${mine(e.unit) ? 'Your' : esc(cap(foeMs(U(e.unit).side))) + '’s'} ${esc(e.n)}${e.tgt && e.tgt !== e.unit ? ' → ' + esc(N(e.tgt)) : ''}${e.v ? ' (' + (e.spell === 'alchemy' ? 'mana +' : '') + e.v + ')' : ''}${e.gone && e.gone.length ? ' — strips ' + e.gone.map(k => (BUFFN[k] || [k])[0]).join(', ') : ''}${e.ok ? '' : ' — <span class="bad">resisted</span>'}`, 'dim'); break;
+      case 'spell': line(`${mine(e.unit) ? 'Your' : esc(cap(foeMs(U(e.unit).side))) + '’s'} ${esc(e.n)}${e.tgt && e.tgt !== e.unit ? ' → ' + esc(N(e.tgt)) : ''}${e.v ? ' (' + ({ alchemy: 'mana +', aegis: 'shield ', transfer: 'gauge +' }[e.spell] || '') + e.v + ')' : ''}${e.gone && e.gone.length ? ' — strips ' + e.gone.map(k => (BUFFN[k] || [k])[0]).join(', ') : ''}${e.ok ? '' : ' — <span class="bad">resisted</span>'}`, 'dim'); break;
       case 'bond': line(e.k === 'forYou' ? `<span class="np">${esc(n)} will not fall — not while ${mine(e.unit) ? 'you stand' : 'its master stands'}. (For you)</span>`
         : `<span class="np">${esc(n)} ${mine(e.unit) ? 'and you fight back to back' : 'fights back to back with its master'} — all stats up. (Back to back)</span>`); break;
       case 'decoy': line(`<span class="${mine(e.unit) ? 'good' : 'bad'}">The attack on ${esc(N(e.unit))} strikes a doll — Puppet Decoy.</span>`); break;
