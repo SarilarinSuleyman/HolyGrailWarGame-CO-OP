@@ -17099,7 +17099,7 @@ function makeSim(){
     if(myDead){ log(`You were overwhelmed by ${nm(by)}. (${sec})`,'loss'); w.usedRevive=true; w.hp=0; myHeroDown({hero:bx?bx.hero:'',cls:bx?bx.cls:'',alive:!!(bx&&bx.alive),revealed:true,mname:cwHName(by)}); }
     else if(win.includes(me)) log(killed?`You won the battle. (${sec})`:`Your enemies withdrew from the battlefield. (${sec})`,'war');
     else if(M&&M.gone) log('Your servant got away from the battlefield.','war');
-    else log(r.timeout?'Neither side could finish it. Both sides withdrew into the dark.':'The battle ended without a winner.','war');
+    else log(r.truce?'Words carried across the field, and the other master lowered their hand. Both of you walked away tonight. (truce)':r.timeout?'Neither side could finish it. Both sides withdrew into the dark.':'The battle ended without a winner.','war');
     next(); }
   /* ---------- co-op C11: battles against NPC pairs in the real-time combat ----------
      In co-op an ordinary NPC pair (no special scenario running, a master still behind it) is fought in the battle window: the page runs the
@@ -17147,6 +17147,7 @@ function makeSim(){
     else if(foeDown) log(`You won the battle. (${sec})`,'war');
     else if(!meDown){ if(O&&O.gone){ b.res='fled'; log(`${foe} withdrew from the battlefield. (${sec})`,'war'); }
       else if(M&&M.gone){ b.res='retreat'; log('Your servant got away from the battlefield.','war'); }
+      else if(s.truce){ b.res='draw'; log(`You called out to ${cwT(e.mname)}, and they listened. The servants lowered their weapons; both pairs walked away. (truce)`,'war'); }
       else { b.res='draw'; log(s.timeout?'Neither side could finish it. Both sides withdrew into the dark.':'The battle ended without a winner.','war'); } }
     endBattle(); }
   // C4: the final night is one battle of every master of the roster, each on their own

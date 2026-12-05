@@ -258,6 +258,13 @@
         const chance = Object.fromEntries(out.targets.filter(t => live(masterOf(st, t))).map(t => [t, reachMaster(st, killAgi(m.kill), 3, t, anshou(m))]));
         out.kill = { k: m.kill.k, n: K.n, info: K.info, lv: m.kill.lv, chance, ok: !out2 && cd <= 0 && Object.keys(chance).length > 0,
           why: out2 ? 'Used up in this battle' : cd > 0 ? `Ready in ${cd} turn${cd > 1 ? 's' : ''}` : Object.keys(chance).length ? '' : 'No master within reach' }; }
+      // Talk: the master calls across the field to stop the fight (two sides only, never where there is no retreat). Against an NPC pair
+      // the words land or not by the bond (the servant's trust and bond with its master) and how the fight is going; against another
+      // master it is an offer, and their side may accept the truce next turn
+      { const fs = foeSides(st, id); if (st.sides.length === 2 && fs.length === 1 && !st.noEscape) { const f = fs[0], x = servantOf(st, f.id), left = (m.talkT || 0) - st.t;
+        const why = left > 0 ? `Ready in ${left} turn${left > 1 ? 's' : ''}` : !f.human && x && x.cls === 'berserk' ? 'A Berserker will not listen' : !live(x) ? 'No one to talk to' : '';
+        out.talk = { ok: !why, why, human: !!f.human, ...(f.human ? {} : { chance: talkChance(st, id, f.id) }) };
+        if (st.offer && st.offer.to === id && st.offer.t === st.t - 1) out.truce = { ok: true, from: st.offer.from }; } }
       for (const k of Object.keys(SEALS)) { const no = k === 'escape' && st.noEscape; out.seals.push({ k, n: SEALS[k].n, info: SEALS[k].info, ok: m.seals > 0 && !no, why: no ? 'There is no retreat from this battle' : m.seals > 0 ? '' : 'No Command Seals left' }); }
     }
     return out;
@@ -279,6 +286,8 @@
     if (c.master && c.master.k === 'spell' && o.magic.some(s => s.k === c.master.spell && s.ok)) pick.master = { k: 'spell', spell: c.master.spell };
     if (c.master && c.master.k === 'seal' && o.seals.some(s => s.k === c.master.seal && s.ok)) pick.master = { k: 'seal', seal: c.master.seal };
     if (c.master && c.master.k === 'kill' && o.kill && o.kill.ok) pick.master = { k: 'kill' };
+    if (c.master && c.master.k === 'talk' && o.talk && o.talk.ok) pick.master = { k: 'talk' };
+    if (c.master && c.master.k === 'truce' && o.truce && o.truce.ok) pick.master = { k: 'truce' };
     st.pick[id] = pick;
     return true;
   }
@@ -304,7 +313,14 @@
     const hpP = u.hp / u.hpMax;
     const anyCard = () => ['quick', 'arts', 'buster'][Math.floor(rnd(st) * 3)];
     const lastResort = u.np.f.includes('selfKO');   // a Noble Phantasm that costs the servant's life: only at the very end
-    if (ok('np') && t && (lastResort ? hpP < 0.2 && t.hp / t.hpMax < 0.35 : t.hp / t.hpMax < 0.6 || r < 0.7)) out.cmd = 'np';
+    // An NPC pair that sees it is losing tries to get away (not a player's servant on auto, not a Berserker, never where there is no retreat):
+    // it pulls back to long range, then runs; near the end its master may spend a Command Seal to call it back
+    const tHp = t ? t.hp / t.hpMax : 1, sd0 = sideOf(st, id), fin = t && tHp < 0.3 && ok('np');
+    const losing = !!t && !(sd0 && sd0.human) && !st.noEscape && u.cls !== 'berserk' && !fin && (hpP < 0.22 || (hpP < 0.4 && tHp - hpP > 0.3));
+    if (losing) out.flee = 1;
+    if (losing && d === 'far' && ok('escape') && r < 0.85) out.cmd = 'escape';
+    else if (losing && d !== 'far' && ok('retreat') && r < 0.75) out.cmd = 'retreat';
+    else if (ok('np') && t && (lastResort ? hpP < 0.2 && t.hp / t.hpMax < 0.35 : t.hp / t.hpMax < 0.6 || r < 0.7)) out.cmd = 'np';
     else if (u.cls === 'rider' && d !== 'close' && o.ab && o.ab.ok && rnd(st) < 0.8) { out.cmd = anyCard(); out.ab = 1; }   // Charge
     else if (!u.ranged && (u.cls === 'lance' ? d === 'far' : d !== 'close') && ok('advance')) out.cmd = 'advance';
     else if (u.ranged && d === 'close' && r < 0.2 && ok('retreat')) out.cmd = 'retreat';
@@ -337,12 +353,14 @@
     // the master
     if (live(m)) {
       const sp = aiSpell(st, id, o, out, t, d, hpP);
-      if (sp === 'heal' || sp === 'necro' && hpP < 0.45) out.master = { k: 'spell', spell: sp };
+      if (o.truce && o.truce.ok && t && hpP <= tHp + 0.1) out.master = { k: 'truce' };   // an offered truce: taken unless it is clearly winning
+      else if (out.flee && hpP < 0.15 && m.seals > 0 && o.seals.some(x => x.k === 'escape' && x.ok) && rnd(st) < 0.5) out.master = { k: 'seal', seal: 'escape' };   // losing: call it back
+      else if (sp === 'heal' || sp === 'necro' && hpP < 0.45) out.master = { k: 'spell', spell: sp };
       else if (o.kill && o.kill.ok && (o.kill.chance[tgt] || 0) >= 0.3 && rnd(st) < 0.6) out.master = { k: 'kill' };
       else if (sp) out.master = { k: 'spell', spell: sp };
       else if (m.seals > 1 && hpP < 0.25 && rnd(st) < 0.4) out.master = { k: 'seal', seal: 'endure' };
     }
-    return out;
+    delete out.flee; return out;
   }
   // which spell fits the moment (null: none); the master casts at most one a turn
   function aiSpell(st, id, o, out, t, d, hpP) {
@@ -446,6 +464,14 @@
       if (a.seal === 'escape') { u.gone = true; emit(st, { e: 'escape', unit: u.uid, how: 'seal' }); checkOver(st); }
       return;
     }
+    if (a.k === 'talk') {
+      const f = foeSides(st, id)[0]; if (!f || !u) return; m.talkT = st.t + 3;
+      if (f.human) { st.offer = { from: id, to: f.id, t: st.t }; emit(st, { e: 'talk', unit: u.uid, side: id, to: f.id, how: 'offer' }); return; }
+      const p = talkChance(st, id, f.id), ok = rnd(st) < p;
+      emit(st, { e: 'talk', unit: u.uid, side: id, to: f.id, how: ok ? 'agree' : 'refuse', p });
+      if (ok) truceEnd(st); return;
+    }
+    if (a.k === 'truce') { const o = st.offer; if (!o || o.to !== id || !u) return; st.offer = null; emit(st, { e: 'talk', unit: u.uid, side: id, to: o.from, how: 'accept' }); truceEnd(st); return; }
     if (a.k === 'kill') {   // a master art at the enemy master (Black Keys · the gun · the exorcist's blade)
       const k = m.kill, K = k && KILL[k.k], d = P.tgt, tm = d && masterOf(st, d), x = d && servantOf(st, d); if (!K || !live(tm)) return;
       m.cds.kill = st.t + K.cd; k.used++;
@@ -914,6 +940,16 @@
     if (st.t >= st.maxTurns) { st.over = { winner: null, team: null, timeout: true, t: st.t }; emit(st, { e: 'end', winner: null, timeout: 1 }); return; }
     st.t++; emit(st, { e: 'turn', t: st.t });
   }
+  // How likely an NPC pair listens: 8 % at the least, more with the servant's trust (up to +20) and its bond with the master (+7 a stage),
+  // more when this side is winning (up to +20) and less when it is losing (down to −15), +5 knowing who the enemy servant is; an Avenger hardly listens. 5–60 %
+  function talkChance(st, id, f) {
+    const u = servantOf(st, id), x = servantOf(st, f), b = bondOf(u); if (!u || !x) return 0;
+    let p = 0.08 + (u.trust / 100) * 0.2 + (b ? b.s * 0.07 : 0) + clamp((u.hp / u.hpMax - x.hp / x.hpMax) * 0.4, -0.15, 0.2);
+    if (((sideOf(st, id).know || {})[f] | 0) >= KNOW.name) p += 0.05;
+    if (x.cls === 'avenger') p -= 0.1;
+    return Math.round(clamp(p, 0.05, 0.6) * 100) / 100;
+  }
+  function truceEnd(st) { if (st.over) return; st.over = { winner: null, team: null, timeout: false, truce: true, t: st.t }; st.phase = 'over'; st.win = null; if (st.q) st.q.length = 0; emit(st, { e: 'end', winner: null, truce: 1 }); }
   function checkOver(st) {
     if (st.over) return;
     const standing = s => { const sv = servantOf(st, s.id); return live(sv) && (live(masterOf(st, s.id)) || (sv.cls === 'bow' && sv.orphan != null && st.t < sv.orphan + 2)); };
@@ -932,7 +968,7 @@
       dist: { ...st.dist }, env: st.env, marble: st.marble ? { ...st.marble } : null, sides: st.sides.map(s => ({ ...s, know: { ...s.know } })), units: st.units.map(u => ({ ...u, buffs: u.buffs.map(b => ({ ...b })) })) };
   }
   function summary(st) {
-    const out = { winner: st.over ? st.over.winner : null, team: st.over ? st.over.team : null, t: st.t, turns: st.t, timeout: !!(st.over && st.over.timeout), sides: {} };
+    const out = { winner: st.over ? st.over.winner : null, team: st.over ? st.over.team : null, t: st.t, turns: st.t, timeout: !!(st.over && st.over.timeout), ...(st.over && st.over.truce ? { truce: true } : {}), sides: {} };
     for (const sd of st.sides) {
       const m = masterOf(st, sd.id), u = servantOf(st, sd.id);
       out.sides[sd.id] = { team: sd.team, breach: sd.breach || 0, leaks: sd.leaks, know: { ...sd.know }, trust: u ? Math.round(u.trust) : 0, hp: u ? Math.max(0, Math.round(u.hp / u.hpMax * 100)) : 0, sm: u ? Math.round(u.sm) : 0,

@@ -689,7 +689,7 @@ export class CoopRoom {
       const p = m.pick, c = {};   // only plain fields reach the core; the core drops what this side may not do this turn
       for (const f of ['cmd', 'tgt', 'at', 'skill', 'alt']) if (typeof p[f] === 'string' && p[f].length <= 32) c[f] = p[f];
       if (p.ab === 1 || p.ab === true) c.ab = 1;   // the class ability rides on the card
-      if (TYPE_OK.o(p.master) && p.master.k === 'kill') c.master = { k: 'kill' };   // a master art at the enemy master
+      if (TYPE_OK.o(p.master) && ['kill', 'talk', 'truce'].includes(p.master.k)) c.master = { k: p.master.k };   // a master art at the enemy master · talk · accepting a truce
       else if (TYPE_OK.o(p.master) && ['spell', 'seal'].includes(p.master.k)) { const v = p.master.k === 'spell' ? p.master.spell : p.master.seal; if (typeof v === 'string' && v.length <= 32) c.master = { k: p.master.k, [p.master.k]: v }; }
       if (!CombatTurn.choose(st, side, c)) return this.send(ws, { t: 'error', code: 'bad_field', re: m.id });
       b.pend[side] = st.pick[side]; delete st.pick[side];   // kept aside until the turn resolves (the cached state stays as the inputs say)
@@ -785,7 +785,7 @@ export class CoopRoom {
       }
       const winners = Object.entries(sm.sides).filter(([, x]) => team != null && x.team === team).map(([id]) => pid(id));
       const sides = {}; for (const [id, x] of Object.entries(sm.sides)) sides[pid(id)] = x;
-      const res = { win: winners[0] || null, winners, team, t: sm.t, timeout: sm.timeout, sides, ...(turn ? { turns: sm.turns } : {}) };
+      const res = { win: winners[0] || null, winners, team, t: sm.t, timeout: sm.timeout, ...(sm.truce ? { truce: true } : {}), sides, ...(turn ? { turns: sm.turns } : {}) };
       this.sims.delete(b.key);
       await this.btResult(b, res);
     }

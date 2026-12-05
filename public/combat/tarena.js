@@ -346,15 +346,17 @@
       <div class="grp"><h3>MAGECRAFT <span class="dim">— cast at once, one a turn</span></h3><div class="bts" id="tSpells">${m.magic.map(k => btn('data-sp', k, SPELLS[k].n, `mana ${SPELLS[k].mp}`, SPELLS[k].info)).join('') || '<span class="dim">No magecraft learned</span>'}</div><div class="hint" id="tSpInfo"></div></div>
       <div class="grp"><h3>MASTER ACTION <span class="dim">— optional, one</span> <span class="seals" id="tSeals"></span></h3><div class="bts" id="tMaster">
         ${m.kill ? btn('data-m', 'kill:' + m.kill.k, T.KILL[m.kill.k].n, '', T.KILL[m.kill.k].info, 'kill') : ''}
-        ${Object.entries(T.SEALS).map(([k, s]) => btn('data-m', 'seal:' + k, s.n, 'Command Seal', s.info, 'seal')).join('')}</div></div>
+        ${Object.entries(T.SEALS).map(([k, s]) => btn('data-m', 'seal:' + k, s.n, 'Command Seal', s.info, 'seal')).join('')}
+        ${btn('data-m', 'talk:x', 'Talk', '', 'Call across the field to stop the fight. An NPC pair listens or not (your servant’s trust and bond, and how the fight goes); another master gets your offer and may accept it next turn.', 'talk')}
+        ${btn('data-m', 'truce:x', 'Accept the truce', 'they asked', 'The other master asked to stop the fight. Accept, and both of you walk away from it.', 'truce')}</div></div>
       <div class="tsum" id="tSum"></div>
       <div class="row" style="justify-content:flex-end"><button class="go tgo" id="tGo">End the turn</button></div>`;
     $('tCards').onclick = $('tMoves').onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.disabled) return; pick.cmd = pick.cmd === b.dataset.c ? undefined : b.dataset.c; draw(); };
     $('tSkills').onclick = e => { const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; pick.skill = pick.skill === b.dataset.s ? undefined : b.dataset.s; draw(); };
     $('tSpells').onclick = e => { const b = e.target.closest('[data-sp]'); if (!b || b.disabled) return; castNow(b.dataset.sp); };
     $('tMaster').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return;
-      const [k, v] = b.dataset.m.split(':'), same = pick.master && (k === 'kill' ? pick.master.k === 'kill' : (pick.master.spell || pick.master.seal) === v);
-      pick.master = same ? undefined : k === 'kill' ? { k } : { k, seal: v };
+      const [k, v] = b.dataset.m.split(':'), solo = ['kill', 'talk', 'truce'].includes(k), same = pick.master && (solo ? pick.master.k === k : (pick.master.spell || pick.master.seal) === v);
+      pick.master = same ? undefined : solo ? { k } : { k, seal: v };
       if (pick.cmd === 'np' && !npReady()) pick.cmd = undefined;
       draw(); };
     $('tTgt').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const [s] = b.dataset.t.split(':'); FOE = s; pick.tgt = s; draw(); };
@@ -411,12 +413,14 @@
         b.onmouseenter = b.onfocus = () => { $('tSpInfo').textContent = `${S.n} (level ${x.lv || 1}): ${S.info}`; }; });
       const pas = Object.entries(m.pas || {}).map(([k, lv]) => `${T.PASSIVE[k].n} ${lv}: ${T.PASSIVE[k].info}`);
       if (!$('tSpInfo').textContent) $('tSpInfo').textContent = pas.length ? 'Always on — ' + pas.join(' · ') : 'Point at a spell to read it.'; }
-    document.querySelectorAll('#tMaster [data-m]').forEach(b => { const [k, v] = b.dataset.m.split(':'), x = (k === 'kill' ? [o.kill || {}].map(y => ({ ...y, k: v })) : o.seals).find(y => y.k === v) || {};
-      b.disabled = lock || !x.ok; b.setAttribute('aria-pressed', !!pick.master && (k === 'kill' ? pick.master.k === 'kill' : (pick.master.spell || pick.master.seal) === v));
+    document.querySelectorAll('#tMaster [data-m]').forEach(b => { const [k, v] = b.dataset.m.split(':'), solo = ['kill', 'talk', 'truce'].includes(k), x = (k === 'talk' ? o.talk : k === 'truce' ? o.truce : (k === 'kill' ? [o.kill || {}].map(y => ({ ...y, k: v })) : o.seals).find(y => y.k === v)) || {};
+      if (k === 'talk') b.hidden = !o.talk; if (k === 'truce') b.hidden = !o.truce;
+      b.disabled = lock || !x.ok; b.setAttribute('aria-pressed', !!pick.master && (solo ? pick.master.k === k : (pick.master.spell || pick.master.seal) === v));
+      if (k === 'talk') { const s = b.querySelector('small') || b.appendChild(document.createElement('small')); s.textContent = !x.ok ? (x.why || 'You are down') : x.human ? 'an offer they may accept' : `${Math.round((x.chance || 0) * 100)}% they listen`; }
       if (k === 'kill') b.querySelector('small').textContent = x.ok ? `${Math.round(((x.chance || {})[FOE] || 0) * 100)}% to get through` : (x.why || 'You are down'); });
     $('tSeals').innerHTML = [0, 1, 2].map(i => `<i class="${i < m.seals ? '' : 'used'}"></i>`).join('');
     const parts = [pick.cmd ? CMD[pick.cmd][0] + (pick.ab && o.ab && T.BEATS[pick.cmd] ? ' + ' + o.ab.n + (pick.alt ? ' (or ' + CMD[pick.alt][0] + ')' : '') : '') : null,
-      pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.k === 'kill' ? (o.kill ? o.kill.n : '') : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
+      pick.skill ? SK[pick.skill].n : null, pick.master ? (pick.master.k === 'talk' ? 'Talk' : pick.master.k === 'truce' ? 'Accept the truce' : pick.master.k === 'kill' ? (o.kill ? o.kill.n : '') : 'Command Seal: ' + T.SEALS[pick.master.seal].n) : null].filter(Boolean);
     const foeIn = MODE.live && MODE.rec && (MODE.rec.chosen || []).some(x => x !== ME);
     $('tSum').innerHTML = playing ? '<span class="dim">The turn is playing out…</span>' : early ? '<span class="dim">The battle is about to begin…</span>'
       : sent ? `<b>Your choice is in.</b> <span class="dim">${foeIn ? 'The other side has chosen too — resolving…' : MODE.live && MODE.rec && (MODE.rec.away || []).includes(FOE) ? 'The other master is away — their servant acts alone.' : 'Waiting for the other master…'}</span>`
@@ -513,7 +517,7 @@
     const sum = T.summary(st);
     if (MODE.done && !MODE.sent && !SPEC()) { MODE.sent = 1; try { MODE.done(sum); } catch (e) {} }
     const box = $('end'); box.classList.remove('hidden');
-    const title = none ? 'No winner' : SPEC() ? cap(foeMs(o.winner || (st.sides.find(x => x.team === o.team) || {}).id)) + ' wins' : won ? 'Victory' : 'Defeat', sub = `${o.timeout ? `${st.maxTurns} turns passed — both sides withdraw. ` : ''}Turn ${o.t}`;
+    const title = o.truce ? 'Truce' : none ? 'No winner' : SPEC() ? cap(foeMs(o.winner || (st.sides.find(x => x.team === o.team) || {}).id)) + ' wins' : won ? 'Victory' : 'Defeat', sub = `${o.timeout ? `${st.maxTurns} turns passed — both sides withdraw. ` : ''}Turn ${o.t}`;
     if (!MODE.test) {
       box.innerHTML = `<div class="box"><h2>${title}</h2><p class="sub">${sub}</p>
         <div class="row" style="justify-content:center"><button class="btn" id="liveClose">${SPEC() ? 'Stop watching' : 'Back to the night'}</button><button class="btn" id="stay">View the field</button></div></div>`;
@@ -557,6 +561,12 @@
       case 'skill': line(`${esc(n)} uses 「${esc(e.n)}」${e.tgt && e.tgt !== e.unit ? ' → ' + esc(t) : ''}`, 'dim'); break;
       case 'resist': line(`${esc(n)} resists 「${esc(e.what)}」.`, 'dim'); break;
       case 'move': line(`${esc(n)} ${e.how === 'advance' ? 'closes in' : 'falls back'} — <b>${esc(DISTN[e.dist].toLowerCase())}</b>.`, 'dim'); break;
+      case 'talk': { const who = SPEC() ? esc(cap(foeMs(e.side))) : e.side === ME ? 'You' : esc(cap(foeMs(e.side)));
+        if (e.how === 'offer') line(e.side === ME && !SPEC() ? `<span class="good">You call across the field: “Enough. Let us both walk away tonight.” The other master can accept next turn.</span>` : `<span class="np">${who} calls across the field, asking to stop the fight.</span>${!SPEC() && e.to === ME ? ' <b>You can accept the truce this turn (Master action).</b>' : ''}`);
+        else if (e.how === 'agree') line(`<span class="good">${who} called out, and the words reached them (${Math.round((e.p || 0) * 100)}%). The servants lower their weapons.</span>`);
+        else if (e.how === 'refuse') line(`<span class="bad">${who} called out to stop the fight, but no one listened (${Math.round((e.p || 0) * 100)}%).</span>`);
+        else if (e.how === 'accept') line(`<span class="good">${who} accepted the truce.</span>`);
+        break; }
       case 'escape': line(`${esc(n)} leaves the battlefield${e.how === 'seal' ? ' (Command Seal)' : ''}.`, 'dim'); break;
       case 'escape_fail': line(`${esc(n)} tries to get away but cannot shake the enemy off.`, 'dim'); break;
       case 'qclash': line(`<span class="np">Quick against Quick — the blades meet!</span> ${e.win ? esc(NC(e.win)) + ' wins the exchange.' : 'Neither gives way.'}`); break;
@@ -603,7 +613,7 @@
       case 'master_down': line(`<span class="bad">${esc(n)} ${e.unit === ms(ME).uid && !SPEC() ? 'fall' : 'falls'}. The mana supply is cut.</span>`); break;
       case 'fade': line(`<span class="bad">Out of mana — ${esc(n)} comes apart.</span>`); break;
       case 'sacrifice': line(`<span class="np">${esc(n)} gives everything.</span>`); break;
-      case 'end': if (SPEC()) { line(`<span class="np">— Battle over: ${e.timeout ? `no winner, ${st.maxTurns} turns passed` : e.winner ? esc(cap(foeMs(e.winner))) + '’s side wins' : 'no winner'} —</span>`); break; } { const won = e.team != null ? e.team === myTeam() : e.winner === ME; line(`<span class="np">— Battle over: ${e.timeout ? 'no winner, ${st.maxTurns} turns passed' : won ? 'victory' : e.winner || e.team != null ? 'defeat' : 'no winner'} —</span>`); break; }
+      case 'end': if (SPEC()) { line(`<span class="np">— Battle over: ${e.truce ? 'a truce' : e.timeout ? `no winner, ${st.maxTurns} turns passed` : e.winner ? esc(cap(foeMs(e.winner))) + '’s side wins' : 'no winner'} —</span>`); break; } { const won = e.team != null ? e.team === myTeam() : e.winner === ME; line(`<span class="np">— Battle over: ${e.truce ? 'a truce' : e.timeout ? `no winner, ${st.maxTurns} turns passed` : won ? 'victory' : e.winner || e.team != null ? 'defeat' : 'no winner'} —</span>`); break; }
     }
   }
 

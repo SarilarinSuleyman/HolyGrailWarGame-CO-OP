@@ -359,5 +359,35 @@ const evs = (st, e) => st.log.filter(x => x.e === e);
   { const st = duel(4, 'leonidas', 'enkidu', { a: { human: 1 }, b: { human: 1 } }); U(st, 'a:0').gauge = 100; turn(st, { cmd: 'np', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); ok(U(st, 'a:0').buffs.some(b => b.k === 'ward'), 'a Guard Noble Phantasm leaves a ward'); }
 }
 
+// Talk · truce · an NPC pair that runs when it is losing
+{
+  // against an NPC pair: a Talk lands by chance; once it does, the battle ends in a truce with no winner
+  let truce = 0, refused = 0;
+  for (let seed = 1; seed <= 60; seed++) { const st = duel(seed, 'siegfried', 'medusa', { a: { human: 1 } }); const o = T.options(st, 'a');
+    if (seed === 1) ok(o.talk && o.talk.ok && o.talk.chance > 0 && !o.talk.human, 'talk: offered against an NPC pair, with its chance');
+    turn(st, { cmd: 'guard', tgt: 'b', master: { k: 'talk' } });
+    if (st.over && st.over.truce) { truce++; const sm = T.summary(st); if (truce === 1) ok(sm.truce && sm.winner == null, 'talk: a truce has no winner and says so in the summary'); }
+    else if (evs(st, 'talk').some(e => e.how === 'refuse')) { refused++; if (refused === 1) { const o2 = T.options(st, 'a'); ok(o2.talk && !o2.talk.ok, 'talk: it waits a few turns after a refusal'); } } }
+  ok(truce > 0 && refused > 0, 'talk: some NPC pairs listen, some do not (' + truce + '/' + (truce + refused) + ')');
+  // more trust, more chance
+  { const lo = duel(3, 'siegfried', 'medusa', { a: { human: 1 } }), hi = duel(3, 'siegfried', 'medusa', { a: { human: 1 } }); U(lo, 'a:0').trust = 10; U(hi, 'a:0').trust = 100; U(hi, 'a:0').bond = { t: 'friend', s: 3 };
+    ok(T.options(hi, 'a').talk.chance > T.options(lo, 'a').talk.chance, 'talk: a servant that trusts its master (and a bond) makes the words carry further'); }
+  // between two masters: an offer, then the other side may accept the truce next turn
+  { const st = duel(5, 'artoria', 'medusa', { a: { human: 1 }, b: { human: 1 } });
+    ok(T.options(st, 'a').talk.human, 'talk: against another master it is an offer');
+    turn(st, { cmd: 'guard', tgt: 'b', master: { k: 'talk' } }, { cmd: 'guard', tgt: 'a' });
+    ok(!st.over && evs(st, 'talk').some(e => e.how === 'offer'), 'talk: the offer goes out, the battle goes on');
+    const ob = T.options(st, 'b'); ok(ob.truce && ob.truce.ok && !T.options(st, 'a').truce, 'truce: only the other side may accept it, the next turn');
+    turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a', master: { k: 'truce' } });
+    ok(st.over && st.over.truce, 'truce: accepted, the battle ends'); }
+  { const st = duel(6, 'artoria', 'medusa', { a: { human: 1 }, b: { human: 1 } }); turn(st, { cmd: 'guard', tgt: 'b', master: { k: 'talk' } }, { cmd: 'guard', tgt: 'a' }); turn(st, { cmd: 'guard', tgt: 'b' }, { cmd: 'guard', tgt: 'a' }); ok(!T.options(st, 'b').truce, 'truce: an offer not taken lapses'); }
+  { const st = duel(7, 'artoria', 'medusa', { a: { human: 1 }, setup: { noEscape: 1 } }); ok(!T.options(st, 'a').talk, 'talk: not where there is no retreat (the final night)'); }
+  // an NPC pair that is losing pulls back and runs
+  let ran = 0; for (let seed = 1; seed <= 40; seed++) { const st = duel(seed, 'heracles', 'medusa', { a: { human: 1 } }); U(st, 'b:0').hp = Math.round(U(st, 'b:0').hpMax * 0.15);
+    for (let i = 0; i < 6 && !st.over; i++) turn(st, { cmd: 'guard', tgt: 'b' }); if (evs(st, 'escape').some(e => e.unit === 'b:0')) ran++; }
+  ok(ran >= 10, 'flee: a losing NPC servant tries to get away (' + ran + '/40)');
+  { let pr = 0; for (let seed = 1; seed <= 20; seed++) { const st = duel(seed, 'heracles', 'medusa', { a: { human: 1 }, b: { human: 1 } }); U(st, 'b:0').hp = Math.round(U(st, 'b:0').hpMax * 0.15); turn(st, { cmd: 'guard', tgt: 'b' }); if (evs(st, 'escape').length) pr++; } ok(pr === 0, 'flee: a player’s servant never runs on its own'); }
+}
+
 console.log((fails ? 'FAIL' : 'PASS') + '  turn combat core: ' + (n - fails) + '/' + n + ' checks');
 process.exit(fails ? 1 : 0);
