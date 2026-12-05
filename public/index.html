@@ -16549,7 +16549,7 @@ function makeSim(){
     return false; }
   // Host: tonight's world for everyone (NPC pairs · humans as last reported · the supervisor's notices)
   function cwPublish(n,notices,pvp,miss){ const w=W(); cwCollect(); w.cw.pend={};   // the host's own changes are already in the world it sends
-    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(pvp&&pvp.ev?{ev:pvp.ev}:{}),...(pvp&&pvp.org?{org:pvp.org}:{}),...(pvp&&pvp.ov&&(pvp.ov.w.length||pvp.ov.b.length||pvp.ov.on.length)?{ov:pvp.ov}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length||pvp.alHad)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
+    if(H.coopSend) H.coopSend('world',n,{pairs:w.pairs.map(p=>({i:p.i,...cwPick(p)})),humans:w.cw.humans.map(h=>({pid:h.pid,alive:h.alive,hp:h.hp,dead:h.dead,out:h.out,done:h.done})),notices:(notices||[]).slice(0,12),...(w.crisis?{cx:cwCxOut()}:{}),...(pvp&&pvp.length?{pvp}:{}),...(pvp&&pvp.zn?{zn:pvp.zn}:{}),...(pvp&&pvp.ev?{ev:pvp.ev}:{}),...(pvp&&pvp.org?{org:pvp.org}:{}),...(pvp&&pvp.ov&&(pvp.ov.w.length||pvp.ov.b.length||pvp.ov.on.length||Object.values(pvp.ov.t||{}).some(o=>o.n))?{ov:pvp.ov}:{}),...(miss&&miss.length?{miss}:{}),...(pvp&&pvp.al&&(pvp.al.pacts.length||pvp.al.off.length||pvp.al.bet.length||pvp.alHad)?{al:pvp.al}:{}),...(w.cw.bouts&&w.cw.bouts.length?{bouts:w.cw.bouts.slice(0,6)}:{})}); }
   // ---- co-op crises: the host's crisis is the room's; every engine plays its own scenes on it, damage to its units comes back in the reports
   const CW_CXME=['learned','holdAsk','cullAsk','deny','called','kamaHint','bbAsk','bbAlly','kpMe','meUsed','meFell','meDefect','nunKnown','clues','revealHow','sentSeen','keyTrust','ignored','claimed','unsealGo','soloBoss','karma','egoNP','absorbed','allyDayD','noBB','bb'];   // one master's own story
   const cwCxOut=()=>{ const c=W().crisis; if(!c) return null; const o={}; for(const k in c) if(!CW_CXME.includes(k)) o[k]=c[k]; return JSON.parse(JSON.stringify(o)); };
@@ -16760,8 +16760,10 @@ function makeSim(){
     for(const [p,o] of Object.entries(O_)){ if(!(o.b>=w.day)) continue;   // a bounty ends when that master's servant is beaten, or after 4 nights
       if((c.hist||[]).some(e=>e.k==='duel'&&e.d>=o.bs&&e.win&&e.win!==p&&(e.a===p||e.b===p||(e.al||[]).includes(p)))){ o.b=0; continue; }
       out.on.push(p); }
+    out.t=Object.fromEntries(Object.entries(O_).slice(0,8).map(([p,o])=>[p,{n:o.n|0,c:o.c|0,h:o.h|0,b:o.b|0,bs:o.bs|0}]));   // the tally goes out with the world, so a new host carries it on
     return out; }
   function cwOvIn(ov){ const w=W(), c=w.cw, me=cwMePid(); if(!ov||typeof ov!=='object') return; const L=a=>Array.isArray(a)?a.filter(x=>x&&typeof x==='object'&&typeof x.p==='string'&&CW_OVW[x.why]).slice(0,8):[];
+    if(ov.t&&typeof ov.t==='object'&&!cwHost()){ const T={}; for(const [p,o] of Object.entries(ov.t).slice(0,8)) if(o&&typeof o==='object') T[p]={n:o.n|0,c:o.c|0,h:o.h|0,b:o.b|0,bs:o.bs|0}; c.ovs=T; }   // kept for a host change
     if(c.ovD===w.day) return; c.ovD=w.day;
     c.bounty=Array.isArray(ov.on)?ov.on.filter(p=>typeof p==='string').slice(0,8):[]; const kn=c.kn||(c.kn={}), H_=c.hist||(c.hist=[]);
     for(const x of L(ov.w)){ if(x.p===me) log(`The overseer’s messenger found you at dawn: “You were seen ${CW_OVW[x.why]}. This is your one warning. Next time, there will be a bounty on your head.”`,'loss'); else log(`Notice from the overseer: ${cwHName(x.p)} has been warned for ${CW_OVW[x.why]}.`,'notice'); }
