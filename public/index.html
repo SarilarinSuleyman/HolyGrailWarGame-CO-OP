@@ -6514,46 +6514,46 @@ function makeSim(){
     {id:'cx_l_dream',a:[12,40],w:1,c:()=>S.coop&&preWar(),txt:()=>'You dreamed of a stranger on a battlefield from another age — armour, banners, a wind that smelled of iron. They turned as if they could see you.',ch:[
       {t:'Write it down',d:'Lore ↑',auto:true,f:()=>{ add({lore:1,mana:1}); return 'Your notes read like a legend you had never heard of. You kept them.'; }},
       {t:'Try to forget it',d:'Will ↑',f:()=>{ add({will:1}); return 'By lunch the dream was gone. Mostly.'; }}]},
-    {id:'cx_l_job',a:[15,40],w:1.3,c:()=>S.coop&&preWar(),txt:()=>"A café near the station put up a sign: part-time help wanted.",ch:[
+    {id:'cx_l_job',a:[15,40],w:0.65,c:()=>S.coop&&preWar(),txt:()=>"A café near the station put up a sign: part-time help wanted.",ch:[
       {t:"Take the job",d:"Wealth ↑",auto:true,f:()=>{ add({wealth:2,health:-1}); return "Early mornings, burnt fingers, regulars who knew your order before you did. The money was good."; }},
       {t:"Ask for evenings only",d:"Wealth ↑ Lore ↑",f:()=>{ add({wealth:1,lore:1}); return "Quiet shifts. You studied behind the counter between customers."; }},
       {t:"Walk on by",f:()=>{ return "You had enough on your plate."; }}]},
-    {id:'cx_l_cat',a:[6,40],w:1.2,c:()=>S.coop&&preWar(),txt:()=>"A thin stray cat started waiting outside your door every evening.",ch:[
+    {id:'cx_l_cat',a:[6,40],w:0.6,c:()=>S.coop&&preWar(),txt:()=>"A thin stray cat started waiting outside your door every evening.",ch:[
       {t:"Feed it",d:"Will ↑",auto:true,f:()=>{ add({will:1,wealth:-1}); return "A week later it was sleeping on your bed as if it had always lived there."; }},
       {t:"Take it to a shelter",d:"Lore ↑",f:()=>{ add({lore:1}); return "The volunteer promised it would find a good home. You checked their page for a month."; }},
       {t:"Leave it be",f:()=>{ return "One evening it was not there any more."; }}]},
-    {id:'cx_l_snow',a:[6,40],w:1,c:()=>S.coop&&preWar(),txt:()=>"The first snow of the year fell overnight. The city was white and silent.",ch:[
+    {id:'cx_l_snow',a:[6,40],w:0.5,c:()=>S.coop&&preWar(),txt:()=>"The first snow of the year fell overnight. The city was white and silent.",ch:[
       {t:"Go out and walk in it",d:"Health ↑ Will ↑",auto:true,f:()=>{ add({health:1,will:1}); return "Your footprints were the first on the street. You felt like the only person awake in the world."; }},
       {t:"Stay in with something warm",d:"Health ↑",f:()=>{ add({health:2}); return "Tea, a blanket and a window. Some mornings are perfect."; }}]},
-    {id:'cx_l_letter',a:[14,40],w:1,c:()=>S.coop&&preWar(),txt:()=>"A letter arrived from an old friend you had not heard from in years.",ch:[
+    {id:'cx_l_letter',a:[14,40],w:0.5,c:()=>S.coop&&preWar(),txt:()=>"A letter arrived from an old friend you had not heard from in years.",ch:[
       {t:"Write back at length",d:"Bond ↑",auto:true,f:()=>{ add({bond:2}); return "You wrote four pages. They wrote back five. It was as if no time had passed."; }},
       {t:"Call them instead",d:"Bond ↑ Wealth ↓",f:()=>{ add({bond:2,wealth:-1}); return "Two hours on the phone. You laughed more than you had all year."; }},
       {t:"Put it in a drawer",d:"Will ↓",f:()=>{ add({will:-1}); return "You meant to answer. You never quite did."; }}]},
-    {id:'cx_l_wallet',a:[12,40],w:1,c:()=>S.coop&&preWar(),txt:()=>"You found a wallet on a park bench, fat with cash.",ch:[
+    {id:'cx_l_wallet',a:[12,40],w:0.5,c:()=>S.coop&&preWar(),txt:()=>"You found a wallet on a park bench, fat with cash.",ch:[
       {t:"Hand it to the police",d:"Will ↑",auto:true,f:()=>{ add({will:2}); return "The owner sent a thank-you card and a box of sweets."; }},
       {t:"Track down the owner yourself",d:"Lore ↑ Bond ↑",f:()=>{ add({lore:1,bond:1}); return "A little magecraft and a lot of walking. The old man cried when you found him."; }},
       {t:"Keep the money",d:"Wealth ↑ Will ↓",f:()=>{ add({wealth:3,will:-2}); return "It paid the rent. It did not feel good."; }}]},
-    {id:'cx_l_blackout',a:[10,40],w:1,c:()=>S.coop&&preWar(),txt:()=>"A storm knocked out the power across the whole district for a night.",ch:[
+    {id:'cx_l_blackout',a:[10,40],w:0.5,c:()=>S.coop&&preWar(),txt:()=>"A storm knocked out the power across the whole district for a night.",ch:[
       {t:"Light candles and read",d:"Lore ↑",auto:true,f:()=>{ add({lore:2}); return "By candlelight, the old book of spells looked like what it was: something meant to be read in the dark."; }},
       {t:"Practise magecraft in the dark",d:"Mana ↑",f:()=>{ add({mana:2}); return "With no lights, the glow of your own circuits was the brightest thing in the room."; }},
       {t:"Go to sleep early",d:"Health ↑",f:()=>{ add({health:2}); return "Twelve hours of sleep. You had forgotten what that felt like."; }}]},
-    {id:'cx_l_magician',a:[8,30],w:0.9,c:()=>S.coop&&preWar(),txt:()=>"A street magician was performing tricks by the fountain. One of them was not a trick.",ch:[
+    {id:'cx_l_magician',a:[8,30],w:0.45,c:()=>S.coop&&preWar(),txt:()=>"A street magician was performing tricks by the fountain. One of them was not a trick.",ch:[
       {t:"Watch closely",d:"Lore ↑ Mana ↑",auto:true,f:()=>{ add({lore:1,mana:1}); return "A real spell, hidden in plain sight. The magician caught your eye and winked."; }},
       {t:"Report them to the local Association",d:"Lore ↑",f:()=>{ add({lore:1}); return "Someone in a grey coat thanked you. You never saw the magician again."; }},
       {t:"Clap and walk on",d:"Will ↑",f:()=>{ add({will:1}); return "Whatever they were, they made the children laugh. That was enough."; }}]},
-    {id:'cx_l_lost',a:[10,40],w:0.9,c:()=>S.coop&&preWar(),txt:()=>"A little girl stood crying by the station gates. She had lost her mother.",ch:[
+    {id:'cx_l_lost',a:[10,40],w:0.45,c:()=>S.coop&&preWar(),txt:()=>"A little girl stood crying by the station gates. She had lost her mother.",ch:[
       {t:"Stay with her until her mother comes",d:"Bond ↑",auto:true,f:()=>{ add({bond:2}); return "Forty minutes, two juice boxes and one very relieved mother."; }},
       {t:"Find her mother with a quick spell",d:"Mana ↓ Bond ↑",f:()=>{ add({mana:-1,bond:2}); return "A thread of her hair, a whispered word. Her mother was two streets away."; }}]},
-    {id:'cx_l_karaoke',a:[16,40],w:0.9,c:()=>S.coop&&preWar(),txt:()=>"Your classmates dragged you to a karaoke box.",ch:[
+    {id:'cx_l_karaoke',a:[16,40],w:0.45,c:()=>S.coop&&preWar(),txt:()=>"Your classmates dragged you to a karaoke box.",ch:[
       {t:"Sing your heart out",d:"Bond ↑ Will ↑",auto:true,f:()=>{ add({bond:1,will:1}); return "You were terrible. Everyone cheered anyway."; }},
       {t:"Hold the tambourine",d:"Bond ↑",f:()=>{ add({bond:1}); return "Someone has to keep the rhythm. You were very good at it."; }}]},
-    {id:'cx_l_fishing',a:[10,40],w:0.8,c:()=>S.coop&&preWar(),txt:()=>"A neighbour invited you to go fishing at dawn.",ch:[
+    {id:'cx_l_fishing',a:[10,40],w:0.4,c:()=>S.coop&&preWar(),txt:()=>"A neighbour invited you to go fishing at dawn.",ch:[
       {t:"Go",d:"Will ↑ Health ↑",auto:true,f:()=>{ add({will:1,health:1}); return "You caught nothing. The sunrise over the water made up for it."; }},
       {t:"Sleep in",d:"Health ↑",f:()=>{ add({health:1}); return "The neighbour brought you a fish anyway."; }}]},
-    {id:'cx_l_sick',a:[8,40],w:0.8,c:()=>S.coop&&preWar(),txt:()=>"You came down with a bad flu and spent a week in bed.",ch:[
+    {id:'cx_l_sick',a:[8,40],w:0.4,c:()=>S.coop&&preWar(),txt:()=>"You came down with a bad flu and spent a week in bed.",ch:[
       {t:"Rest properly",d:"Health ↑",auto:true,f:()=>{ add({health:1}); return "You slept, drank broth and watched the ceiling. Slowly, you got better."; }},
       {t:"Study from bed",d:"Lore ↑ Health ↓",f:()=>{ add({lore:2,health:-1}); return "You finished three books and made the fever last two days longer."; }}]},
-    {id:'cx_l_moving',a:[18,40],w:0.7,c:()=>S.coop&&preWar(),txt:()=>"Your landlord was selling the building. You had a month to find a new place.",ch:[
+    {id:'cx_l_moving',a:[18,40],w:0.35,c:()=>S.coop&&preWar(),txt:()=>"Your landlord was selling the building. You had a month to find a new place.",ch:[
       {t:"A flat near the old town",d:"Mana ↑ Wealth ↓",auto:true,f:()=>{ add({mana:1,wealth:-1}); return "The old town has old ley lines. The flat has old pipes. You can live with both."; }},
       {t:"Something cheap on the edge of the city",d:"Wealth ↑",f:()=>{ add({wealth:1}); return "Long commutes, quiet nights."; }}]});
   function relicRoom(){ return (S.relics||[]).length<3; }

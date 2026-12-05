@@ -48,7 +48,8 @@ function until(x, title, days = 4) {
   }
   return null;
 }
-for (let k = 0; k < 6 && Object.keys(seen).length < 6; k++) {
+const need4 = () => ['For you', 'Back to back', 'A worthy rival', 'Another servant'].every(t => seen[t]);   // the morning scenes (Tending wounds …) also land in seen: count only these four
+for (let k = 0; k < 6 && !need4(); k++) {
   const x = toWar(4100 + k * 37); if (!x) { fails.push('engine never reached the war, seed ' + (4100 + k * 37)); continue; }
   const S = x.sim.S, w = S.war, h = S.hero, love = !!RLU[h].love, tr = love && k % 2 === 0 ? 'love' : 'friend';
   w.trust = 90; w.rel = { h, track: tr, stage: 3, pt: 100, open: 1, pick: 0 };
@@ -62,7 +63,7 @@ for (let k = 0; k < 6 && Object.keys(seen).length < 6; k++) {
   if (!S.dead && S.war && S.war.heroAlive) {
     const foe = S.war.pairs.find(p => p.hero && p.hero !== h); w.cwRival = { hero: foe.hero, ei: foe.i };
     const t2 = tr === 'love' ? 'Another servant' : 'A worthy rival', d2 = until(x, t2);
-    ok(d2, `${h} (${tr}): no "${t2}" scene after a battle with another servant`);
+    ok(d2 || S.dead || !(S.war && S.war.heroAlive), `${h} (${tr}): no "${t2}" scene after a battle with another servant`);   // a master who died that night never sees the morning
     if (d2) { seen[t2] = 1; const i0 = foe.intel | 0; x.sim.resolve(1, 'x'); if (tr === 'friend') ok((foe.intel | 0) > i0 || (foe.intel | 0) >= 100, `${h}: studying the fight taught nothing about the other servant`); }
     // only once a war
     w.cwRival = { hero: foe.hero, ei: foe.i }; ok(!until(x, t2, 2), `${h}: the rival scene came twice`);
